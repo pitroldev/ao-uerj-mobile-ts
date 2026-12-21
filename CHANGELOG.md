@@ -1,5 +1,17 @@
 # Changelog
 
+## 2.21.0 (2026-12-20)
+
+### Novidades
+
+- Companhia agora passa a cuidar só da volta do campus. Perto do fim da última aula da noite, toque em “Topo ir junto” no Início. O pedido fica privado até outra pessoa topar o mesmo trecho e horário. Se ninguém topar até cinco minutos antes da saída, ele expira.
+- Quem pega metrô ou trem sai do Portão 1 e segue junto até a Estação Maracanã. Em “Ajustar”, dá para trocar o horário ou escolher o caminho do Portão 5 até o ponto de ônibus da Rua São Francisco Xavier.
+- Quando o grupo se forma, o app mostra o ponto no mapa e uma frase para vocês se reconhecerem. Dá para receber um aviso, mandar recados prontos e contar em particular se encontrou alguém. Dez minutos depois da saída, os nomes e a frase somem da tela.
+
+### Correções
+
+- No iPhone, corrigimos uma falha que podia ocorrer depois de uma atualização automática. Até a versão 2.19.0, o app tentava ativar avisos do servidor que essas versões ainda não suportavam.
+
 ## 2.20.0 (2026-11-20)
 
 ### Novidades
