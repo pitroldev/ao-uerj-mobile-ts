@@ -18,6 +18,7 @@ import { notFound } from '../errors.ts';
 import { perKeyLimit, perMinuteLimit, requireDatabase } from '../middleware.ts';
 import { campusRoutes } from './campus.ts';
 import { campusNowRoutes } from './campusNow.ts';
+import { departureRoutes } from './departure.ts';
 import { companionRoutes } from './companion.ts';
 import { companionWatchRoutes } from './companionWatch.ts';
 import { ideaRoutes } from './ideas.ts';
@@ -149,6 +150,19 @@ export function createV2Router({
       ),
     }),
   );
+
+  if (companion.departures) {
+    routes.use(
+      departureRoutes({
+        departures: companion.departures,
+        withDatabase,
+        session: requireStudentSession,
+        studentLimit: perKeyLimit(companionLimits.perMember, (req: Request) =>
+          req.res ? actorOf(req.res)?.studentId : undefined,
+        ),
+      }),
+    );
+  }
 
   // o "Me avise se abrirem" do iPhone: só com a sessão, contado por aluno
   routes.use(

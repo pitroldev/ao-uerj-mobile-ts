@@ -4,6 +4,7 @@ import { AppError } from '@root/shared/errors/AppError';
 import {
   createCompanionServer,
   createCompanionWatchServer,
+  createDepartureServer,
 } from '../companion';
 import type { PrivateApiHttpClient } from '../index';
 
@@ -57,6 +58,56 @@ function setup() {
   };
   return { client, student, server: createCompanionServer(client, student) };
 }
+
+it('validates the departure response before displaying any names', async () => {
+  const { student } = setup();
+  const server = createDepartureServer(student);
+  const waiting = {
+    request: 'ref-renata1',
+    at: CALL.at,
+    name: 'Renata',
+    phase: 'waiting',
+    route: 'station',
+    members: [],
+    signal: null,
+    reply: null,
+    notifying: false,
+  };
+  const get = (departure: unknown) => {
+    student.get.mockResolvedValueOnce({
+      data: { pushAvailable: false, departure },
+    });
+    return server.status();
+  };
+  expect((await get(waiting)).departure?.at).toBe(Date.parse(CALL.at));
+  const members = MEMBER.members.map(item => ({ ...item, phrase: null }));
+  for (const broken of [
+    { ...waiting, members },
+    { ...waiting, phase: 'feedback', signal: 'Lua cheia' },
+    { ...waiting, phase: 'formed', signal: 'Lua cheia', members },
+    {
+      ...waiting,
+      phase: 'formed',
+      signal: ' ',
+      members: members.map(m => ({ ...m, you: !m.you })),
+    },
+    { ...waiting, phase: 'unknown' },
+    { ...waiting, route: 'metro' },
+  ]) {
+    await expect(get(broken)).rejects.toEqual(
+      new AppError('SERVICE_UNAVAILABLE'),
+    );
+  }
+  student.post.mockRejectedValueOnce(rejected(409, 'departure_closed'));
+  await expect(
+    server.act({
+      action: 'accept',
+      route: 'station',
+      name: 'Renata',
+      at: Date.parse(CALL.at),
+    }),
+  ).rejects.toEqual(new CompanionError('closed'));
+});
 
 it('spends a token for the pass and reads the list, with who is watching', async () => {
   const { client, student, server } = setup();

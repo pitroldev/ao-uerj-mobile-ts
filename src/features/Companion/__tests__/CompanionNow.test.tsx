@@ -1,226 +1,190 @@
 import React from 'react';
 import { screen, userEvent, waitFor } from '@testing-library/react-native';
 
-import type { AttendedClassesSchedule } from '@root/modules/academics/domain/models';
-import type {
-  CompanionCall,
-  Membership,
-} from '@root/modules/companion/domain/companion';
+import { AppError } from '@root/shared/errors/AppError';
+import {
+  COMPANION_INVITE_KEY,
+  COMPANION_NAME_KEY,
+} from '@root/modules/companion/application/CompanionCalls';
+import { DEPARTURE_KEY } from '@root/modules/companion/application/Departures';
+import {
+  at,
+  departureFixture,
+  formed,
+  lastClass,
+} from '@root/test-utils/departures';
 import {
   createTestQueryClient,
   renderWithProviders,
 } from '@root/test-utils/render';
 import { CompanionNow } from '../CompanionNow';
 
-const at = (h: number, m: number) => new Date(2026, 10, 23, h, m).getTime();
-const SCHEDULE: AttendedClassesSchedule[] = [
-  {
-    class: {
-      id: 'calc',
-      name: 'Cálculo II',
-      class: '1',
-      avaLocation: '',
-      uerjLocation: 'Sala 6019 B',
-      status: 'ACTIVE',
-    },
-    dayAlias: 'Seg',
-    dayNumber: 1,
-    subject_id: 'calc',
-    periodAlias: 'T3',
-    startTimeAlias: '14:20',
-    endTimeAlias: '16:00',
-    start_time_in_minutes: 860,
-    end_time_in_minutes: 960,
-  },
-];
-const call = (extra: Partial<CompanionCall>): CompanionCall => ({
-  id: 'a1',
-  kind: 'lunch',
-  at: at(12, 15),
-  spot: 'ru',
-  destination: null,
-  note: '',
-  host: 'Júlia',
-  going: 2,
-  capacity: 6,
-  listedUntil: at(12, 45),
-  expiresAt: at(12, 45),
-  ...extra,
-});
-
-let mockMemberships: Membership[] = [];
-const defaultList = async () => ({
-  watching: 5,
-  calls: [
-    call({}),
-    call({ id: 'a2', at: at(12, 30), spot: 'lago', going: 4 }),
-    call({ id: 'a3', at: at(13, 0), going: 1 }),
-  ],
-});
-const mockList = jest.fn(defaultList);
-const mockSaved = new Map<string, unknown>();
-const mockPreferences = {
-  read: jest.fn(
-    async (_scope: string, key: string) => mockSaved.get(key) ?? null,
-  ),
-  write: jest.fn(async (_scope: string, key: string, value: unknown) => {
-    mockSaved.set(key, value);
-  }),
-};
-const mockWatchSnapshot = {
-  scope: 'account-1',
-  request: null,
-  available: true,
-};
-const mockWatch = {
-  load: jest.fn(async () => undefined),
-  subscribe: () => () => undefined,
-  getSnapshot: () => mockWatchSnapshot,
-  request: jest.fn(async () => 'requested' as const),
-  cancel: jest.fn(async () => undefined),
-  satisfied: jest.fn(async () => undefined),
-};
-let mockSupported = true;
+let mockData: ReturnType<typeof departureFixture>;
+const mockNavigate = jest.fn();
 jest.mock('@root/app/providers/AppServicesProvider', () => ({
-  useAppServices: () => ({
-    companion: {
-      supported: mockSupported,
-      load: async () => undefined,
-      subscribe: () => () => undefined,
-      getSnapshot: () => mockMemberships,
-      list: mockList,
-    },
-    preferences: mockPreferences,
-    notifications: { companionWatch: mockWatch },
-  }),
-  useIdentity: () => ({ account: { scope: 'account-1' } }),
+  useAppServices: () => mockData.services,
+  useIdentity: () => ({ account: mockData.account }),
 }));
 jest.mock('@root/modules/delivery/presentation/DeliveryProvider', () => ({
   useRemoteStatus: () => ({ status: null }),
 }));
-const mockNavigate = jest.fn();
 jest.mock('@react-navigation/native', () => ({
   useNavigation: () => ({ navigate: mockNavigate }),
   useIsFocused: () => true,
 }));
-
-const renderAt = (now: Date) =>
-  renderWithProviders(<CompanionNow schedule={SCHEDULE} now={now} />, {
-    queryClient: createTestQueryClient(),
-  });
+jest.mock('react-native-safe-area-context', () => ({
+  useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
+}));
+const renderAt = (time = at(21, 45)) =>
+  renderWithProviders(
+    <CompanionNow schedule={[lastClass]} now={new Date(time)} />,
+    { queryClient: createTestQueryClient() },
+  );
 
 beforeEach(() => {
-  mockMemberships = [];
-  mockSupported = true;
-  mockSaved.clear();
-  mockList.mockImplementation(defaultList);
+  mockData = departureFixture();
+  mockNavigate.mockClear();
 });
 
-it('shows the open tables in the free lunch window, the nearest first', async () => {
+it('one tap from Home sends just the suggested walk and the preferred first name, never requests a public list', async () => {
   const user = userEvent.setup();
-  await renderAt(new Date(2026, 10, 23, 12, 5));
+  mockData.values.set(COMPANION_NAME_KEY, 'Lua');
+  await renderAt();
+  const button = await screen.findByRole('button', { name: 'Topo ir junto' });
+  expect(screen.getByText('22:20')).toBeOnTheScreen();
   expect(
-    await screen.findByText(
-      'Livre até 14:20 · 3 mesas abertas · 4 alunos de olho agora',
-    ),
+    screen.getByText(/só entra se alguém topar até 22:15/i),
   ).toBeOnTheScreen();
-  const rows = screen.getAllByText(/^Mesa no/);
-  expect(rows.map(row => row.props.children)).toEqual([
-    'Mesa no RU, 12:15',
-    'Mesa no Lago dos Peixinhos, 12:30',
-  ]);
-  expect(screen.getByText('Júlia abriu · 2 vão')).toBeOnTheScreen();
-  await user.press(screen.getByText('Mesa no RU, 12:15'));
-  expect(mockNavigate).toHaveBeenCalledWith('Companhia agora', {
-    callId: 'a1',
-  });
-});
-
-it('stays out of the way in class', async () => {
-  await renderAt(new Date(2026, 10, 23, 15, 0));
-  expect(screen.queryByText('Companhia agora')).not.toBeOnTheScreen();
-  expect(mockList).not.toHaveBeenCalled();
-});
-
-it('invites to open the first table when nobody called, or to ask for a heads-up', async () => {
-  const user = userEvent.setup();
-  mockList.mockResolvedValueOnce({ calls: [], watching: 9 });
-  await renderAt(new Date(2026, 10, 23, 12, 5));
-  expect(
-    await screen.findByText('Livre até 14:20 · nenhuma mesa aberta'),
-  ).toBeOnTheScreen();
-  expect(
-    screen.getByText('Às 12:15 no RU · quem estiver livre vê na hora'),
-  ).toBeOnTheScreen();
-  expect(
-    screen.getByText(
-      '8 alunos de olho agora: quem abrir primeiro junta a turma.',
-    ),
-  ).toBeOnTheScreen();
-  await user.press(screen.getByText('Abrir a primeira mesa'));
-  expect(mockNavigate).toHaveBeenLastCalledWith('Companhia agora', {
-    create: 'lunch',
-  });
-  await user.press(
-    screen.getByRole('button', { name: 'Me avise se tiver mesa' }),
-  );
-  expect(mockWatch.request).toHaveBeenCalledWith('lunch', at(13, 40), []);
-});
-
-it('"Agora não" hides the invite until the end of the day', async () => {
-  const user = userEvent.setup();
-  mockList.mockResolvedValue({ calls: [], watching: 1 });
-  await renderAt(new Date(2026, 10, 23, 12, 5));
-  await user.press(await screen.findByRole('button', { name: 'Agora não' }));
-  expect(mockPreferences.write).toHaveBeenCalledWith(
-    'account-1',
-    'companion-invite',
-    '2026-11-23',
-  );
+  expect(screen.getByText(/Só o grupo vê o nome Lua/)).toBeOnTheScreen();
+  expect(screen.queryByText(/Almoço|Abrir um grupo|bandejão/i)).toBeNull();
+  await user.press(button);
   await waitFor(() =>
-    expect(screen.queryByText('Companhia agora')).not.toBeOnTheScreen(),
+    expect(mockNavigate).toHaveBeenCalledWith('Companhia agora'),
+  );
+  expect(mockData.server.act).toHaveBeenCalledTimes(1);
+  expect(mockData.server.act).toHaveBeenCalledWith({
+    action: 'accept',
+    name: 'Lua',
+    route: 'station',
+    at: at(22, 20),
+  });
+  expect(mockData.services.companion.list).not.toHaveBeenCalled();
+  expect(mockData.values.get(DEPARTURE_KEY)).toEqual({
+    request: 'request-001',
+    at: at(22, 20),
+    phase: 'waiting',
+    answered: false,
+  });
+  expect(
+    await screen.findByText('Esperando companhia até 22:15'),
+  ).toBeOnTheScreen();
+});
+
+it('does not show a lunch offer, even with a legacy lunch membership, and makes no list or status request at lunch', async () => {
+  mockData.memberships.push({
+    callId: 'table',
+    memberKey: 'key',
+    kind: 'lunch',
+    host: true,
+    at: at(12, 15),
+    expiresAt: at(12, 45),
+    spot: 'ru',
+    destination: null,
+  });
+  await renderAt(at(12, 5));
+  expect(screen.queryByText('Voltar junto')).toBeNull();
+  expect(screen.queryByText(/mesa|almoçar/i)).toBeNull();
+  expect(mockData.server.status).not.toHaveBeenCalled();
+  expect(mockData.services.companion.list).not.toHaveBeenCalled();
+});
+
+it('offers only one station, and adjusting to the bus and second time sends nothing before confirming', async () => {
+  const user = userEvent.setup();
+  await renderAt();
+  await user.press(await screen.findByRole('button', { name: 'Ajustar' }));
+  await user.press(await screen.findByText('Trocar'));
+  expect(await screen.findByText('Estação Maracanã')).toBeOnTheScreen();
+  expect(screen.getByText(/Metrô e trem no mesmo grupo/)).toBeOnTheScreen();
+  expect(screen.queryByText('Trens')).toBeNull();
+  await user.press(screen.getByText('Ponto de ônibus'));
+  await user.press(await screen.findByText('22:35'));
+  expect(mockData.server.act).not.toHaveBeenCalled();
+  expect(screen.getByText(/Encontro no Portão 5/)).toBeOnTheScreen();
+  const buttons = await screen.findAllByRole('button', {
+    name: 'Topo ir junto',
+  });
+  await user.press(buttons[buttons.length - 1]);
+  expect(mockData.server.act).toHaveBeenCalledWith({
+    action: 'accept',
+    name: 'Bia',
+    route: 'bus',
+    at: at(22, 35),
+  });
+});
+
+it('dismissal is for today only, with an optional anonymous reason, and never creates a departure', async () => {
+  const user = userEvent.setup();
+  await renderAt();
+  await user.press(await screen.findByText('Hoje não'));
+  await user.press(await screen.findByText('Vou sair em outro horário'));
+  await user.press(screen.getByText('Responder'));
+  expect(mockData.server.record.mock.calls.map(c => c[0])).toEqual([
+    'seen',
+    'declined',
+    'time',
+  ]);
+  expect(mockData.server.act).not.toHaveBeenCalled();
+  expect(String(mockData.values.get(COMPANION_INVITE_KEY))).toContain(
+    'home:2026-11-23',
+  );
+  expect(screen.queryByText('Topo ir junto')).toBeNull();
+  await screen.unmount();
+  await renderAt();
+  expect(screen.queryByText('Topo ir junto')).toBeNull();
+});
+
+it('keeps the exact request to retry after a network error, without claiming a group', async () => {
+  const user = userEvent.setup();
+  mockData.server.act.mockRejectedValueOnce(new AppError('NETWORK'));
+  await renderAt();
+  await user.press(await screen.findByText('Topo ir junto'));
+  expect(await screen.findByText(/Sem conexão/)).toBeOnTheScreen();
+  expect(screen.queryByText('Grupo formado')).toBeNull();
+  expect(mockNavigate).not.toHaveBeenCalled();
+  await user.press(await screen.findByText('Tentar de novo'));
+  expect(mockData.server.act.mock.calls[1]).toEqual(
+    mockData.server.act.mock.calls[0],
   );
 });
 
-it('stays hidden the rest of the day after "Agora não", and comes back the next day', async () => {
-  mockSaved.set('companion-invite', '2026-11-22');
-  mockList.mockResolvedValue({ calls: [], watching: 1 });
-  await renderAt(new Date(2026, 10, 23, 12, 40));
-  // o "Agora não" foi ontem: o convite volta
-  expect(await screen.findByText('Abrir a primeira mesa')).toBeOnTheScreen();
+it('shows an already formed group even outside the invitation window without saving other people’s names', async () => {
+  mockData.values.set(DEPARTURE_KEY, {
+    request: 'request-001',
+    at: at(22, 20),
+    phase: 'waiting',
+    answered: false,
+  });
+  mockData.set(formed());
+  await renderAt(at(21, 20));
+  expect(await screen.findByText('Grupo formado')).toBeOnTheScreen();
+  expect(screen.queryByText('Caio')).toBeNull();
+  expect(JSON.stringify([...mockData.values])).not.toContain('Caio');
+  expect(mockData.server.record).not.toHaveBeenCalled();
 });
 
-it('does not show the invite on the day the student said "Agora não"', async () => {
-  mockSaved.set('companion-invite', '2026-11-23');
-  mockList.mockResolvedValue({ calls: [], watching: 1 });
-  await renderAt(new Date(2026, 10, 23, 12, 40));
-  await waitFor(() => expect(mockPreferences.read).toHaveBeenCalled());
-  await waitFor(() => expect(mockList).toHaveBeenCalled());
-  expect(screen.queryByText('Abrir a primeira mesa')).not.toBeOnTheScreen();
+it('links to the same private question after the walk without sharing the group or signal', async () => {
+  mockData.set(formed());
+  const user = userEvent.setup();
+  await renderAt(at(22, 30));
+  await user.press(await screen.findByText('Encontrou alguém do grupo?'));
+  expect(mockNavigate).toHaveBeenCalledWith('Companhia agora');
+  expect(screen.queryByText(/Lua cheia|Caio/)).toBeNull();
+  expect(mockData.server.act).not.toHaveBeenCalled();
 });
 
-it('does not exist where the app has no anonymous tokens', async () => {
-  mockSupported = false;
-  await renderAt(new Date(2026, 10, 23, 12, 5));
-  expect(screen.queryByText('Companhia agora')).not.toBeOnTheScreen();
-  expect(mockList).not.toHaveBeenCalled();
-});
-
-it('keeps the call the student is in, even in class', async () => {
-  mockMemberships = [
-    {
-      callId: 'v1',
-      memberKey: 'k',
-      host: false,
-      kind: 'home',
-      at: at(22, 15),
-      spot: 'concha',
-      destination: 'metro',
-      expiresAt: at(24, 15),
-    },
-  ];
-  await renderAt(new Date(2026, 10, 23, 15, 0));
-  expect(screen.getByText('Companhia agora')).toBeOnTheScreen();
-  expect(screen.getByText('Grupo para o metrô, 22:15')).toBeOnTheScreen();
-  expect(screen.getByText('Você está no grupo')).toBeOnTheScreen();
+it('does not invoke the departure service when the app has no student support', async () => {
+  mockData.services.companion.supported = false;
+  await renderAt();
+  expect(screen.queryByText('Topo ir junto')).toBeNull();
+  expect(mockData.server.status).not.toHaveBeenCalled();
 });

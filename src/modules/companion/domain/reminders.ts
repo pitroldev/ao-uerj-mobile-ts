@@ -1,11 +1,9 @@
+import { feedbackAt, forgetAt, type DepartureHint } from './departure';
 import type { Membership } from './companion';
 
 /*
- * Os avisos da Companhia agora ficam no aparelho, agendados a partir das
- * participações guardadas: 10 minutos antes do encontro e, na volta, 40
- * minutos depois da saída, o convite para avisar que chegou. Nada passa por
- * um servidor de avisos (o app não tem push): quem entra e os recados
- * aparecem com o app aberto.
+ * Lembretes locais dos grupos confirmados. O aviso opcional de formação
+ * usa o CompanionWatch e pode chegar antes destes lembretes.
  */
 
 const MINUTE = 60 * 1000;
@@ -61,7 +59,15 @@ function wall(ms: number): string {
  */
 export function buildCompanionReminderPlan(
   memberships: readonly Membership[],
-  { now, text }: { now: number; text: CompanionReminderText },
+  {
+    now,
+    text,
+    departure,
+  }: {
+    now: number;
+    text: CompanionReminderText;
+    departure?: DepartureHint | null;
+  },
 ): CompanionReminderPlan {
   const reminders = memberships.flatMap(membership => {
     const items: { key: CompanionReminderKey; at: number; until: number }[] = [
@@ -96,6 +102,34 @@ export function buildCompanionReminderPlan(
         })
     );
   });
+  if (departure?.phase === 'formed') {
+    const callId = departure.request;
+    const add = (at: number, until: number, key: string, body: string) => {
+      if (at < now || at >= until) return;
+      reminders.push({
+        id: `${callId}:${key}@${at}`,
+        callId,
+        at,
+        until,
+        local: { at: wall(at), until: wall(until) },
+        title: 'Companhia agora',
+        body,
+      });
+    };
+    add(
+      departure.at - SOON_LEAD_MS,
+      departure.at,
+      'soon',
+      'Sua saída está próxima. Confira o grupo antes de sair.',
+    );
+    if (!departure.answered)
+      add(
+        feedbackAt(departure.at),
+        forgetAt(departure.at),
+        'feedback',
+        'Encontrou alguém do grupo? Se quiser, responda com um toque.',
+      );
+  }
   return {
     reminders: reminders
       .sort((a, b) => a.at - b.at)

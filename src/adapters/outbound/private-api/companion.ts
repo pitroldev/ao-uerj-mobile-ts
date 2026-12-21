@@ -15,7 +15,14 @@ import {
   type PhraseId,
   type SpotId,
 } from '@root/modules/companion/domain/companion';
+import {
+  DEPARTURE_PHASES,
+  DEPARTURE_REPLIES,
+  DEPARTURE_ROUTES,
+  type DepartureStatus,
+} from '@root/modules/companion/domain/departure';
 import type {
+  DepartureServerPort,
   CompanionServerPort,
   CompanionWatchServerPort,
   JoinedCall,
@@ -23,6 +30,9 @@ import type {
 } from '@root/modules/companion/application/ports';
 // O contrato do servidor (server/); só tipos, apagados no bundle.
 import type {
+  DepartureRequest,
+  DepartureResponse,
+  DepartureEventRequest,
   CompanionCallListResponse,
   CompanionCallResponse,
   CompanionMembershipResponse,
@@ -144,6 +154,8 @@ function joined(value: unknown): JoinedCall {
 
 /** As recusas que o servidor documenta em contract.ts. */
 const REFUSALS: Record<string, CompanionRefusal> = {
+  departure_closed: 'closed',
+  departure_changed: 'ended',
   call_not_found: 'gone',
   call_full: 'full',
   call_closed: 'closed',
@@ -178,6 +190,77 @@ async function request<T>(execute: () => Promise<T>): Promise<T> {
     }
     throw broken();
   }
+}
+
+function departureStatus(value: unknown): DepartureStatus {
+  const body = object(value) as Partial<DepartureResponse>;
+  const pushAvailable = flag(body.pushAvailable);
+  if (body.departure === null) return { departure: null, pushAvailable };
+  const data = object(body.departure);
+  const phase = oneOf(DEPARTURE_PHASES, data.phase);
+  const members = list(data.members).map(raw => {
+    const item = object(raw);
+    return {
+      name: text(item.name),
+      ref: text(item.ref),
+      you: flag(item.you),
+      phrase: item.phrase === null ? null : oneOf(PHRASES, item.phrase),
+    };
+  });
+  const signal = data.signal === null ? null : text(data.signal).trim();
+  const ref = text(data.request);
+  if (phase === 'formed') {
+    const own = members.filter(m => m.you);
+    if (
+      !signal ||
+      signal.length > 40 ||
+      members.length < 2 ||
+      members.length > 8 ||
+      own.length !== 1 ||
+      own[0].ref !== ref
+    )
+      throw broken();
+  } else if (signal !== null || members.length) throw broken();
+  return {
+    pushAvailable,
+    departure: {
+      request: ref,
+      name: text(data.name),
+      phase,
+      at: time(data.at),
+      route: oneOf(DEPARTURE_ROUTES, data.route),
+      members,
+      signal,
+      reply: data.reply === null ? null : oneOf(DEPARTURE_REPLIES, data.reply),
+      notifying: flag(data.notifying),
+    },
+  };
+}
+
+export function createDepartureServer(
+  student: PrivateApiHttpClient,
+): DepartureServerPort {
+  const path = `${BASE}/departure`;
+  return {
+    status: options =>
+      request(async () =>
+        departureStatus((await student.get(path, options)).data),
+      ),
+    act: action =>
+      request(async () => {
+        const input: DepartureRequest =
+          action.action === 'accept'
+            ? { ...action, at: new Date(action.at).toISOString() }
+            : action;
+        return departureStatus((await student.post(path, input)).data);
+      }),
+    record: event =>
+      request(async () => {
+        await student.post(`${path}/events`, {
+          event,
+        } satisfies DepartureEventRequest);
+      }),
+  };
 }
 
 const memberHeaders = (memberKey: string) => ({ 'X-Member-Key': memberKey });

@@ -79,7 +79,7 @@ function appCard(
     kind: ListedCall['kind'];
     at: Date;
     spot: ListedCall['spot'];
-    destination: ListedCall['destination'];
+    destination: ListedCall['destination'] | 'station';
     note: string;
   },
   people: Array<{ name: string; host: boolean }>,
@@ -482,10 +482,92 @@ function statsView(stats: DayStats[]) {
       >acharam vazia</abbr
     >`,
   );
+  const requests = total('return_requests');
+  const matched = total('return_matched');
+  const met = total('return_met');
+  const steps = [
+    { label: 'Pedidos', value: requests },
+    { label: 'Com companhia', value: matched },
+    { label: 'Encontro confirmado', value: met },
+  ];
   return html`<div class="nums">
+    <section class="panel wide" aria-label="Volta em grupo">
+      <div class="bar">
+        <h2>Últimos ${COMPANION_STATS_DAYS} dias · Volta em grupo</h2>
+        <span class="count">Só contagens</span>
+      </div>
+      <div class="np-grid">
+        <div class="np">
+          <h3>Da espera ao encontro</h3>
+          <p class="hint">
+            Uma troca cria outro pedido. A confirmação exige dois “sim” de
+            pessoas diferentes no mesmo grupo.
+          </p>
+          <div class="funnel">
+            ${steps.map(
+              ({ label, value }) =>
+                html`<div>
+                  <span class="l">${label}</span>
+                  <span class="track"
+                    ><i
+                      class="mid"
+                      ${trusted(`style="width:${requests ? Math.min(100, (value * 100) / requests) : 0}%"`)}
+                    ></i
+                  ></span>
+                  <span class="v"
+                    ><b>${value}</b
+                    ><span class="quiet"
+                      >${requests ? percent(value, requests) : '–'}</span
+                    ></span
+                  >
+                </div>`,
+            )}
+          </div>
+          <div class="facts-line">
+            <span>Estação <b>${total('return_station')}</b></span>
+            <span>Ônibus <b>${total('return_bus')}</b></span>
+            <span>Expiraram <b>${total('return_expired')}</b></span>
+            <span>Cancelados <b>${total('return_cancelled')}</b></span>
+            <span>Grupos <b>${total('return_groups')}</b></span>
+            <span>Com chegada <b>${total('return_arrived')}</b></span>
+            <span>Com dois “sim” <b>${total('return_confirmed')}</b></span>
+            <span>Desistências <b>${total('return_left')}</b></span>
+            <span>Bloqueios <b>${total('return_blocked')}</b></span>
+          </div>
+          <p class="hint">
+            Respostas individuais · ${total('return_yes')} sim ·
+            ${total('return_no')} não · ${total('return_skip')} pularam
+          </p>
+        </div>
+        <div class="np">
+          <h3>Convite e ajustes</h3>
+          <div class="facts-line">
+            <span>Exibições <b>${total('return_seen')}</b></span>
+            <span>Ajustes <b>${total('return_adjusted')}</b></span>
+            <span>Falhas no pedido <b>${total('return_failed')}</b></span>
+            <span>Hoje não <b>${total('return_declined')}</b></span>
+          </div>
+          <h3>Por que não vão</h3>
+          <p class="hint">
+            Responder é opcional. As contagens registram eventos e podem incluir
+            a mesma pessoa em mais de um pedido.
+          </p>
+          <div class="facts-line">
+            <span>Já têm companhia <b>${total('decline_company')}</b></span>
+            <span>Outro horário <b>${total('decline_time')}</b></span>
+            <span>Outro caminho <b>${total('decline_route')}</b></span>
+            <span>Preferem ir só <b>${total('decline_alone')}</b></span>
+            <span>Só com conhecidos <b>${total('decline_known')}</b></span>
+            <span>Outro motivo <b>${total('decline_other')}</b></span>
+          </div>
+        </div>
+      </div>
+    </section>
     <section class="panel wide" aria-label="Números da Companhia agora">
       <div class="bar">
-        <h2>Últimos ${COMPANION_STATS_DAYS} dias</h2>
+        <h2>
+          Lista das versões anteriores · últimos ${COMPANION_STATS_DAYS} dias
+        </h2>
         <span class="count">só contagens, sem quem nem recado</span>
       </div>
       <div class="np-grid">

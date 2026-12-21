@@ -40,7 +40,8 @@ const SPOT_LABEL: Record<SpotId, string> = {
   'portao-1': 'no Portão 1',
   'portao-5': 'no Portão 5',
 };
-const DESTINATION_LABEL: Record<DestinationId, string> = {
+const DESTINATION_LABEL: Record<DestinationId | 'station', string> = {
+  station: 'Estação Maracanã',
   metro: 'metrô',
   trem: 'trem',
   onibus: 'ponto de ônibus',
@@ -50,12 +51,14 @@ type CallLike = {
   kind: CallKind;
   at: Date;
   spot: SpotId;
-  destination: DestinationId | null;
+  destination: DestinationId | 'station' | null;
 };
 
 /** "Mesa no RU, 12:15" ou "Grupo para o metrô, 22:15" (as palavras do app). */
 export function callTitle(call: CallLike) {
   const time = hour(call.at);
+  if (call.destination === 'station')
+    return `Grupo para a Estação Maracanã, ${time}`;
   return call.kind === 'home' && call.destination
     ? `Grupo para o ${DESTINATION_LABEL[call.destination]}, ${time}`
     : `Mesa ${SPOT_LABEL[call.spot]}, ${time}`;
@@ -70,7 +73,7 @@ export const callWord = (call: Pick<CallLike, 'kind'>) =>
 export const CALL_ICON = (call: CallLike): IconName =>
   call.kind === 'lunch'
     ? 'restaurant'
-    : call.destination === 'metro'
+    : call.destination === 'metro' || call.destination === 'station'
       ? 'subway'
       : call.destination === 'trem'
         ? 'train'

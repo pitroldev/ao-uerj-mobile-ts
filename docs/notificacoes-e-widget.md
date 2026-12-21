@@ -47,7 +47,9 @@ A verificação compara cada aviso com uma referência: o que o app mostrou (o c
 
 ### Outros avisos
 
-A mesma tarefa sem tela também leva "Avisar quando voltar" (ver [Funcionalidades](funcionalidades.md#sem-internet-ou-com-o-portal-fora-do-ar)) e, só no Android, as leituras da Companhia agora e do Agora no campus (ver [No campus](no-campus.md)). No iPhone, o "Me avise se tiver mesa" da Companhia agora e os avisos do Agora no campus chegam por push do servidor; o "ainda está lá?", por um push silencioso que abre a rodada `campus` (ver [iOS](ios.md#push-do-servidor)).
+A mesma tarefa sem tela também leva "Avisar quando voltar" (ver [Funcionalidades](funcionalidades.md#sem-internet-ou-com-o-portal-fora-do-ar)) e, só no Android, as leituras da Companhia agora e do Agora no campus (ver [No campus](no-campus.md)). No iPhone, o aviso de grupo formado da Companhia e os avisos do Agora no campus chegam por push do servidor. O “ainda está lá?” usa um push silencioso que abre a rodada `campus` (ver [iOS](ios.md#push-do-servidor)).
+
+Na Companhia, o Android verifica apenas o pedido para o qual se pediu o aviso. Além da tarefa periódica, `setDepartureWatch` agenda uma consulta para o fim do prazo de adesão. A tarefa precisa de rede e pode atrasar. Ao trocar ou desfazer o pedido, ver a confirmação ou sair da conta, o app cancela as verificações. Um binário Android anterior, sem o método novo, mantém só a tarefa periódica. O aviso de formação é opcional e separado dos lembretes locais do grupo já formado.
 
 ### Privacidade, logout e desligamento remoto
 

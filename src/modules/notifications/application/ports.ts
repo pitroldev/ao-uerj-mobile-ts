@@ -47,8 +47,8 @@ export interface NotificationDevicePort {
    */
   readonly frequentWatches: boolean;
   /**
-   * O "Me avise se tiver mesa" chega por push do servidor: só no iPhone, que
-   * não tem as leituras a cada 15 minutos.
+   * O iPhone recebe o aviso de grupo formado pelo servidor. O Android
+   * consulta o próprio pedido com o WorkManager.
    */
   readonly pushWatches: boolean;
   /** O token de push do aparelho (iPhone); `null` sem ele. */
@@ -77,8 +77,8 @@ export interface NotificationDevicePort {
   setPortalCheck(enabled: boolean, intervalHours: number): Promise<void>;
   /** Liga ou desliga o teste do portal a cada 15 min ("Avisar quando voltar"). */
   setPortalReturnWatch(enabled: boolean): Promise<void>;
-  /** Liga ou desliga a leitura da Companhia agora a cada 15 min ("Me avise"). */
-  setCompanionWatch(enabled: boolean): Promise<void>;
+  /** No Android, programa também a leitura no fechamento dos pedidos. */
+  setCompanionWatch(enabled: boolean, closesAt?: number): Promise<void>;
   /**
    * Liga ou desliga a leitura do Agora no campus a cada 15 min (o "ainda
    * está lá?" perto das aulas e o que acontece com os avisos do aluno).

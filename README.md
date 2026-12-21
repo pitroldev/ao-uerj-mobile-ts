@@ -42,7 +42,7 @@ O app está na Google Play e, desde 18/11/2026, na App Store do Brasil (iPhone c
 | 📄  | **Documentos**         | Emite e compartilha os PDFs do portal e guarda até 5 no aparelho                                      |   ✅    |           ✅           |
 | 🧩  | **Gerador de grades**  | Monta grades com os horários livres e o almoço que você escolher e manda a melhor para a turma        |   ✅    |           ✅           |
 | 💬  | **Mural da turma**     | Mensagens por turma, com o nome que você escolher                                                     |   ✅    |           ✅           |
-| 🍽️  | **Companhia agora**    | Uma mesa para almoçar junto ou um grupo para voltar depois da aula da noite                           |   ✅    |           ✅           |
+| 🚶  | **Companhia agora**    | Volta em grupo até a Estação Maracanã ou o ponto de ônibus, com um toque                              |   ✅    |           ✅           |
 | 📢  | **Agora no campus**    | Avisos dos alunos: elevador parado, fila do bandejão, sala trancada                                   |   ✅    |           ✅           |
 | 🗺️  | **Mapa do campus**     | O campus, o Pavilhão andar por andar e os pontos de ônibus com as linhas, sem internet                |   ✅    |           ✅           |
 | 🔔  | **Lembretes e avisos** | Lembrete de aula e de prova; aviso de nota nova, RID, inscrição, documento vencendo e portal de volta |   ✅    | ✅ quando o iOS deixar |
@@ -52,7 +52,7 @@ O app está na Google Play e, desde 18/11/2026, na App Store do Brasil (iPhone c
 | 🛟  | **Relato de problema** | Manda a tela, o erro e a página do portal, anonimizada no celular, para a correção sair rápido        |   ✅    |           ✅           |
 | 🌙  | **Tema escuro**        | Claro, escuro ou o do sistema, com o ícone no tom do tema (Android 13+ e iOS 18+)                     |   ✅    |           ✅           |
 
-No iPhone, o servidor manda por push o que o iOS não deixa o app olhar sozinho: o "Me avise se tiver mesa" da Companhia agora, os avisos do Agora no campus e o "Avisar quando voltar". Para os avisos do portal, ele manda um sinal a cada 4 horas, e o iPhone consulta o portal quando o iOS deixar.
+No iPhone, o servidor manda por push o que o iOS não deixa o app olhar sozinho: o aviso de grupo formado da Companhia agora, os avisos do Agora no campus e o "Avisar quando voltar". Para os avisos do portal, ele manda um sinal a cada 4 horas, e o iPhone consulta o portal quando o iOS deixar.
 
 Como cada uma funciona por dentro está em [Funcionalidades](docs/funcionalidades.md).
 

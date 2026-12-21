@@ -119,11 +119,59 @@ const issuanceCounterSchema = new mongoose.Schema(
 );
 issuanceCounterSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
 
-/**
- * As chamadas da Companhia agora. Ficam só até `expiresAt` (o índice TTL
- * apaga; as consultas também filtram, porque o MongoDB passa a cada minuto).
- * Dos membros, só o hash da chave e o primeiro nome. Sem `timestamps`.
- */
+// A espera e os grupos ficam fora da lista pública, inclusive para apps antigos.
+// Uma revisão inclui todas as saídas do campus para que a troca seja atômica.
+const riderSchema = new mongoose.Schema(
+  {
+    student: { type: String, required: true },
+    ref: { type: String, required: true },
+    name: text(COMPANION_LIMITS.name),
+    phrase: { type: String, default: null },
+    token: { type: String, default: null },
+    reply: { type: String, default: null },
+  },
+  { _id: false },
+);
+const departureSchema = new mongoose.Schema(
+  {
+    id: String,
+    at: Number,
+    route: String,
+    riders: [riderSchema],
+    formed: Boolean,
+    ended: Boolean,
+    arrived: Boolean,
+    reporters: [String],
+    respondents: [String],
+    positives: Number,
+    expired: Boolean,
+    signal: { type: String, default: null },
+  },
+  { _id: false },
+);
+const companionDepartureSchema = new mongoose.Schema(
+  {
+    _id: String,
+    revision: { type: String, required: true },
+    groups: [departureSchema],
+    // Cópia produzida pelo servidor no mesmo ato que retira quem denunciou.
+    pendingReports: [mongoose.Schema.Types.Mixed],
+    expiresAt: { type: Date, required: true },
+  },
+  { versionKey: false, bufferCommands: false },
+);
+companionDepartureSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
+
+const companionBlockSchema = new mongoose.Schema(
+  {
+    _id: String,
+    students: [String],
+  },
+  { versionKey: false, bufferCommands: false },
+);
+companionBlockSchema.index({ students: 1 });
+
+/** Lista pública das versões anteriores, com TTL e chave de membro. */
 const companionMemberSchema = new mongoose.Schema(
   {
     key: { required: true, type: String },
@@ -599,6 +647,11 @@ export function defineModels(connection: Connection) {
       'IssuanceCounters',
       issuanceCounterSchema,
     ),
+    companionDepartures: connection.model(
+      'CompanionDepartures',
+      companionDepartureSchema,
+    ),
+    companionBlocks: connection.model('CompanionBlocks', companionBlockSchema),
     companionCalls: connection.model('CompanionCalls', companionCallSchema),
     companionReports: connection.model(
       'CompanionReports',

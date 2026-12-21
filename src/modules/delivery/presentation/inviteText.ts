@@ -36,10 +36,10 @@ export const CAMPUS_INVITE: Invite = {
   text: 'No AO UERJ, quem está no campus avisa fila do bandejão, elevador parado e Wi-Fi fora. Quanto mais gente, mais avisos. É grátis, para Android e iPhone:',
 };
 
-/** Da Companhia agora sem mesas nem grupos. */
+/** Da Companhia agora, sem o horário nem o local de encontro do aluno. */
 export const COMPANION_INVITE: Invite = {
   source: 'companhia',
-  text: 'No AO UERJ dá pra abrir uma mesa no almoço ou um grupo pra voltar depois da aula, com gente da UERJ. É grátis, para Android e iPhone:',
+  text: 'No AO UERJ dá pra combinar a volta em grupo depois da aula, até a Estação Maracanã ou o ponto de ônibus. É grátis para Android e iPhone:',
 };
 
 /** A mensagem inteira, com os links das duas lojas no fim. */

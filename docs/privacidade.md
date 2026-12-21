@@ -41,7 +41,7 @@ O servidor do app fica em `pitrol.dev`. Toda a comunicação usa HTTPS.
 
 Para usar o mural, a busca de docentes, a Companhia agora, o Agora no campus, o relato de erro e o gerador de grades, o app confirma que você é aluno da UERJ. Logo depois do login no Aluno Online, ele manda ao servidor a sua **matrícula** e o seu **nome**, como aparecem no portal, um código desta instalação do app e uma verificação de que o app é o original: no Android, a do Google Play (Play Integrity), de que ele veio da Play Store; no iPhone, a da Apple (App Attest), de que ele é o app do AO UERJ, num iPhone de verdade.
 
-- **Para que usamos:** para saber quem escreveu cada mensagem do mural, quem mandou cada relato, quem estava em cada mesa ou grupo da Companhia agora e quem mandou cada aviso do Agora no campus. Também para moderar: impedir que a mesma pessoa entre duas vezes e suspender quem for denunciado por assédio, spam ou outro abuso.
+- **Para que usamos:** para saber quem escreveu cada mensagem do mural, quem mandou cada relato, quem participou de um grupo da Companhia agora e quem mandou cada aviso do Agora no campus. Também para moderar: impedir que a mesma pessoa entre duas vezes e suspender quem for denunciado por assédio, spam ou outro abuso.
 - **Quem vê:** os outros alunos veem só o primeiro nome que você escolher, ou o nome que você assina no mural. A matrícula e o nome completo só aparecem para a moderação do app.
 - **Como guardamos:** a matrícula e o nome ficam cifrados no banco (AES-256-GCM). A busca pela matrícula usa um código derivado dela (HMAC), e não a matrícula em si. Do celular, guardamos só um código derivado do id da instalação.
 - **Sessão:** o app recebe uma sessão, que vence depois de 30 dias sem uso e fica no cofre do celular, fora do backup. Sair da conta encerra a sessão no servidor.
@@ -62,13 +62,13 @@ Quando você pede para gerar, o app manda as turmas e as preferências escolhida
 
 ### Companhia agora
 
-Quem abre uma mesa no almoço ou um grupo para voltar manda o tipo, o horário, o ponto de encontro (de uma lista do campus), o destino de forma genérica, um recado curto e o primeiro nome que quiser mostrar. O recado não aceita telefone, @, link nem nome de app de conversa. Quem entra manda o primeiro nome e os recados prontos que escolher. O horário livre sai da sua grade, calculado no celular. A grade não vai para o servidor, e o app não acompanha onde você está.
+A Companhia ajuda a combinar a volta em grupo. Ao tocar em **Topo ir junto**, você envia o trecho, o horário e o primeiro nome ou apelido mostrado na tela. O servidor vincula o pedido à sua conta de aluno para evitar duplicatas e aplicar bloqueios. A escolha do horário usa a grade no celular. A Companhia não recebe a grade nem acompanha sua localização.
 
-- A mesa ou o grupo some do servidor pouco depois do horário: 30 minutos na mesa e 2 horas no grupo para voltar.
-- Para mostrar quantos alunos estão de olho na lista, o servidor guarda, por 15 minutos, um código de quem a abriu.
-- As denúncias ficam 30 dias. As contagens de cada dia, sem nome nem recado, ficam meio ano.
-- A moderação vê quem participou de cada mesa ou grupo.
-- **"Me avise se tiver mesa" no iPhone:** o iPhone não deixa o app olhar a lista de tempos em tempos, então quem avisa é o servidor. O app manda o tipo (mesa ou grupo), até que horas avisar, as mesas que você já viu e o código de notificação deste iPhone, criado pela Apple, que só serve para mandar avisos a este app. O servidor guarda esse pedido ligado à sua conta e o apaga quando avisa, quando você cancela, quando sai da conta ou no fim do horário pedido, o que vier primeiro. O aviso passa pelo serviço de notificações da Apple e leva só o tipo e o horário da mesa ou do grupo, sem nomes. No Android, o próprio celular olha a lista, e nada disso vai ao servidor.
+- Enquanto você espera, nenhum outro aluno vê seu pedido. Se ninguém topar até cinco minutos antes da saída, ele expira. Só quem entra no mesmo grupo vê seu primeiro nome ou apelido, o sinal de encontro e os recados prontos. A tela deixa de mostrar os nomes dos colegas e o sinal dez minutos depois do horário.
+- A resposta sobre o encontro fica no pedido até ele ser apagado. Os colegas não veem a resposta. Para entender como a função está sendo usada, contamos por dia os convites, ajustes, pedidos, grupos, respostas e os motivos opcionais para dispensar o convite, sem nome nem matrícula nessas contagens.
+- Se você bloquear alguém, o servidor guarda os identificadores das duas contas para evitar que voltem a entrar juntas em um grupo. Se houver denúncia, a moderação recebe o motivo, o trecho, o horário, quem denunciou e quem participava do grupo. A moderação pode identificar os alunos.
+- Se você pedir um aviso de formação no iPhone, o servidor recebe o código de notificação da Apple junto com o pedido. Ele deixa de usar esse código ao avisar, ao cancelar ou quando a saída perde a validade. O aviso passa pela Apple sem nomes, horário ou destino. No Android, o celular consulta o próprio pedido em segundo plano.
+- Em versões anteriores, ainda pode haver mesas de almoço ou grupos abertos em uma lista. Os pedidos privados desta versão ficam fora dessa lista.
 
 ### Avisos com o app fechado, no iPhone
 
@@ -121,7 +121,7 @@ O servidor do app registra cada pedido sem o IP, sem o User-Agent e sem o conte�
 
 - **UERJ (Aluno Online):** o app conversa com o portal em seu nome, com o seu login.
 - **Google (Android):** a Play Integrity confirma que o app é o original. O Google vê que o app pediu a verificação, mas não recebe a sua matrícula nem o seu nome, só um código calculado a partir deles. Atualizar e avaliar o app usam a própria Play Store, sem dados do AO UERJ. Esses serviços seguem a [política de privacidade do Google](https://policies.google.com/privacy).
-- **Apple (iPhone):** o App Attest confirma que o app é o original. O iPhone cria uma chave nova a cada entrada, e a Apple recebe essa chave e um código calculado a partir do pedido, nunca a sua matrícula nem o seu nome. Atualizar e avaliar o app usam a própria App Store, sem dados do AO UERJ. Para avisar de versão nova, o app lê a ficha pública dele na App Store, uma consulta que só leva o código do app, sem nada seu. Os avisos que o servidor manda ao iPhone (o "Me avise se tiver mesa", o Agora no campus, o "Avisar quando voltar" e o sinal dos avisos do portal) saem do servidor pelo serviço de notificações da Apple (APNs), com o código de notificação do iPhone e o texto do aviso, sem a sua matrícula nem o seu nome. Esses serviços seguem a [política de privacidade da Apple](https://www.apple.com/br/legal/privacy/).
+- **Apple (iPhone):** o App Attest confirma que o app é o original. O iPhone cria uma chave nova a cada entrada, e a Apple recebe essa chave e um código calculado a partir do pedido, nunca a sua matrícula nem o seu nome. Atualizar e avaliar o app usam a própria App Store, sem dados do AO UERJ. Para avisar de versão nova, o app lê a ficha pública dele na App Store, uma consulta que só leva o código do app, sem nada seu. Os avisos que o servidor manda ao iPhone (o aviso de formação do grupo, o Agora no campus, o "Avisar quando voltar" e o sinal dos avisos do portal) saem do servidor pelo serviço de notificações da Apple (APNs), com o código de notificação do iPhone e o texto do aviso, sem a sua matrícula nem o seu nome. Esses serviços seguem a [política de privacidade da Apple](https://www.apple.com/br/legal/privacy/).
 - **GitHub (Microsoft):** o app baixa, no máximo a cada 15 minutos, um arquivo de avisos e de configuração deste repositório, em `raw.githubusercontent.com`. O pedido não leva dados seus, mas o GitHub vê o IP, o horário e o User-Agent. As sugestões publicadas viram issues públicos no repositório, abertos pelo servidor do AO UERJ, sem nada que diga quem mandou ([declaração de privacidade do GitHub](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement)).
 - **Oracle Cloud e MongoDB Atlas:** o servidor roda numa máquina da Oracle Cloud, e o banco de dados fica no MongoDB Atlas. Eles guardam os dados em nome do AO UERJ e não os usam para outra coisa. Esses serviços podem ficar fora do Brasil, inclusive nos Estados Unidos.
 - **Links e compartilhamento:** "Como chegar", no mapa, abre o Google Maps só com o destino. Os links do Sobre abrem o GitHub, o LinkedIn e a loja do app (a Play Store ou a App Store). Quando você compartilha a grade ou o convite do app, você escolhe o app de destino (o WhatsApp, por exemplo), e o que você manda segue as regras dele.
@@ -136,24 +136,27 @@ O servidor do app registra cada pedido sem o IP, sem o User-Agent e sem o conte�
 
 ## Por quanto tempo
 
-| O quê                                          | Onde               | Por quanto tempo                                                       |
-| ---------------------------------------------- | ------------------ | ---------------------------------------------------------------------- |
-| Login e dados do portal                        | celular            | até você sair da conta (os dados do portal valem até 180 dias)         |
-| Cadastro (matrícula, nome e aparelhos)         | servidor           | enquanto você usar o app, ou até você pedir a exclusão                 |
-| Sessão                                         | servidor e celular | até 30 dias sem uso, ou até você sair da conta                         |
-| Mensagens do mural e relatos de erro           | servidor           | sem prazo, até você pedir a exclusão                                   |
-| Mesas e grupos da Companhia agora              | servidor           | até 30 minutos (mesa) ou 2 horas (grupo para voltar) depois do horário |
-| Denúncias da Companhia agora                   | servidor           | 30 dias                                                                |
-| "Me avise" no iPhone (com o código de aviso)   | servidor           | até avisar, você cancelar ou o fim do horário pedido                   |
-| Código de aviso do Agora no campus (iPhone)    | servidor           | até você desligar os avisos ou sair, ou 30 dias sem abrir o app        |
-| Código de aviso dos avisos do portal (iPhone)  | servidor           | até você desligar os avisos ou sair, ou 7 dias sem abrir o app         |
-| "Avisar quando voltar" no iPhone               | servidor           | até avisar, você cancelar ou sair, ou 3 dias                           |
-| Avisos do Agora no campus                      | servidor           | 70 dias                                                                |
-| Respostas, "Valeu", denúncias e o que você viu | servidor           | cerca de 2 dias depois do fim do aviso                                 |
-| Pontos e nível do Agora no campus              | servidor           | enquanto a conta existir                                               |
-| Sugestões e pedidos somados                    | servidor           | enquanto a conta existir, ou até você pedir a exclusão                 |
-| Sugestão publicada (sem identificação)         | GitHub, público    | enquanto o repositório existir                                         |
-| Contagens sem nome                             | servidor           | até meio ano                                                           |
+| O quê                                                | Onde               | Por quanto tempo                                                |
+| ---------------------------------------------------- | ------------------ | --------------------------------------------------------------- |
+| Login e dados do portal                              | celular            | até você sair da conta (os dados do portal valem até 180 dias)  |
+| Cadastro (matrícula, nome e aparelhos)               | servidor           | enquanto você usar o app, ou até você pedir a exclusão          |
+| Sessão                                               | servidor e celular | até 30 dias sem uso, ou até você sair da conta                  |
+| Mensagens do mural e relatos de erro                 | servidor           | sem prazo, até você pedir a exclusão                            |
+| Pedido sem grupo na Companhia agora                  | servidor           | até 40 minutos depois do horário da saída                       |
+| Grupo da Companhia agora e resposta sobre o encontro | servidor           | até 2 horas depois da saída                                     |
+| Bloqueios entre participantes                        | servidor           | sem expiração automática                                        |
+| Mesas abertas em versões anteriores                  | servidor           | até 30 minutos depois do horário                                |
+| Denúncias da Companhia agora                         | servidor           | 30 dias                                                         |
+| Aviso da Companhia no iPhone                         | servidor           | até avisar, cancelar ou vencer o pedido                         |
+| Código de aviso do Agora no campus (iPhone)          | servidor           | até você desligar os avisos ou sair, ou 30 dias sem abrir o app |
+| Código de aviso dos avisos do portal (iPhone)        | servidor           | até você desligar os avisos ou sair, ou 7 dias sem abrir o app  |
+| "Avisar quando voltar" no iPhone                     | servidor           | até avisar, você cancelar ou sair, ou 3 dias                    |
+| Avisos do Agora no campus                            | servidor           | 70 dias                                                         |
+| Respostas, "Valeu", denúncias e o que você viu       | servidor           | cerca de 2 dias depois do fim do aviso                          |
+| Pontos e nível do Agora no campus                    | servidor           | enquanto a conta existir                                        |
+| Sugestões e pedidos somados                          | servidor           | enquanto a conta existir, ou até você pedir a exclusão          |
+| Sugestão publicada (sem identificação)               | GitHub, público    | enquanto o repositório existir                                  |
+| Contagens sem nome                                   | servidor           | até meio ano                                                    |
 
 ## Seus direitos
 

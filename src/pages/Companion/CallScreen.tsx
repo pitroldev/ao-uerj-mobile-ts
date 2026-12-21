@@ -21,18 +21,15 @@ import {
   snackbar,
 } from '@components/ui';
 import { ScreenPanel } from '@templates/ScreenPanel';
-import { useNow } from '@features/AttendedClassesSchedule/useNow';
 import {
   useAppServices,
   useIdentity,
 } from '@root/app/providers/AppServicesProvider';
 import {
-  canJoin,
   CompanionError,
   PHRASES_BY_KIND,
   seatsLeft,
   type CallMember,
-  type CompanionCall,
   type MemberCall,
   type PhraseId,
 } from '@root/modules/companion/domain/companion';
@@ -42,7 +39,6 @@ import {
   companionErrorMessage,
   DESTINATION_TEXT,
   goingText,
-  KIND_TEXT,
   LEAVE_PHRASE,
   PHRASE_TEXT,
   seatsText,
@@ -120,11 +116,7 @@ const FACE = 24;
 
 type Props = {
   callId: string;
-  /** A chamada como a lista a mostrou (quem está fora vê só isto). */
-  listed: CompanionCall | undefined;
-  name: string;
-  /** Pede o nome antes de entrar, se o da conta não servir. */
-  onNeedName: () => void;
+
   onBack: () => void;
 };
 
@@ -138,17 +130,10 @@ function namesText(call: MemberCall): string {
   return text.charAt(0).toLocaleUpperCase('pt-BR') + text.slice(1);
 }
 
-/**
- * A mesa ou o grupo por dentro: o que e quando, o ponto de encontro no
- * desenho do Mapa e, no grupo para voltar, a saída e o destino; o recado de
- * quem abriu; quem vai (os nomes só para quem está dentro); os recados
- * prontos; e sair, encerrar ou denunciar.
- */
+/** Só abre uma participação de volta iniciada antes da atualização. */
 export function CallScreen({
   callId,
-  listed,
-  name,
-  onNeedName,
+
   onBack,
 }: Props) {
   const theme = useTheme();
@@ -167,14 +152,9 @@ export function CallScreen({
   const [confirmLeave, setConfirmLeave] = useState(false);
   // quem chamou tira alguém: a confirmação, com o nome
   const [removing, setRemoving] = useState<CallMember | null>(null);
-  // de fora, uma denúncia por chamada (o servidor conta uma por aluno)
-  const [reported, setReported] = useState(() => companion.hasReported(callId));
-  const removed = !membership && companion.wasRemoved(callId);
-  // o relógio da agenda: anda a cada minuto e na volta do app
-  const now = useNow().getTime();
 
-  const member = query.data;
-  const call: CompanionCall | undefined = member ?? listed;
+  const member = query.data?.kind === 'home' ? query.data : undefined;
+  const call = member;
 
   // alguém entrou: o aviso aparece com o app aberto (não há push)
   const seen = useRef<string[] | null>(null);
@@ -223,7 +203,7 @@ export function CallScreen({
       return (
         <ScreenPanel>
           <ErrorState
-            message={companionErrorMessage(query.error, membership.kind)}
+            message={companionErrorMessage(query.error, 'home')}
             onRetry={() => {
               void query.refetch();
             }}
@@ -236,21 +216,19 @@ export function CallScreen({
           icon="groups"
           title="Isso não está mais aqui"
           text="Passou do horário, quem abriu encerrou ou saiu do ar."
-          action={{ label: 'Voltar para a lista', onPress: onBack }}
+          action={{ label: 'Voltar à Companhia', onPress: onBack }}
         />
       </ScreenPanel>
     );
   }
 
-  const callKind = call.kind;
-  const kind = KIND_TEXT[callKind];
   const spot = SPOT_TEXT[call.spot];
   const destination = call.destination
     ? DESTINATION_TEXT[call.destination]
     : null;
   const title = callTitle(call);
   const host = Boolean(membership?.host);
-  const ended = Boolean(member?.endedAt);
+  const ended = Boolean(call.endedAt);
   const left = seatsLeft(call);
   const pins = meetingPins(campusMap.atlas, call);
   const place = mapPlaceOf(call);
@@ -261,38 +239,17 @@ export function CallScreen({
 
   const refresh = (next: MemberCall) =>
     queryClient.setQueryData(companionKeys.call(scope, callId), next);
-  const refreshList = () => {
-    void queryClient.invalidateQueries({
-      queryKey: companionKeys.calls(scope),
-    });
-  };
 
   async function run(label: string, action: () => Promise<void>) {
     setBusy(label);
     try {
       await action();
     } catch (error) {
-      snackbar.error(companionErrorMessage(error, callKind));
+      snackbar.error(companionErrorMessage(error, 'home'));
     } finally {
       setBusy(null);
     }
   }
-
-  const join = () => {
-    if (!name) {
-      onNeedName();
-      return;
-    }
-    void run('join', async () => {
-      const joined = await companion.join(callId, name);
-      refresh(joined);
-      refreshList();
-      snackbar.success(
-        kind.joined,
-        `Encontro: ${spot.name}, ${clockText(joined.at)}.`,
-      );
-    });
-  };
 
   const say = (phrase: PhraseId) => {
     void run(phrase, async () => {
@@ -308,9 +265,9 @@ export function CallScreen({
     void run('leave', async () => {
       await companion.leave(callId);
       setConfirmLeave(false);
-      refreshList();
+
       snackbar.success(
-        host ? kind.ended : 'Você saiu',
+        host ? 'Grupo encerrado' : 'Você saiu',
         host
           ? 'Quem ia vê que você encerrou.'
           : `${call.host} vê só a contagem diminuir.`,
@@ -321,7 +278,6 @@ export function CallScreen({
 
   const close = () => {
     void companion.forget(callId).then(() => {
-      refreshList();
       onBack();
     });
   };
@@ -329,10 +285,10 @@ export function CallScreen({
   const remove = (person: CallMember) => {
     void run('remove', async () => {
       refresh(await companion.remove(callId, person.ref));
-      refreshList();
+
       setRemoving(null);
       snackbar.success(
-        `${person.name} saiu ${kind.ofThe}`,
+        `${person.name} saiu do grupo`,
         'Não vê mais os nomes nem os recados. Se foi algo grave, denuncie também.',
       );
     });
@@ -409,59 +365,39 @@ export function CallScreen({
     notices.permission !== null &&
     notices.permission !== 'granted';
 
-  const footer = membership
-    ? [
-        <Button
-          key="report"
-          variant="outline"
-          icon="report"
-          label="Denunciar"
-          disabled={busy !== null}
-          onPress={() => setReporting(true)}
-        />,
-        ended ? (
-          <Button key="close" label="Fechar" onPress={close} />
-        ) : (
-          <Button
-            key="leave"
-            variant="outline"
-            label={host ? 'Encerrar' : 'Sair'}
-            disabled={busy !== null}
-            onPress={() => setConfirmLeave(true)}
-          />
-        ),
-      ]
-    : canJoin(call, now) && !removed
-      ? [
-          <Button
-            key="join"
-            label={kind.join}
-            loading={busy === 'join'}
-            loadingLabel="Entrando…"
-            onPress={join}
-          />,
-        ]
-      : undefined;
+  const footer = [
+    <Button
+      key="report"
+      variant="outline"
+      icon="report"
+      label="Denunciar"
+      disabled={busy !== null}
+      onPress={() => setReporting(true)}
+    />,
+    ended ? (
+      <Button key="close" label="Fechar" onPress={close} />
+    ) : (
+      <Button
+        key="leave"
+        variant="outline"
+        label={host ? 'Encerrar' : 'Sair'}
+        disabled={busy !== null}
+        onPress={() => setConfirmLeave(true)}
+      />
+    ),
+  ];
 
   return (
     <>
       <ScreenPanel
         footer={footer}
         refreshing={query.isRefetching && !query.isLoading}
-        onRefresh={
-          membership
-            ? () => {
-                void query.refetch();
-              }
-            : undefined
-        }
+        onRefresh={() => {
+          void query.refetch();
+        }}
       >
         <Head>
-          <Tag
-            tone={call.kind === 'lunch' ? 'info' : 'neutral'}
-            icon={kind.icon}
-            label={kind.label}
-          />
+          <Tag tone="neutral" icon="directions_walk" label="Voltar junto" />
           <Text variant="titleL" accessibilityRole="header">
             {title}
           </Text>
@@ -476,16 +412,7 @@ export function CallScreen({
             <Notice
               tone="neutral"
               icon="info"
-              text={`Quem abriu encerrou ${kind.this}. Ninguém mais entra, e ${call.kind === 'lunch' ? 'ela' : 'ele'} some no horário.`}
-            />
-          </Below>
-        ) : null}
-        {removed ? (
-          <Below>
-            <Notice
-              tone="neutral"
-              icon="info"
-              text={`Quem abriu tirou você ${kind.ofThis}. ${kind.another}.`}
+              text="Quem abriu encerrou este grupo. Ninguém mais entra e ele sai do ar no horário."
             />
           </Below>
         ) : null}
@@ -523,10 +450,10 @@ export function CallScreen({
         ) : null}
 
         <Section title="Quem vai" note={goingText(call.going)}>
-          {member && host && !ended ? (
+          {host && !ended ? (
             // quem chamou vê cada pessoa e pode tirar quem incomodar
             <List>
-              {member.members.map((item, index) => (
+              {call.members.map((item, index) => (
                 <ListRow
                   key={item.ref || `${item.name}-${index}`}
                   dense
@@ -542,7 +469,7 @@ export function CallScreen({
                         variant="text"
                         size="xs"
                         label="Tirar"
-                        accessibilityLabel={`Tirar ${item.name} ${kind.ofThe}`}
+                        accessibilityLabel={`Tirar ${item.name} do grupo`}
                         disabled={busy !== null}
                         onPress={() => setRemoving(item)}
                       />
@@ -551,28 +478,23 @@ export function CallScreen({
                 />
               ))}
             </List>
-          ) : member ? (
+          ) : (
             <People>
               <Faces>
-                {member.members.slice(0, 5).map((item, index) => (
+                {call.members.slice(0, 5).map((item, index) => (
                   <Face key={`${item.name}-${index}`} $first={index === 0}>
                     <Avatar name={item.name} tone="accent" size={FACE} />
                   </Face>
                 ))}
               </Faces>
               <Grow>
-                <Text>{namesText(member)}</Text>
+                <Text>{namesText(call)}</Text>
               </Grow>
             </People>
-          ) : (
-            <Text tone="muted">
-              {goingText(call.going)}. Os nomes aparecem depois que você entrar;
-              ninguém vê sua grade, seu curso ou sua foto.
-            </Text>
           )}
         </Section>
 
-        {member && !ended ? (
+        {!ended ? (
           <Section title="Recados" note="só frases prontas">
             <Phrases accessibilityLabel="Mandar recado">
               {phrases.map(phrase => (
@@ -594,10 +516,10 @@ export function CallScreen({
                 onPress={() => setConfirmLeave(true)}
               />
             </Phrases>
-            {member.feed.length ? (
+            {call.feed.length ? (
               <Below>
                 <List>
-                  {[...member.feed].reverse().map((entry, index) => (
+                  {[...call.feed].reverse().map((entry, index) => (
                     <ListRow
                       key={`${entry.at}-${index}`}
                       dense
@@ -626,11 +548,7 @@ export function CallScreen({
             <Notice
               tone="info"
               icon="notifications"
-              text={
-                call.kind === 'home'
-                  ? 'Ative os avisos para lembrar 10 minutos antes da saída e, depois, avisar que chegou.'
-                  : 'Ative os avisos para lembrar 10 minutos antes da mesa.'
-              }
+              text="Ative os avisos para lembrar 10 minutos antes da saída e, depois, avisar que chegou."
               action={
                 notices.permission === 'blocked'
                   ? {
@@ -653,46 +571,9 @@ export function CallScreen({
         {membership && !ended ? (
           <Below>
             <Text variant="meta" tone="muted">
-              {call.kind === 'home'
-                ? '40 minutos depois da saída, o app pergunta se você quer avisar que chegou. Recados e quem entra aparecem com o app aberto.'
-                : 'Recados e quem entra aparecem com o app aberto; 10 minutos antes, o app avisa.'}
+              40 minutos depois da saída, o app pergunta se você quer avisar que
+              chegou. Recados e quem entra aparecem com o app aberto.
             </Text>
-          </Below>
-        ) : null}
-
-        {!membership ? (
-          <Below>
-            {removed ? null : (
-              <Text variant="meta" tone="muted">
-                {name ? (
-                  <>
-                    Quem vai vê você como{' '}
-                    <Text variant="meta" weight="semibold" tone="ink">
-                      {name}
-                    </Text>
-                    .
-                  </>
-                ) : (
-                  'Ao entrar, você escolhe o nome que os outros veem.'
-                )}
-              </Text>
-            )}
-            {reported ? (
-              <Below>
-                <Text variant="meta" tone="muted">
-                  Você denunciou. A moderação vai olhar.
-                </Text>
-              </Below>
-            ) : (
-              <Button
-                variant="text"
-                size="sm"
-                icon="report"
-                label={`Denunciar ${kind.this}`}
-                color={theme.status.bad.ink}
-                onPress={() => setReporting(true)}
-              />
-            )}
           </Below>
         ) : null}
       </ScreenPanel>
@@ -701,19 +582,16 @@ export function CallScreen({
         visible={reporting}
         callId={callId}
         title={title}
-        member={Boolean(membership)}
+
         host={host}
         onClose={() => setReporting(false)}
-        onReported={() => {
-          if (!membership) setReported(true);
-          setReporting(false);
-        }}
+        onReported={() => setReporting(false)}
       />
 
       <BottomSheet
         visible={removing !== null}
         onClose={() => setRemoving(null)}
-        title={removing ? `Tirar ${removing.name} ${kind.ofThe}?` : ''}
+        title={removing ? `Tirar ${removing.name} do grupo?` : ''}
         swipeToClose={busy === null}
         footer={[
           <Button
@@ -744,7 +622,7 @@ export function CallScreen({
       <BottomSheet
         visible={confirmLeave}
         onClose={() => setConfirmLeave(false)}
-        title={host ? `Encerrar ${kind.the}?` : `Sair ${kind.ofThe}?`}
+        title={host ? `Encerrar o grupo?` : `Sair do grupo?`}
         swipeToClose={busy === null}
         footer={[
           <Button
@@ -766,7 +644,7 @@ export function CallScreen({
         <Text tone="muted">
           {host
             ? 'Ninguém mais entra, e quem ia vê que você encerrou.'
-            : `Sua vaga volta para a lista, e ${call.host} vê só a contagem diminuir. Se mudar de ideia, dá para entrar de novo enquanto houver vaga.`}
+            : `Sua vaga volta para a lista, e ${call.host} vê só a contagem diminuir. Você deixa de ver os recados e os participantes.`}
         </Text>
       </BottomSheet>
     </>

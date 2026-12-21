@@ -1,5 +1,6 @@
 import { act } from '@testing-library/react-native';
 
+import { departureFixture, waiting } from '@root/test-utils/departures';
 import { createTestQueryClient } from '@root/test-utils/render';
 import type { AttendedClassesSchedule } from '@root/modules/academics/domain/models';
 import { academicKeys } from '@root/modules/academics/presentation/queryKeys';
@@ -54,6 +55,7 @@ function setup(
     Pick<
       Parameters<typeof createNotifications>[0],
       | 'companion'
+      | 'departures'
       | 'campusNow'
       | 'companionWatchServer'
       | 'campusPushServer'
@@ -286,6 +288,7 @@ it('drops the PF reminders when new grades exempt the student', async () => {
 it('has the portal tasks but not the 15-minute watches on the iPhone', () => {
   // só o que a composição usa ao montar; nada é lido antes do login
   const extra = {
+    departures: departureFixture().services.departures,
     companion: {
       load: jest.fn(async () => undefined),
       getSnapshot: jest.fn(),
@@ -327,13 +330,9 @@ it('on the iPhone, the "Me avise" goes to the server with the push token', async
     ),
     remove: jest.fn(async () => undefined),
   };
+  const fixture = departureFixture();
   const extra = {
-    companion: {
-      load: jest.fn(async () => undefined),
-      getSnapshot: jest.fn(),
-      subscribe: jest.fn(() => () => undefined),
-      list: jest.fn(),
-    },
+    departures: fixture.services.departures,
     companionWatchServer,
   } as unknown as Parameters<typeof setup>[3];
   const token = 'ab'.repeat(32);
@@ -352,10 +351,15 @@ it('on the iPhone, the "Me avise" goes to the server with the push token', async
   iphone.signIn();
   await act(settle);
   const until = Date.now() + 60 * 60_000;
-  await expect(watch!.request('lunch', until, [])).resolves.toBe('requested');
-  expect(companionWatchServer.put).toHaveBeenCalledWith(
-    expect.objectContaining({ kind: 'lunch', until, token }),
+  await expect(watch!.request(waiting({ at: until }))).resolves.toBe(
+    'requested',
   );
+  expect(fixture.server.act).toHaveBeenCalledWith({
+    action: 'notify',
+    request: 'request-001',
+    token,
+  });
+  expect(companionWatchServer.put).not.toHaveBeenCalled();
   // a tarefa a cada 15 minutos é só do Android
   expect(iphone.device.setCompanionWatch).not.toHaveBeenCalled();
 });

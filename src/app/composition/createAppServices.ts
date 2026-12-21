@@ -62,6 +62,10 @@ import {
   COMPANION_INVITE_KEY,
   COMPANION_NAME_KEY,
 } from '@root/modules/companion/application/CompanionCalls';
+import {
+  DEPARTURE_KEY,
+  Departures,
+} from '@root/modules/companion/application/Departures';
 import { COMPANION_WATCH_KEY } from '@root/modules/companion/application/CompanionWatch';
 import { HOME_LAYOUT_KEY } from '@root/modules/home/domain/homeLayout';
 import { CAMPUS_STATE_KEY } from '@root/modules/campus-now/application/campusState';
@@ -91,6 +95,7 @@ const ACCOUNT_PREFERENCES = [
   PORTAL_RETURN_KEY,
   COMPANION_NAME_KEY,
   COMPANION_WATCH_KEY,
+  DEPARTURE_KEY,
   COMPANION_INVITE_KEY,
   HOME_LAYOUT_KEY,
   CAMPUS_STATE_KEY,
@@ -172,6 +177,12 @@ export function createAppServices() {
     session: studentSession,
     vault,
   });
+  const departures = new Departures({
+    server: backend.departures,
+    preferences,
+    account: currentAccount,
+    now: () => Date.now(),
+  });
   // avisos dos alunos sobre o campus, com a sessão de aluno
   const campusNow = createCampusNow({
     server: backend.campus,
@@ -187,11 +198,12 @@ export function createAppServices() {
     account: currentAccount,
     appVersion: version,
   });
-  // no logout, sai das mesas e dos grupos (e tira do servidor o "Me avise" e
+  // no logout, sai dos grupos (e tira do servidor o "Me avise" e
   // o aparelho do push do campus) e só então encerra a sessão
   followIdentity(studentSession, identity, {
     beforeClear: async () => {
       await Promise.all([
+        departures.clear(),
         companion.clear(),
         notifications.companionWatch?.signOut(),
         notifications.campusPush?.signOut(),
@@ -212,6 +224,7 @@ export function createAppServices() {
     savedScope: async () => (await credentials.read())?.account.scope ?? null,
     probePortal: async () => isPortalAnswer(await backend.portalProbe.status()),
     companion,
+    departures,
     campusNow,
     companionWatchServer: backend.companionWatch,
     campusPushServer: backend.campusPush,
@@ -258,6 +271,7 @@ export function createAppServices() {
     notifications,
     studentSession,
     companion,
+    departures,
     campusNow,
     ideas,
     // faltas marcadas pelo aluno, só no aparelho (o logout apaga)

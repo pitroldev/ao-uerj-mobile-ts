@@ -20,6 +20,42 @@ before(async () => {
   mongo = await startMongo();
 });
 
+test('private reports retry through Mongo with a stable id and without a public call', async () => {
+  const { clock, companion, repositories, models } = await open();
+  const api = companion.departures!;
+  const at = Math.ceil(clock.now() / (5 * MINUTE)) * 5 * MINUTE + 20 * MINUTE;
+  const accept = (studentId: string, name: string) =>
+    api.act({ studentId }, { action: 'accept', at, name, route: 'station' });
+  const { departure } = await accept('aa', 'Bia');
+  await accept('bb', 'Caio');
+  const repo = repositories.companionReports;
+  const create = repo.create;
+  repo.create = async (report, id) => {
+    await create(report, id);
+    throw new Error('response lost');
+  };
+  await api.act(
+    { studentId: 'aa' },
+    { action: 'report', request: departure!.request, reason: 'harassment' },
+  );
+  const queued = (await repositories.companionDepartures.read())!
+    .pendingReports;
+  assert.equal(queued.length, 1);
+  assert.ok(queued[0].expiresAt instanceof Date);
+  repo.create = create;
+  await api.sweep();
+  assert.deepEqual(
+    (await repositories.companionDepartures.read())!.pendingReports,
+    [],
+  );
+  assert.equal(await models.companionReports.countDocuments(), 1);
+  const [report] = await companion.reportsForReview(1);
+  assert.equal(report.id, queued[0].id);
+  assert.equal(report.destination, 'station');
+  assert.equal(report.people.length, 2);
+  assert.equal(report.hidden, true);
+});
+
 after(async () => {
   await Promise.all(opened.map(db => db.disconnect()));
   await mongo.stop();
@@ -57,6 +93,7 @@ async function open() {
   const clock = manualClock(clockStart());
   const companion = createCompanion({
     calls: repositories.companionCalls,
+    departures: repositories.companionDepartures,
     reports: repositories.companionReports,
     stats: repositories.companionStats,
     watchers: repositories.companionWatchers,
@@ -74,6 +111,61 @@ const request = (at: Date) => ({
   note: 'Mesa perto da entrada',
   capacity: 4,
   name: 'Júlia',
+});
+
+test('private departures use one revision for competing accepts, per-account reads and symmetric blocks', async () => {
+  const { models, clock, companion, repositories } = await open();
+  const api = companion.departures!;
+  const at = Math.ceil(clock.now() / (5 * MINUTE)) * 5 * MINUTE + 20 * MINUTE;
+  const accept = (studentId: string, name: string) =>
+    api.act({ studentId }, { action: 'accept', at, name, route: 'station' });
+  const [one, two] = await Promise.all([
+    accept('aa', 'Bia'),
+    accept('bb', 'Caio'),
+  ]);
+  assert.equal(
+    [one, two].filter(v => v.departure?.phase === 'formed').length,
+    1,
+  );
+  const mine = (await api.status({ studentId: 'aa' })).departure!;
+  const other = (await api.status({ studentId: 'bb' })).departure!;
+  assert.equal(mine.phase, 'formed');
+  assert.equal(mine.members.length, 2);
+  assert.equal((await api.status({ studentId: 'zz' })).departure, null);
+  assert.deepEqual((await companion.list()).calls, []);
+  assert.equal(await models.companionDepartures.countDocuments(), 1);
+  const indexes = await models.companionDepartures.collection.indexes();
+  assert.ok(
+    indexes.some(i => i.key.expiresAt === 1 && i.expireAfterSeconds === 0),
+  );
+  await api.act(
+    { studentId: 'aa' },
+    { action: 'block', request: mine.request, ref: other.request },
+  );
+  assert.deepEqual(
+    await repositories.companionDepartures.excluded('bb'),
+    new Set(['aa']),
+  );
+  await accept('aa', 'Bia');
+  await accept('bb', 'Caio');
+  assert.equal(
+    (await api.status({ studentId: 'aa' })).departure?.phase,
+    'waiting',
+  );
+  assert.equal(
+    (await api.status({ studentId: 'bb' })).departure?.phase,
+    'waiting',
+  );
+  const [day] = await companion.statsForReview(1);
+  assert.equal(day.counts.return_groups, 1);
+  assert.equal(day.counts.return_matched, 2);
+  assert.equal(day.counts.return_requests, 4);
+  clock.advance(3 * 60 * MINUTE);
+  await companion.deliverWatches();
+  assert.equal(
+    (await repositories.companionDepartures.read())?.groups.length,
+    0,
+  );
 });
 
 test('the calls and the reports vanish by TTL, and the list has its index', async () => {

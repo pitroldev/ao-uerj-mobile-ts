@@ -31,26 +31,27 @@ O cache acadêmico persistido tem dono explícito (a conta), e a interface conse
 - No mesmo cofre ficam também:
   - os PDFs que o aluno pede para guardar ("Guardar no aparelho", ver [Funcionalidades](funcionalidades.md#sem-internet-ou-com-o-portal-fora-do-ar)), no máximo 5 por conta;
   - a sessão de aluno do servidor próprio;
-  - as chaves de membro da Companhia agora, uma por participação.
+  - as chaves de membro de grupos antigos da Companhia agora, uma por participação.
 
 ### Preferências da conta
 
 Ficam no AsyncStorage, em `ao:v2:preferences:<conta>:<chave>`, e o logout as apaga (a lista está em `ACCOUNT_PREFERENCES`, em `src/app/composition/createAppServices.ts`).
 
-| Chave                                                   | O que guarda                                                                                                                                                                 |
-| ------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `notifications`, `notifications-check`                  | As escolhas dos avisos, o estado da última verificação e a referência dos avisos: as últimas notas, as posições no RID Parcial e os resultados da inscrição lidos no período |
-| `notifications-good-news`                               | A boa notícia que o aluno já viu no app                                                                                                                                      |
-| `portal-return-alert`                                   | O pedido de "Avisar quando voltar"                                                                                                                                           |
-| `attendance`                                            | As faltas marcadas, por período                                                                                                                                              |
-| `evaluations`                                           | As provas e os trabalhos anotados, por período, com a observação                                                                                                             |
-| `graduation-prerequisites`, `graduation-plan`           | Os pré-requisitos lidos na Pesquisa de Disciplinas; a carga escolhida e os adiamentos do plano                                                                               |
-| `elective-credits`                                      | Os créditos configurados das eletivas em Meu Progresso                                                                                                                       |
-| `home-layout`                                           | O Início personalizado                                                                                                                                                       |
-| `companion-name`, `companion-invite`, `companion-watch` | O nome que o aluno mostra na Companhia agora, o "Agora não" do convite do Início e o "Me avise se tiver mesa"                                                                |
-| `campus-now`                                            | As salas da grade e o estado do Agora no campus, para a tarefa em segundo plano não entrar no portal                                                                         |
-| `ideas`                                                 | Se o aluno já mandou ou somou uma sugestão e quais feitas ele já viu (as sugestões em si ficam no servidor)                                                                  |
-| `app-info-version`                                      | A última versão cuja folha de novidades o aluno viu                                                                                                                          |
+| Chave                                         | O que guarda                                                                                                                                                                 |
+| --------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `notifications`, `notifications-check`        | As escolhas dos avisos, o estado da última verificação e a referência dos avisos: as últimas notas, as posições no RID Parcial e os resultados da inscrição lidos no período |
+| `notifications-good-news`                     | A boa notícia que o aluno já viu no app                                                                                                                                      |
+| `portal-return-alert`                         | O pedido de "Avisar quando voltar"                                                                                                                                           |
+| `attendance`                                  | As faltas marcadas, por período                                                                                                                                              |
+| `evaluations`                                 | As provas e os trabalhos anotados, por período, com a observação                                                                                                             |
+| `graduation-prerequisites`, `graduation-plan` | Os pré-requisitos lidos na Pesquisa de Disciplinas; a carga escolhida e os adiamentos do plano                                                                               |
+| `elective-credits`                            | Os créditos configurados das eletivas em Meu Progresso                                                                                                                       |
+| `home-layout`                                 | O Início personalizado                                                                                                                                                       |
+| `companion-name`, `companion-invite`          | Nome escolhido e marca da última exibição ou dispensa do convite                                                                                                             |
+| `companion-departure`, `companion-watch`      | Referência, horário, estado e indicação de resposta do próprio pedido, além da referência e do prazo do aviso opcional. Sem nomes dos colegas, sinal ou trecho               |
+| `campus-now`                                  | As salas da grade e o estado do Agora no campus, para a tarefa em segundo plano não entrar no portal                                                                         |
+| `ideas`                                       | Se o aluno já mandou ou somou uma sugestão e quais feitas ele já viu (as sugestões em si ficam no servidor)                                                                  |
+| `app-info-version`                            | A última versão cuja folha de novidades o aluno viu                                                                                                                          |
 
 A simulação de PF e CR não grava nada. O Plano até a formatura é calculado no aparelho.
 
@@ -73,7 +74,7 @@ No iPhone, com o push do servidor, três chaves do aparelho (`ao:v2:preferences:
 
 - Invalida resultados tardios, aguarda as operações nativas e limpa cookies, credenciais e o cache da conta.
 - Apaga os PDFs guardados, as preferências da conta, os lembretes e as verificações (cancelados), os avisos já mostrados na barra e a grade do widget.
-- Sai de todas as mesas e grupos da Companhia agora, apaga as chaves de membro e encerra a sessão de aluno no servidor, que também sai do aparelho. O id da instalação fica.
+- Tenta sair da volta em grupo e das participações antigas, cancela os avisos, apaga as chaves de membro e encerra a sessão de aluno no servidor, que também sai do aparelho. O id da instalação fica.
 - Vale também para a troca de conta e para o logout automático, quando o portal recusa a senha salva.
 
 ## O que sai do aparelho
@@ -90,12 +91,11 @@ O backend é o [`server/`](../server/README.md), em `pitrol.dev`. O que ele guar
 - **Relato de erro:** diagnóstico estruturado e descrição sanitizada. Não coleta HTML bruto, senha, cookies ou tokens do portal. Com o Sentry ativo, o diagnóstico leva também o id do evento de feedback correspondente (ver [Observabilidade](observabilidade.md)).
 - **Mural:** nome do autor, turma, disciplina, período escolhido e texto.
 - **Gerador de grades:** os dados necessários ao cálculo. O servidor não guarda nada: calcula e responde.
-- **Companhia agora:** a mesa ou o grupo para voltar leva o tipo, o horário, o ponto de encontro, o destino genérico, o recado e o primeiro nome.
-  - O servidor apaga pouco depois do horário (30 minutos na mesa, 2 horas no grupo). As denúncias ficam 30 dias, e as contagens do dia, meio ano.
-  - Todo pedido vai com a sessão de aluno, e cada membro guarda o aluno: um aluno abre uma por vez, entra uma vez em cada uma, e quem foi tirado não volta por outro aparelho.
-  - O horário livre é calculado no aparelho, e não há localização ao vivo.
+- **Companhia agora** usa a sessão de aluno para guardar o trecho da volta, horário, nome de exibição e referência de cada participante. O servidor guarda os recados prontos, o sinal do grupo e a resposta individual sobre o encontro. Só os integrantes veem os primeiros nomes e o sinal e só até dez minutos após a saída.
+  - Uma espera sem grupo fica até 40 minutos depois do horário e um grupo formado até duas horas depois. As denúncias ficam por 30 dias e as contagens diárias, por 183 dias. Um bloqueio guarda o par de contas sem prazo automático.
+  - O horário sugerido é calculado no aparelho. O pedido não leva a grade, trajeto por GPS ou texto livre. O app mantém a consulta detalhada apenas em memória.
 - **Agora no campus:** o tipo, a situação e o lugar, de listas prontas, sem texto livre, mais as respostas, os "Valeu", os "Não é verdade" e os avisos vistos. O "no seu caminho" sai da grade, no aparelho; a grade não vai para o servidor.
-- **Avisos no aparelho:** os avisos são opt-in e montados no aparelho. Os do portal consultam só o portal. Os da Companhia agora ("Me avise se tiver mesa") e do Agora no campus leem as listas do servidor próprio, com a sessão de aluno. No iPhone, o "Me avise" vai ao servidor com o token de push do aparelho, que o servidor apaga ao avisar, no cancelamento, no logout ou no fim do horário pedido. Os avisos do Agora no campus registram o token enquanto estão ligados (30 dias sem renovação, ou até desligar ou sair da conta); o filtro do "ainda está lá?" segue no aparelho, e a grade não vai ao servidor.
+- **Avisos no aparelho:** os avisos são opt-in e montados no aparelho. Os do portal consultam só o portal. No Android, a Companhia consulta o próprio pedido e o Agora no campus lê os avisos, ambos com a sessão de aluno. No iPhone, a Companhia vincula o token de push ao pedido se o aluno pedir o aviso de formação. O servidor descarta o token após avisar, cancelar ou vencer o pedido. Os avisos do Agora no campus registram o token enquanto estão ligados (30 dias sem renovação, ou até desligar ou sair da conta); o filtro do "ainda está lá?" segue no aparelho, e a grade não vai ao servidor.
 
 ### Identificação do aluno
 
@@ -105,7 +105,7 @@ No Android, com a Play Integrity; no iPhone, com o App Attest da Apple. O mural,
 - **Android:** a atestação é um token da Play Integrity. O servidor manda o Google decifrar o token para saber se o app é o da loja, instalado pela loja, sem modificação, num aparelho íntegro.
 - **iPhone:** é o App Attest. O app cria uma chave nova no Secure Enclave, e a Apple a atesta sobre o hash desses campos. O servidor confere a cadeia de certificados da Apple para saber se o app é o da loja, sem modificação, num iPhone de verdade.
 - **No servidor:** a matrícula e o nome ficam cifrados, com os aparelhos de onde o aluno entrou (um HMAC do id da instalação). O servidor devolve uma sessão, que vale 30 dias sem uso e vai em cada pedido. No aparelho, a sessão fica no cofre, fora do backup.
-- **Quem vê o quê:** com a sessão, o servidor sabe quem escreveu cada mensagem do mural, quem mandou cada relato e quem estava em cada mesa ou grupo da Companhia. Os outros alunos continuam vendo só o primeiro nome (ou o nome do mural); só a moderação, no admin, vê matrícula e nome, para banir.
+- **Quem vê o quê:** com a sessão, o servidor sabe quem escreveu cada mensagem do mural, quem mandou cada relato e quem estava em cada grupo da Companhia. Os outros alunos continuam vendo só o primeiro nome (ou o nome do mural); só a moderação, no admin, vê matrícula e nome, para banir.
 - **Banimento:** vale para a conta, em qualquer aparelho. O app mostra até quando e por quê.
 - **Google e Apple:** o pedido não leva senha nem cookies do portal. O Google vê, pela Play Integrity, que o app pediu um veredito. A Apple vê, pelo App Attest, que o app pediu a atestação de uma chave: recebe a chave pública nova e um hash do pedido, sem a matrícula nem o nome.
 - **Sem a atestação** (Android sem a Play, simulador do iPhone): o mural, a busca de docentes, a Companhia agora e o Agora no campus não abrem. O relato de erro ainda chega, pela rota antiga, sem o aluno, e o gerador gera sem a sessão.

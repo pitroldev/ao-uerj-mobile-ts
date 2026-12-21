@@ -1,3 +1,5 @@
+import type { DepartureRepository } from '../../../modules/companion/departures.ts';
+import { createDepartureRepository } from './departureRepository.ts';
 import type {
   IssuanceCounter,
   SingleUse,
@@ -79,6 +81,7 @@ export type Repositories = {
   spentTokens: SingleUse;
   usedChallenges: SingleUse;
   issuanceCounters: IssuanceCounter;
+  companionDepartures: DepartureRepository;
   companionCalls: CallRepository;
   companionReports: CallReportRepository;
   companionStats: CompanionStatsRepository;
@@ -108,6 +111,7 @@ export function createMongoRepositories(models: Models): Repositories {
     spentTokens: createSingleUseRepository(models.spentTokens),
     usedChallenges: createSingleUseRepository(models.usedChallenges),
     issuanceCounters: createIssuanceCounterRepository(models.issuanceCounters),
+    companionDepartures: createDepartureRepository(models),
     companionCalls: createCallRepository(models.companionCalls),
     companionReports: createCallReportRepository(models.companionReports),
     companionStats: createCompanionStatsRepository(models.companionStats),

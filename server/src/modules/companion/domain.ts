@@ -215,7 +215,7 @@ export type CallReport = {
   kind: CallKind;
   at: Date;
   spot: SpotId;
-  destination: DestinationId | null;
+  destination: DestinationId | 'station' | null;
   note: string;
   names: string[];
   /** Quem estava, com o aluno de cada um (vazio nas de antes do campo). */
@@ -319,6 +319,31 @@ export function hidesCall(
  * mesa enche, se as pessoas chegam e onde a lista fica vazia.
  */
 export const STAT_KEYS = [
+  'return_seen',
+  'return_adjusted',
+  'return_declined',
+  'return_failed',
+  'return_requests',
+  'return_station',
+  'return_bus',
+  'return_groups',
+  'return_matched',
+  'return_cancelled',
+  'return_left',
+  'return_blocked',
+  'return_expired',
+  'return_arrived',
+  'return_yes',
+  'return_no',
+  'return_skip',
+  'return_confirmed',
+  'return_met',
+  'decline_company',
+  'decline_time',
+  'decline_route',
+  'decline_alone',
+  'decline_known',
+  'decline_other',
   'opened_lunch',
   'opened_home',
   /** Chamadas que chegaram a duas pessoas. */

@@ -28,7 +28,7 @@ const PUSH_TOKEN = /^[0-9a-f]{64,200}$/i;
  * AlarmManager e as tarefas sem tela com WorkManager. No iOS: lembretes
  * agendados no UNUserNotificationCenter, a verificação no portal e "Avisar
  * quando voltar" pelo BGTaskScheduler, quando o iOS deixar, e o token de push
- * do "Me avise se tiver mesa" (sem as leituras a cada 15 minutos da
+ * do "Me avise se o grupo se formar" (sem as leituras a cada 15 minutos da
  * Companhia agora e do Agora no campus). `null` onde o módulo não existe.
  */
 export function createNativeNotifications(
@@ -93,7 +93,11 @@ export function createNativeNotifications(
     setPortalCheck: (on, intervalHours) =>
       module.setPortalCheck(on, intervalHours),
     setPortalReturnWatch: on => module.setPortalReturnWatch(on),
-    setCompanionWatch: on => module.setCompanionWatch(on),
+    // Os binários anteriores seguem com a leitura periódica.
+    setCompanionWatch: (on, closesAt) =>
+      on && closesAt && typeof module.setDepartureWatch === 'function'
+        ? module.setDepartureWatch(closesAt)
+        : module.setCompanionWatch(on),
     setCampusWatch: on => module.setCampusWatch(on),
     notify: content => module.notify(content),
     clearPosted: () => module.clearNotifications(),

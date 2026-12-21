@@ -1,4 +1,9 @@
 import type {
+  DepartureAction,
+  DepartureEvent,
+  DepartureStatus,
+} from '../domain/departure';
+import type {
   CallKind,
   CallList,
   MemberCall,
@@ -9,6 +14,13 @@ import type {
 } from '../domain/companion';
 
 export type RequestOptions = { signal?: AbortSignal };
+
+/** Uma saída por conta. Não há consulta a pedidos de outras pessoas. */
+export interface DepartureServerPort {
+  status(options?: RequestOptions): Promise<DepartureStatus>;
+  act(action: DepartureAction): Promise<DepartureStatus>;
+  record(event: DepartureEvent): Promise<void>;
+}
 
 export type JoinedCall = { call: MemberCall; memberKey: string };
 

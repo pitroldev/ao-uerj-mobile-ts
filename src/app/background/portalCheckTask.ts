@@ -5,7 +5,7 @@ export const PORTAL_CHECK_TASK = 'AoUerjPortalCheck';
 
 /**
  * Dados do PortalCheckWorker: `mode: 'return'` no teste de "Avisar quando
- * voltar"; `mode: 'companion'` no "Me avise se abrirem" da Companhia agora;
+ * voltar"; `mode: 'companion'` no aviso da volta em grupo;
  * `mode: 'campus'` no Agora no campus. As rodadas do iPhone usam os mesmos
  * (ver backgroundRounds.ts).
  */
@@ -33,7 +33,7 @@ export function createPortalCheckTask(services: () => AppServices) {
         .catch(() => undefined);
       return;
     }
-    // "Me avise se abrirem": só a lista da Companhia agora, sem o portal
+    // Só o próprio pedido de companhia, sem acesso ao portal
     if (data?.mode === 'companion') {
       await current.delivery.status.load().catch(() => undefined);
       await current.notifications.companionWatch

@@ -1,6 +1,7 @@
 import { pino } from 'pino';
 
 import { loadConfig, type Config } from '../src/config.ts';
+import { memoryDepartures } from './departureSupport.ts';
 import { memoryIdeas } from './ideasSupport.ts';
 import type { Overrides } from '../src/composition.ts';
 import type {
@@ -285,6 +286,7 @@ export function memoryRepositories(clock = manualClock()) {
       spentTokens: memorySingleUse(spent),
       usedChallenges: memorySingleUse(usedChallenges),
       issuanceCounters: memoryCounter(counters),
+      companionDepartures: memoryDepartures(),
       companionCalls: companion.callRepository,
       companionReports: companion.reportRepository,
       companionStats: companion.statsRepository,
@@ -465,8 +467,12 @@ export function memoryCompanion() {
 
   let sequence = 0;
   const reportRepository: CallReportRepository = {
-    async create(report) {
-      reports.push({ ...structuredClone(report), id: `report-${++sequence}` });
+    async create(report, id) {
+      if (id && reports.some(item => item.id === id)) return;
+      reports.push({
+        ...structuredClone(report),
+        id: id ?? `report-${++sequence}`,
+      });
     },
     async listRecent(limit) {
       return [...reports].reverse().slice(0, limit);

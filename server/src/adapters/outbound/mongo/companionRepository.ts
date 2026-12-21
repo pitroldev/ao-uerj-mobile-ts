@@ -294,8 +294,16 @@ export function createCallReportRepository(
   model: Models['companionReports'],
 ): CallReportRepository {
   return {
-    create: report =>
+    create: (report, id) =>
       guarded(async () => {
+        if (id) {
+          await model.updateOne(
+            { _id: id },
+            { $setOnInsert: report },
+            { upsert: true },
+          );
+          return;
+        }
         await model.create(report);
       }),
     listRecent: limit =>

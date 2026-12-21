@@ -84,6 +84,8 @@ export type Overrides = {
    */
   portalMonitor?: boolean;
   solver?: ScheduleSolver;
+  /** Permite exercitar a janela da saída mesmo perto da meia-noite. */
+  companionNow?: () => number;
   /** Os issues do GitHub; `null` desliga a publicação das sugestões. */
   issueTracker?: IssueTracker | null;
   /** Quem atesta o app; `null` desliga a emissão. */
@@ -315,13 +317,15 @@ export function createServer(
       ? pushFor(config.push.apns, logger)
       : overrides.push;
   const companion = createCompanion({
+    now: overrides.companionNow,
     calls: repositories.companionCalls,
+    departures: repositories.companionDepartures,
     reports: repositories.companionReports,
     stats: repositories.companionStats,
     watchers: repositories.companionWatchers,
     watches: repositories.companionCallWatches,
     push,
-    onPushError: err => logger.warn({ err }, 'companion watch delivery failed'),
+    onPushError: err => logger.warn({ err }, 'companion delivery failed'),
   });
   const campusNow = createCampusNow({
     notices: repositories.campusNotices,
@@ -488,8 +492,9 @@ export function createServer(
       );
       void database.connect();
       if (portalMonitor) portalChecks.start();
+      // A rodada expira pedidos de volta mesmo quando o APNs está desligado.
+      watchDeliveries.start();
       if (push) {
-        watchDeliveries.start();
         campusPushes.start();
         portalWakes.start();
       }

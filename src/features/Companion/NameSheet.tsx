@@ -24,7 +24,7 @@ type Props = {
 };
 
 /**
- * Como o aluno aparece nas chamadas: o primeiro nome da conta ou outro (o
+ * Como o aluno aparece na saída: o primeiro nome da conta ou outro (o
  * nome social, um apelido), uma palavra só. Fica só no aparelho.
  */
 export function NameSheet({
@@ -83,11 +83,9 @@ export function NameSheet({
       footer={footer}
     >
       <Lede tone="muted">
-        {required
-          ? 'Escolha um primeiro nome para entrar nas mesas e nos grupos. '
-          : ''}
-        Quem está junto vê só este nome: sem foto, curso ou matrícula. Use o
-        nome que preferir, uma palavra só.
+        {required ? 'Escolha um primeiro nome para voltar em grupo. ' : ''}
+        Só quem entrar no grupo vê este nome. Use uma palavra, sem foto, curso
+        ou matrícula.
       </Lede>
       <TextField
         label="Primeiro nome"

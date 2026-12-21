@@ -270,7 +270,7 @@ direita. O Início mostra um cartão por área.
   que ele fez em 30 dias (relatos, avisos e os que saíram do ar, denúncias
   recebidas e feitas) e "Banir" (motivo e prazo: 1, 7 ou 30 dias ou para
   sempre) ou "Desbanir". O banimento vale na hora nas rotas com sessão e na
-  entrada por qualquer aparelho, e o aluno sai das mesas da Companhia (as
+  entrada por qualquer aparelho, e o aluno sai dos grupos da Companhia (as
   que ele abriu acabam). Sem `STUDENT_DATA_KEY`, a área avisa que a
   identificação está desligada.
 - **Status:** o Aluno Online visto pelo servidor, o banco, a versão no ar e
@@ -484,6 +484,36 @@ emulador e o debug, e a configuração o recusa em produção.
 Desafios e lotes dividem um limite por IP (`TOKEN_RATE_LIMIT_PER_MINUTE`, 60).
 
 ### Companhia agora
+
+#### Volta em grupo
+
+A tela atual usa apenas a sessão de aluno. Cada conta tem um pedido por vez na saída do campus Maracanã. As respostas levam `Cache-Control: no-store`. A API não publica uma lista de pedidos ou grupos.
+
+| Rota                                         | Uso                                                                                                                    |
+| -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `GET /aouerj/v2/companion/departure`         | Consulta o pedido da própria conta. Devolve `{ departure, pushAvailable }`, com `departure: null` quando não há pedido |
+| `POST /aouerj/v2/companion/departure`        | Aplica uma ação e devolve o mesmo formato da consulta                                                                  |
+| `POST /aouerj/v2/companion/departure/events` | Recebe `{ event }` para a contagem diária agregada e responde 204                                                      |
+
+- `accept` recebe `at` em ISO 8601, `route` (`station` para o Portão 1 e a estação de metrô e trem ou `bus` para o Portão 5 e o ponto da São Francisco Xavier) e `name`. O horário deve ser do mesmo dia em São Paulo, múltiplo de cinco minutos e até três horas à frente. O prazo fecha cinco minutos antes da saída. O mesmo aceite é idempotente. Para mudar uma espera, inclua a referência anterior em `replace`.
+- A primeira pessoa fica em `waiting`. O segundo aceite para o mesmo trecho e hora forma um grupo de até oito pessoas (`formed`). Não há anfitrião. Se ficar uma só pessoa, a saída termina (`ended`). Uma espera sem par expira (`expired`), sem migrar para outro horário.
+- As demais ações recebem a referência individual `request`. `cancel` desfaz uma espera. `leave` sai do grupo. `say` envia uma frase pronta (`phrase`). `answer` recebe `reply` (`yes`, `no` ou `skip`) quando o próprio aluno e um colega marcam chegada ou dez minutos depois da saída. A partir daí a consulta omite os nomes dos colegas e o sinal, em `feedback` ou `done`. `departure_changed` e `departure_closed` retornam 409 e exigem conferir a saída.
+- `block` recebe a referência `ref` de outro integrante e impede que as contas sejam agrupadas novamente. `report` recebe `reason`, retira quem denunciou e envia à moderação o retrato do grupo. Uma denúncia de assédio ou duas de membros diferentes encerram o grupo. Uma fila no mesmo documento garante que o relato sobreviva à retirada. A entrega à moderação usa o mesmo identificador em cada tentativa.
+- No iPhone, `notify` recebe o `token` APNs durante a espera ou `null` para cancelar. Sem configuração APNs, `pushAvailable` é falso. O texto do aviso omite nomes, horário e destino. O Android consulta o pedido com o WorkManager. Veja [avisos](../docs/notificacoes-e-widget.md).
+- As ações e os eventos usam o limite de escrita por aluno. Os eventos são `seen`, `adjusted`, `declined`, `failed` ou um dos motivos opcionais de dispensa. O painel separa as métricas da volta dos números da lista antiga. `return_confirmed` conta grupos com pelo menos dois “sim” distintos. Veja [como avaliar](../docs/no-campus.md#como-avaliar-a-mudança).
+
+A coleção `companiondepartures` usa uma revisão por campus. As gravações comparam a revisão para impedir que uma troca de horário e a formação de um grupo se sobreponham. A consulta de um aluno seleciona só o grupo dele. A rotina periódica remove esperas 40 minutos depois do horário e grupos formados após duas horas, mesmo sem APNs. O índice TTL remove o documento quando o último item vence. As denúncias ficam por 30 dias, as contagens por 183 dias e os pares de contas bloqueadas em `companionblocks` sem expiração automática.
+
+Publique o servidor antes do app. Se `MONGODB_AUTO_INDEX=false`, crie os índices adicionais no banco do servidor.
+
+```js
+db.companiondepartures.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 });
+db.companionblocks.createIndex({ students: 1 });
+```
+
+#### Compatibilidade com versões anteriores
+
+As rotas abaixo continuam disponíveis aos clientes antigos e à moderação. As esperas e os grupos da nova saída nunca entram nessa lista.
 
 Encontros de minutos entre alunos que não se conhecem (o módulo
 `modules/companion`): uma mesa no almoço (`lunch`) ou um grupo para voltar
@@ -1045,7 +1075,7 @@ O que mudou de propósito:
   100 KB) e os apps 1.x não cortam o texto. Os limites daqui ficam bem acima
   do uso (nome 200, mensagem 10 000, descrição 20 000), para nada que passava
   antes ser recusado agora.
-- **O que fica guardado na Companhia agora:** cada chamada (tipo, horário,
+- **O que fica guardado na lista antiga de Companhia agora:** cada chamada (tipo, horário,
   ponto, destino, recado, os primeiros nomes, os apelidos, os recados prontos
   e os hashes das chaves de membro) até pouco depois do horário, quando o
   índice TTL a apaga; as denúncias, por 30 dias; o hash do passe de quem olhou

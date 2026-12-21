@@ -11,7 +11,7 @@ import type { Point } from '@root/modules/campus-map/domain/types';
 import type { MeetingPin } from './meetingPoints';
 
 /** Altura do desenho: o bastante para o encontro e a saída, sem empurrar o resto. */
-const HEIGHT = 196;
+const HEIGHT = 158;
 const PIN_RADIUS = 10;
 const LABEL_FONT = 12;
 const LABEL_HEIGHT = 22;
@@ -41,9 +41,12 @@ const overlaps = (a: Box, b: Box) =>
 export function MeetingMap({
   pins,
   accessibilityLabel,
+  connectPins = true,
 }: {
   pins: readonly MeetingPin[];
   accessibilityLabel: string;
+  /** A vista da saída marca os locais, sem sugerir uma travessia em linha reta. */
+  connectPins?: boolean;
 }) {
   const theme = useTheme();
   const c = theme.colors;
@@ -208,7 +211,7 @@ export function MeetingMap({
             </G>
           );
         })}
-        {pins.length > 1 ? (
+        {connectPins && pins.length > 1 ? (
           <Path
             d={labels
               .map(({ x, y }, i) => `${i ? 'L' : 'M'}${x} ${y}`)
@@ -246,7 +249,7 @@ export function MeetingMap({
               cx={x}
               cy={y}
               r={PIN_RADIUS}
-              fill={c.fill}
+              fill={pin.key === 'station' ? theme.status.good.ink : c.fill}
               stroke={c.surface}
               strokeWidth={2}
             />

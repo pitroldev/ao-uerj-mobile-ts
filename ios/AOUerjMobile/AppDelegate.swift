@@ -58,8 +58,7 @@ class AppDelegate: ExpoAppDelegate, ExpoReactNativeFactoryProvider {
     return launched
   }
 
-  // o token de push do aparelho, que o "Me avise se tiver mesa" manda ao
-  // servidor (ver PushToken); o Expo recebe também, pelo super
+  // O token dos avisos do servidor também segue para o Expo, pelo super.
   override func application(
     _ application: UIApplication,
     didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data
@@ -96,11 +95,7 @@ class AppDelegate: ExpoAppDelegate, ExpoReactNativeFactoryProvider {
   }
 }
 
-/// O token de push (APNs) do aparelho, para o "Me avise se tiver mesa": o iOS
-/// não acorda o app a cada 15 minutos para olhar a lista, então quem avisa é o
-/// servidor, por push, quando abre uma mesa do tipo pedido. O token só vai ao
-/// servidor junto com o pedido e some com ele. Lido pelo AppNotificationsModule.mm
-/// pelo nome, como a `LaunchCenter`.
+/// Token APNs para os avisos do servidor. O AppNotificationsModule.mm lê pelo nome.
 @objc(AOPushToken)
 public final class PushToken: NSObject {
   @objc public static let shared = PushToken()

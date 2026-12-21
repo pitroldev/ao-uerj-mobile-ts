@@ -9,6 +9,7 @@ import type {
 } from '@root/modules/community/application/ports';
 import type {
   CompanionServerPort,
+  DepartureServerPort,
   CompanionWatchServerPort,
 } from '@root/modules/companion/application/ports';
 import type { SharedPortalStatusPort } from '@root/modules/connectivity/application/ports';
@@ -51,8 +52,9 @@ export type Backend = {
   errorReporter: ErrorReporterPort;
   /** As páginas do portal que vão no relato, anonimizadas no aparelho. */
   portalPages: PortalPagesPort;
+  departures: DepartureServerPort;
+  /** Compatibilidade com participações e avisos da versão anterior. */
   companion: CompanionServerPort;
-  /** O "Me avise se tiver mesa" por push (iPhone). */
   companionWatch: CompanionWatchServerPort;
   campus: CampusNowServerPort;
   /** O Agora no campus em segundo plano por push (iPhone). */

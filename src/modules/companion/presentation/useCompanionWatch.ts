@@ -1,64 +1,54 @@
-import { useCallback, useEffect, useSyncExternalStore } from 'react';
+import { useEffect, useSyncExternalStore } from 'react';
 import {
   useAppServices,
   useIdentity,
 } from '@root/app/providers/AppServicesProvider';
-import type { WatchSnapshot } from '../application/CompanionWatch';
-import type { CallKind } from '../domain/companion';
+import type { DepartureStatus } from '../domain/departure';
 
-const NO_WATCH: WatchSnapshot = {
-  scope: null,
-  request: null,
-  available: false,
-};
 const noSubscription = () => () => undefined;
-const noSnapshot = () => NO_WATCH;
+const noSnapshot = () => null;
 
-/**
- * "Me avise se abrirem": no Android, a tarefa sem tela; no iPhone, o push do
- * servidor (`supported` só depois de ele dizer que manda). `request` é o
- * pedido em curso da conta ativa (ainda valendo em `now`), ou `null`.
- */
-export function useCompanionWatch(now: number) {
+export function useCompanionWatch(status: DepartureStatus | undefined) {
   const { notifications } = useAppServices();
-  const watch = notifications.companionWatch ?? null;
   const { account } = useIdentity();
+  const watch = notifications.companionWatch;
   const scope = account?.scope;
-  useEffect(() => {
-    void watch?.load();
-  }, [watch, scope]);
-  const snapshot = useSyncExternalStore(
+  const saved = useSyncExternalStore(
     watch?.subscribe ?? noSubscription,
     watch?.getSnapshot ?? noSnapshot,
   );
-  const live =
-    snapshot.scope === scope &&
-    snapshot.request !== null &&
-    snapshot.request.until > now
-      ? snapshot.request
-      : null;
-
-  const ask = useCallback(
-    (kind: CallKind, until: number, seen: readonly string[]) =>
-      watch
-        ? watch.request(kind, until, seen)
-        : Promise.resolve('denied' as const),
-    [watch],
-  );
-  const cancel = useCallback(
-    () => watch?.cancel() ?? Promise.resolve(),
-    [watch],
-  );
-  const satisfied = useCallback(
-    () => watch?.satisfied() ?? Promise.resolve(),
-    [watch],
-  );
+  useEffect(() => {
+    void watch?.load();
+  }, [scope, watch]);
+  const departure = status?.departure;
+  const local = saved?.scope === scope ? saved?.watch : null;
+  useEffect(() => {
+    if (
+      status &&
+      local &&
+      (departure?.request !== local.request || departure.phase !== 'waiting')
+    )
+      void watch?.satisfied(local.request);
+  }, [status, departure, local, watch]);
 
   return {
-    supported: Boolean(watch) && snapshot.available,
-    request: live,
-    ask,
-    cancel,
-    satisfied,
+    supported: !!watch && (!watch.byPush || status?.pushAvailable === true),
+    enabled:
+      !!departure &&
+      (watch?.byPush
+        ? departure.notifying
+        : local?.request === departure.request),
+    async toggle() {
+      if (!watch || !departure) return 'failed';
+      if (
+        watch.byPush
+          ? departure.notifying
+          : local?.request === departure.request
+      ) {
+        await watch.cancel(departure.request);
+        return 'cancelled';
+      }
+      return watch.request(departure);
+    },
   };
 }

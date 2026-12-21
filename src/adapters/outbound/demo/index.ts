@@ -6,7 +6,7 @@
  *
  * Regras (ver docs/funcionalidades.md, "Conta de demonstração"):
  * - nenhuma requisição ao Aluno Online e nenhuma identidade no servidor;
- * - nada do que se faz aqui sai do aparelho (mensagens, mesas, avisos ficam
+ * - nada do que se faz aqui sai do aparelho (mensagens, saídas, avisos ficam
  *   na memória até o app fechar);
  * - dados inventados (nenhum professor, aluno ou mensagem de verdade) e
  *   datas contadas a partir de hoje, para a conta nunca envelhecer.
@@ -26,6 +26,7 @@ import {
   createDemoMessageBoard,
   createDemoTeacherDirectory,
 } from './ports/community';
+import { createDemoDepartures } from './ports/departures';
 import { createDemoDocuments } from './ports/documents';
 import { createDemoIdeas } from './ports/ideas';
 import { createDemoRecords } from './ports/records';
@@ -52,6 +53,7 @@ export function createDemoBackend(now: () => number = Date.now) {
     // nenhuma página do portal: a demo não tem portal
     portalPages: { capture: async () => ({ pages: [], failures: {} }) },
     companion: createDemoCompanion(clock),
+    departures: createDemoDepartures(now),
     companionWatch: createDemoCompanionWatch(),
     campus: createDemoCampus(clock),
     campusPush: createDemoCampusPush(),

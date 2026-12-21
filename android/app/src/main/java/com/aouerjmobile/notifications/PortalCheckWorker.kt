@@ -4,7 +4,9 @@ import android.content.Context
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
@@ -115,6 +117,7 @@ class PortalCheckWorker(context: Context, params: WorkerParameters) :
     private const val WORK_NAME = "ao-portal-check"
     private const val RETURN_WORK_NAME = "ao-portal-return"
     private const val COMPANION_WORK_NAME = "ao-companion-watch"
+    private const val DEPARTURE_WORK_NAME = "ao-departure-cutoff"
     private const val CAMPUS_WORK_NAME = "ao-campus-watch"
     /** Same key and values as the task data read in src/app/background/portalCheckTask.ts. */
     private const val KEY_MODE = "mode"
@@ -171,15 +174,29 @@ class PortalCheckWorker(context: Context, params: WorkerParameters) :
     }
 
     /**
-     * Companhia agora "Me avise se abrirem": the same task in `companion` mode, every 15 minutes on
-     * a network, also at night. JS reads the list, notifies once and cancels this work; the request
-     * also ends with the student's free window.
+     * Check the student's own request. Short exits may fall between two periodic checks, so also
+     * check near the cutoff. WorkManager may defer either check. JS drops obsolete requests.
      */
-    fun scheduleCompanionWatch(context: Context, enabled: Boolean) {
+    fun scheduleCompanionWatch(context: Context, enabled: Boolean, closesAt: Long = 0L) {
       val work = WorkManager.getInstance(context)
       if (!enabled) {
         work.cancelUniqueWork(COMPANION_WORK_NAME)
+        work.cancelUniqueWork(DEPARTURE_WORK_NAME)
         return
+      }
+      if (closesAt > 0L) {
+        val cutoff =
+            OneTimeWorkRequestBuilder<PortalCheckWorker>()
+                .setConstraints(
+                    Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
+                )
+                .setInputData(workDataOf(KEY_MODE to MODE_COMPANION))
+                .setInitialDelay(
+                    (closesAt - System.currentTimeMillis() + 2000L).coerceAtLeast(0L),
+                    TimeUnit.MILLISECONDS,
+                )
+                .build()
+        work.enqueueUniqueWork(DEPARTURE_WORK_NAME, ExistingWorkPolicy.REPLACE, cutoff)
       }
       val request =
           PeriodicWorkRequestBuilder<PortalCheckWorker>(15, TimeUnit.MINUTES)
@@ -187,7 +204,7 @@ class PortalCheckWorker(context: Context, params: WorkerParameters) :
                   Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
               )
               .setInputData(workDataOf(KEY_MODE to MODE_COMPANION))
-              .setInitialDelay(15, TimeUnit.MINUTES)
+              .setInitialDelay(2, TimeUnit.MINUTES)
               .build()
       work.enqueueUniquePeriodicWork(
           COMPANION_WORK_NAME, ExistingPeriodicWorkPolicy.UPDATE, request)

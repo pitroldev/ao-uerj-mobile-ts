@@ -4,7 +4,7 @@
  * anônimos e identifica alunos com chaves criadas aqui. No lugar da Play (o
  * app no teste não a tem), a atestação aceita só o token `dev:<requestHash>`
  * com o hash que o servidor calcula: o do app precisa ser igual. Escreve
- * `{"port":N}` numa linha quando está ouvindo e sai no SIGTERM.
+ * `{"port":N, "companionNow":T}` numa linha quando está ouvindo e sai no SIGTERM.
  */
 
 import { generateKeyPairSync, randomBytes } from 'node:crypto';
@@ -54,7 +54,9 @@ const config = testConfig({
   // a identificação do aluno, com uma chave de dados só deste processo
   STUDENT_DATA_KEY: randomBytes(32).toString('base64'),
 });
+const companionNow = Date.parse('2026-12-14T21:45:00-03:00');
 const server = createServer(config, silentLogger, {
+  companionNow: () => companionNow,
   database: switchableDatabase().database,
   repositories: memory.repositories,
   attachments: memoryAttachments().store,
@@ -67,7 +69,7 @@ const server = createServer(config, silentLogger, {
   },
 });
 const { port } = await server.start(0);
-process.stdout.write(`${JSON.stringify({ port })}\n`);
+process.stdout.write(`${JSON.stringify({ port, companionNow })}\n`);
 
 process.once('SIGTERM', () => {
   server.stop().then(

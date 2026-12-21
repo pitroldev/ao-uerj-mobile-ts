@@ -27,7 +27,7 @@ Marca telas do menu como indisponíveis, com um aviso no lugar do conteúdo: `no
 Alguns param mais que a tela:
 
 - **`notifications`:** cancela também os lembretes de aula e para a verificação no portal, na abertura do app ou na próxima verificação em segundo plano. Só com o lembrete de aula ligado não há verificação em segundo plano, e o cancelamento espera a abertura do app. Tudo volta quando o aluno abre o app depois da correção.
-- **`companion`:** para também o "Me avise se tiver mesa". As mesas e os grupos em que o aluno está continuam valendo no horário combinado.
+- **`companion`** oculta a tela e o convite, suspende os lembretes e interrompe a consulta do Android. A pausa do app não desfaz pedidos nem grupos no servidor.
 - **`campus`:** para também as leituras do Agora no campus em segundo plano.
 
 ### `minSupportedVersion`

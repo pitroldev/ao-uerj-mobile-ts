@@ -92,6 +92,75 @@ function fakePush(results: PushResult[] = []) {
   return { sent, sender };
 }
 
+test('private departure routes bind the actor to a session and reject public or lunch fields', async t => {
+  t.mock.timers.enable({
+    apis: ['Date'],
+    now: Date.parse('2026-12-14T21:45:00-03:00'),
+  });
+  const { call, signIn } = await serve(null);
+  const path = '/companion/departure';
+  const at = '2026-12-15T01:20:00.000Z';
+  const json = { action: 'accept', at, route: 'station', name: 'Bia' };
+  for (const method of ['GET', 'POST'] as const) {
+    assert.equal((await call(method, path)).status, 401);
+  }
+  assert.equal(
+    (await call('POST', path + '/events', { json: { event: 'seen' } })).status,
+    401,
+  );
+  const bia = await signIn('201810012345', 'BEATRIZ COSTA');
+  const caio = await signIn('201910054321', 'CAIO LIMA');
+  const post = (body: object) =>
+    call('POST', path, { headers: bia, json: body });
+  for (const bad of [
+    { ...json, route: 'lunch' },
+    { ...json, route: 'metro' },
+    { ...json, kind: 'lunch' },
+    { ...json, note: 'teste' },
+    { ...json, student: 'someone' },
+    { ...json, at: 'invalid' },
+    { ...json, name: 'Bia Silva' },
+  ]) {
+    assert.equal((await post(bad)).status, 400);
+  }
+  const pending = await post(json);
+  assert.equal(pending.status, 200);
+  assert.equal(pending.response.headers.get('cache-control'), 'no-store');
+  assert.equal(pending.body.departure.at, at);
+  assert.equal(pending.body.departure.phase, 'waiting');
+  assert.equal(pending.body.pushAvailable, false);
+  assert.equal(
+    (await call('GET', path, { headers: caio })).body.departure,
+    null,
+  );
+  const joined = await call('POST', path, {
+    headers: caio,
+    json: { ...json, name: 'Caio' },
+  });
+  assert.equal(joined.body.departure.phase, 'formed');
+  assert.equal(joined.body.departure.members.length, 2);
+  assert.deepEqual(Object.keys(joined.body.departure.members[0]).sort(), [
+    'name',
+    'phrase',
+    'ref',
+    'you',
+  ]);
+  assert.equal(
+    (await post({ action: 'cancel', request: pending.body.departure.request }))
+      .status,
+    409,
+  );
+  const current = await call('GET', path, { headers: bia });
+  assert.equal(current.body.departure.phase, 'formed');
+  assert.equal(current.response.headers.get('cache-control'), 'no-store');
+  const record = (body: object) =>
+    call('POST', path + '/events', { headers: bia, json: body });
+  assert.equal((await record({ event: 'seen' })).status, 204);
+  assert.equal((await record({ event: 'time' })).status, 204);
+  assert.equal((await record({ event: 'made_up' })).status, 400);
+  assert.equal((await record({ event: 'time', name: 'Bia' })).status, 400);
+});
+
 const actor = (studentId: string) => ({ studentId });
 
 /** Deixa terminar o envio que quem abriu não esperou. */

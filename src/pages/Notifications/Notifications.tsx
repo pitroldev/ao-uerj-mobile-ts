@@ -323,8 +323,8 @@ export function NotificationsPage() {
           <List>
             {row(
               'companionReminders',
-              'Avisos das mesas e grupos',
-              'Nas mesas e grupos em que você está: 10 minutos antes do encontro e, no grupo para voltar, o “Chegou bem?” 40 minutos depois da saída.',
+              'Lembretes da volta em grupo',
+              'Quando o grupo se formar, lembre da saída 10 minutos antes. Depois, você pode contar se encontrou a turma.',
             )}
           </List>
         </Section>

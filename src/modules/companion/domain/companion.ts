@@ -1,10 +1,7 @@
 /*
- * Companhia agora: encontros que duram minutos, entre alunos que não se
- * conhecem. Uma mesa aberta no almoço ou a volta em grupo depois da última
- * aula da noite. Quem chama diz onde e quando; quem quiser vai junto. Nada
- * vira grupo, nada fica guardado depois do horário, e o ponto de encontro é
- * sempre um lugar movimentado dentro do campus. As regras do servidor estão
- * em server/src/modules/companion/domain.ts; aqui ficam as que o app usa.
+ * Nomes e recados da Companhia, e o contrato anterior que ainda permite
+ * abrir uma participação guardada antes da atualização. Os novos pedidos
+ * de saída ficam em departure.ts e só podem ser lidos pela própria conta.
  */
 
 /** `lunch`: almoço e pausa. `home`: a volta junto até a estação ou o ponto. */
@@ -206,36 +203,6 @@ export const canJoin = (call: CompanionCall, now: number) =>
 
 export const seatsLeft = (call: CompanionCall) =>
   Math.max(0, call.capacity - call.going);
-
-/** Quanto de diferença ainda é "a mesma mesa" para quem vai abrir outra. */
-const SIMILAR_WINDOW_MS = 15 * MINUTE;
-
-/**
- * Já há uma chamada parecida aberta: o mesmo tipo e ponto (e destino, na
- * volta), até 15 minutos de diferença e com vaga. Entrar nela junta gente na
- * mesma mesa em vez de duas meio vazias. A mais perto do horário primeiro;
- * no empate, a que tem mais gente.
- */
-export function similarCall(
-  calls: readonly CompanionCall[],
-  choice: Pick<OpenCallRequest, 'kind' | 'spot' | 'at' | 'destination'>,
-  now: number,
-): CompanionCall | null {
-  const distance = (call: CompanionCall) => Math.abs(call.at - choice.at);
-  return (
-    calls
-      .filter(
-        call =>
-          call.kind === choice.kind &&
-          call.spot === choice.spot &&
-          (choice.kind === 'lunch' ||
-            call.destination === choice.destination) &&
-          distance(call) <= SIMILAR_WINDOW_MS &&
-          canJoin(call, now),
-      )
-      .sort((a, b) => distance(a) - distance(b) || b.going - a.going)[0] ?? null
-  );
-}
 
 /** A participação ainda vale no aparelho. */
 export const isCurrent = (membership: Membership, now: number) =>

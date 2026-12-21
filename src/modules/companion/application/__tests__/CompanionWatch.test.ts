@@ -1,119 +1,50 @@
 import { AppError } from '@root/shared/errors/AppError';
-import type { CallKind, CompanionCall } from '../../domain/companion';
+import {
+  at,
+  departureFixture,
+  formed,
+  waiting,
+} from '@root/test-utils/departures';
 import { COMPANION_WATCH_KEY, CompanionWatch } from '../CompanionWatch';
-import type { CompanionWatchServerPort } from '../ports';
 
-const MINUTE = 60_000;
-// segunda, 23 de novembro de 2026, 12:05
-const NOW = new Date(2026, 10, 23, 12, 5).getTime();
-const at = (h: number, m: number) => new Date(2026, 10, 23, h, m).getTime();
-
-/** O texto do aviso vem da apresentação; aqui basta saber de qual chamada. */
-const message = (opened: CompanionCall, count: number) => ({
-  id: 'companion:watch',
-  channel: 'companion' as const,
-  title: `${count} nova(s)`,
-  body: `${opened.id} · ${opened.host}`,
-  publicTitle: 'Companhia agora',
-  publicBody: 'Uma chamada abriu na sua janela livre.',
-  target: 'companion' as const,
-});
-
-const call = (extra: Partial<CompanionCall>): CompanionCall => ({
-  id: 'a',
-  kind: 'lunch',
-  at: at(12, 30),
-  spot: 'ru',
-  destination: null,
-  note: '',
-  host: 'Júlia',
-  going: 1,
-  capacity: 6,
-  listedUntil: at(13, 0),
-  expiresAt: at(13, 0),
-  ...extra,
-});
-
-/** O servidor do "Me avise" por push (iPhone), com um pedido por aluno. */
-function createPushServer({ available = true } = {}) {
-  let stored: { kind: CallKind; until: number } | null = null;
-  const server = {
-    status: jest.fn(async () => ({ available, watch: stored })),
-    put: jest.fn(
-      async (request: {
-        kind: CallKind;
-        until: number;
-        seen: readonly string[];
-        token: string;
-      }) => {
-        if (!available) throw new AppError('SERVICE_UNAVAILABLE');
-        stored = { kind: request.kind, until: request.until };
-        return stored;
-      },
-    ),
-    remove: jest.fn(async () => {
-      stored = null;
-    }),
-  };
-  return {
-    server: server satisfies CompanionWatchServerPort,
-    /** O servidor mandou o push: o pedido sumiu de lá. */
-    pushed: () => {
-      stored = null;
-    },
-  };
-}
-
-function setup({
-  permission = 'granted',
-  scope = 'conta',
-  push = null,
-}: {
-  permission?: 'granted' | 'denied' | 'blocked';
-  scope?: string | null;
-  push?: {
-    token: () => Promise<string | null>;
-    server: CompanionWatchServerPort;
-  } | null;
-} = {}) {
-  let now = NOW;
-  const saved = new Map<string, unknown>();
-  const device = {
-    requestPermission: jest.fn(
-      async (): Promise<'granted' | 'denied' | 'blocked'> => permission,
-    ),
-    notify: jest.fn(async () => undefined),
-    setCompanionWatch: jest.fn(async (_on: boolean) => undefined),
-  };
-  const list = jest.fn(async (): Promise<{ calls: CompanionCall[] }> => ({
-    calls: [],
-  }));
+const token = 'ab'.repeat(32);
+function setup({ ios = false, denied = false } = {}) {
+  let time = at(21, 45);
+  let scope: string | null = 'account-1';
   let disabled = false;
+  const fixture = departureFixture(() => time);
+  fixture.set(waiting());
+  const device = {
+    requestPermission: jest.fn(async () =>
+      denied ? ('denied' as const) : ('granted' as const),
+    ),
+    setCompanionWatch: jest.fn(async () => undefined),
+    notify: jest.fn(async () => undefined),
+  };
+  const push = {
+    token: jest.fn(async (): Promise<string | null> => token),
+    server: { remove: jest.fn(async () => undefined) },
+  };
   const watch = new CompanionWatch({
     device,
-    push,
-    store: {
-      read: async <T>(owner: string, key: string) =>
-        (saved.get(`${owner}:${key}`) as T) ?? null,
-      write: async (owner: string, key: string, value: unknown) => {
-        saved.set(`${owner}:${key}`, value);
-      },
-    },
+    push: ios ? push : null,
+    departures: fixture.server,
+    store: fixture.services.preferences,
     account: () => (scope ? { scope } : null),
     savedScope: async () => scope,
     disabled: () => disabled,
-    list,
-    memberships: async () => [{ callId: 'minha' }],
-    message,
-    now: () => now,
+    now: () => time,
   });
   return {
-    watch,
+    ...fixture,
     device,
-    list,
-    saved,
-    advance: (ms: number) => {
-      now += ms;
+    push,
+    watch,
+    advance: (t: number) => {
+      time = t;
+    },
+    switchTo: (value: string | null) => {
+      scope = value;
     },
     disable: () => {
       disabled = true;
@@ -121,202 +52,114 @@ function setup({
   };
 }
 
-it('asks for the permission, keeps the request and starts the task', async () => {
-  const { watch, device, saved } = setup();
-  expect(await watch.request('lunch', at(13, 40), ['vista'])).toBe('requested');
-  expect(device.setCompanionWatch).toHaveBeenLastCalledWith(true);
-  expect(saved.get(`conta:${COMPANION_WATCH_KEY}`)).toEqual({
-    kind: 'lunch',
-    until: at(13, 40),
-    seen: ['vista'],
+it('checks the saved request on Android at the cutoff and sends a single neutral update when it forms', async () => {
+  const { watch, values, device, set, server } = setup();
+  expect(await watch.request(waiting())).toBe('requested');
+  expect(values.get(COMPANION_WATCH_KEY)).toEqual({
+    request: 'request-001',
+    until: at(22, 20),
   });
-  expect(watch.getSnapshot()).toEqual({
-    scope: 'conta',
-    request: { kind: 'lunch', until: at(13, 40) },
-    available: true,
-  });
-});
-
-it('does not ask without the notifications permission', async () => {
-  const { watch, device } = setup({ permission: 'denied' });
-  expect(await watch.request('lunch', at(13, 40), [])).toBe('denied');
-  expect(device.setCompanionWatch).not.toHaveBeenCalled();
-});
-
-it('in the background, notifies once about a new call of the kind, in the window, with room', async () => {
-  const { watch, device, list } = setup();
-  await watch.request('lunch', at(13, 40), ['vista']);
-  // nada novo: espera a próxima rodada
-  list.mockResolvedValueOnce({
-    calls: [
-      call({ id: 'vista' }),
-      call({ id: 'minha' }),
-      call({ id: 'cheia', going: 6 }),
-      call({ id: 'tarde', at: at(14, 0) }),
-      call({ id: 'volta', kind: 'home', destination: 'metro', spot: 'concha' }),
-    ],
-  });
+  expect(device.setCompanionWatch).toHaveBeenCalledWith(true, at(22, 15));
   expect(await watch.checkInBackground()).toBe('waiting');
   expect(device.notify).not.toHaveBeenCalled();
-
-  list.mockResolvedValueOnce({
-    calls: [call({ id: 'nova', at: at(12, 45), host: 'Lucas', going: 2 })],
-  });
+  set(formed());
   expect(await watch.checkInBackground()).toBe('notified');
   expect(device.notify).toHaveBeenCalledWith(
-    expect.objectContaining({ title: '1 nova(s)', body: 'nova · Lucas' }),
+    expect.objectContaining({ channel: 'companion', target: 'companion' }),
   );
-  // avisou: o pedido acaba e a tarefa para
-  expect(device.setCompanionWatch).toHaveBeenLastCalledWith(false);
-  expect(watch.getSnapshot().request).toBeNull();
+  expect(JSON.stringify(device.notify.mock.calls)).not.toMatch(
+    /Caio|Bia|Maracanã|Portão|22:20/,
+  );
   expect(await watch.checkInBackground()).toBe('stopped');
+  expect(device.notify).toHaveBeenCalledTimes(1);
+  expect(device.setCompanionWatch).toHaveBeenLastCalledWith(false);
+  expect(server.act).not.toHaveBeenCalled();
 });
 
-it('stops when the window ended, the Companhia is off or there is no account', async () => {
-  const ended = setup();
-  await ended.watch.request('lunch', at(12, 30), []);
-  ended.advance(30 * MINUTE);
-  expect(await ended.watch.checkInBackground()).toBe('stopped');
-  expect(ended.list).not.toHaveBeenCalled();
-
-  const off = setup();
-  await off.watch.request('lunch', at(13, 40), []);
-  off.disable();
-  expect(await off.watch.checkInBackground()).toBe('stopped');
-
-  const signedOut = setup({ scope: null });
-  expect(await signedOut.watch.checkInBackground()).toBe('stopped');
-  expect(signedOut.device.setCompanionWatch).toHaveBeenCalledWith(false);
-});
-
-it('waits when the list fails, and ends when the screen already shows a call', async () => {
-  const { watch, list } = setup();
-  await watch.request('home', at(22, 50), []);
-  list.mockRejectedValueOnce(new Error('sem rede'));
+it('keeps the request on a transient failure and never alerts for a later or expired plan', async () => {
+  const { watch, set, device, server } = setup();
+  await watch.request(waiting());
+  server.status.mockRejectedValueOnce(new AppError('NETWORK'));
   expect(await watch.checkInBackground()).toBe('waiting');
-  await watch.satisfied();
-  expect(watch.getSnapshot().request).toBeNull();
+  set(formed({ request: 'another' }));
+  expect(await watch.checkInBackground()).toBe('stopped');
+  await watch.request(waiting());
+  set(waiting({ phase: 'expired' }));
+  expect(await watch.checkInBackground()).toBe('stopped');
+  expect(device.notify).not.toHaveBeenCalled();
 });
 
-describe('on the iPhone (push from the server)', () => {
-  const TOKEN = 'ab'.repeat(32);
+it('stops on remote disable, logout, deadline and cancellation', async () => {
+  for (const stop of ['remote', 'logout', 'cutoff', 'cancel', 'seen']) {
+    const { watch, device, server, disable, switchTo, advance } = setup();
+    await watch.request(waiting());
+    if (stop === 'remote') disable();
+    if (stop === 'logout') switchTo(null);
+    if (stop === 'cutoff') advance(at(22, 20));
+    if (stop === 'cancel') await watch.cancel('request-001');
+    if (stop === 'seen') await watch.satisfied('request-001');
+    expect(await watch.checkInBackground()).toBe('stopped');
+    expect(device.notify).not.toHaveBeenCalled();
+    expect(server.status).not.toHaveBeenCalled();
+    expect(device.setCompanionWatch).toHaveBeenLastCalledWith(false);
+  }
+});
 
-  it('is available only after the server says it sends push', async () => {
-    const { server } = createPushServer();
-    const { watch } = setup({ push: { token: async () => TOKEN, server } });
-    expect(watch.getSnapshot().available).toBe(false);
-    await watch.load();
-    expect(watch.getSnapshot().available).toBe(true);
-
-    const off = createPushServer({ available: false });
-    const without = setup({
-      push: { token: async () => TOKEN, server: off.server },
-    });
-    await without.watch.load();
-    expect(without.watch.getSnapshot().available).toBe(false);
+it('does not send a notification for the previous account if it changes during the check', async () => {
+  const { watch, device, server, switchTo } = setup();
+  await watch.request(waiting());
+  server.status.mockImplementationOnce(async () => {
+    switchTo('second');
+    return { departure: formed(), pushAvailable: true };
   });
+  expect(await watch.checkInBackground()).toBe('stopped');
+  expect(device.notify).not.toHaveBeenCalled();
+});
 
-  it('sends the request with the push token and keeps a copy for the screen, without the task', async () => {
-    const { server } = createPushServer();
-    const { watch, device, saved } = setup({
-      push: { token: async () => TOKEN, server },
-    });
-    expect(await watch.request('lunch', at(13, 40), ['vista'])).toBe(
-      'requested',
-    );
-    expect(server.put).toHaveBeenCalledWith({
-      kind: 'lunch',
-      until: at(13, 40),
-      seen: ['vista'],
-      token: TOKEN,
-    });
-    expect(device.setCompanionWatch).not.toHaveBeenCalled();
-    expect(saved.get(`conta:${COMPANION_WATCH_KEY}`)).toEqual({
-      kind: 'lunch',
-      until: at(13, 40),
-      seen: ['vista'],
-    });
-    expect(watch.getSnapshot().request).toEqual({
-      kind: 'lunch',
-      until: at(13, 40),
-    });
+it('asks the iPhone server to notify this request only, then clears the token', async () => {
+  const { server, watch, device, push } = setup({ ios: true });
+  await watch.load();
+  expect(await watch.request(waiting())).toBe('requested');
+  expect(server.act).toHaveBeenCalledWith({
+    action: 'notify',
+    request: 'request-001',
+    token,
   });
-
-  it('does not keep the request without the token or the server', async () => {
-    const { server } = createPushServer();
-    const noToken = setup({ push: { token: async () => null, server } });
-    expect(await noToken.watch.request('lunch', at(13, 40), [])).toBe('failed');
-    expect(server.put).not.toHaveBeenCalled();
-    expect(noToken.watch.getSnapshot().request).toBeNull();
-
-    const down = createPushServer({ available: false });
-    const failing = setup({
-      push: { token: async () => TOKEN, server: down.server },
-    });
-    expect(await failing.watch.request('lunch', at(13, 40), [])).toBe('failed');
-    expect(failing.saved.size).toBe(0);
-
-    const denied = setup({
-      permission: 'denied',
-      push: { token: async () => TOKEN, server },
-    });
-    expect(await denied.watch.request('lunch', at(13, 40), [])).toBe('denied');
+  expect(device.setCompanionWatch).not.toHaveBeenCalled();
+  await watch.cancel('request-001');
+  expect(server.act).toHaveBeenLastCalledWith({
+    action: 'notify',
+    request: 'request-001',
+    token: null,
   });
+  expect(watch.getSnapshot()?.watch).toBeNull();
+  await watch.signOut();
+  expect(push.server.remove).toHaveBeenCalled();
+});
 
-  it('forgets the copy once the server already sent the push', async () => {
-    const { server, pushed } = createPushServer();
-    const { watch } = setup({ push: { token: async () => TOKEN, server } });
-    await watch.request('home', at(22, 0), []);
-    await watch.load();
-    expect(watch.getSnapshot().request).not.toBeNull();
+it('does not promise a notification without permission, a token, a pending request or a successful registration', async () => {
+  const denied = setup({ denied: true });
+  expect(await denied.watch.request(waiting())).toBe('denied');
+  expect(denied.device.setCompanionWatch).not.toHaveBeenCalled();
+  const { watch, push, server } = setup({ ios: true });
+  push.token.mockResolvedValueOnce(null);
+  expect(await watch.request(waiting())).toBe('failed');
+  expect(server.act).not.toHaveBeenCalled();
+  expect(await watch.request(formed())).toBe('failed');
+  server.act.mockRejectedValueOnce(new Error('offline'));
+  expect(await watch.request(waiting())).toBe('failed');
+  expect(watch.getSnapshot()?.watch).toBeNull();
+});
 
-    pushed();
-    await watch.load();
-    expect(watch.getSnapshot().request).toBeNull();
-    // o servidor já apagou: nada a cancelar lá
-    expect(server.remove).not.toHaveBeenCalled();
+it('an old public list watch is removed on upgrade and cannot trigger a lunch notification', async () => {
+  const { watch, push, values, server } = setup({ ios: true });
+  values.set(COMPANION_WATCH_KEY, {
+    kind: 'lunch',
+    until: at(22, 20),
+    seen: [],
   });
-
-  it('a late answer from the server does not undo a newer request', async () => {
-    const { server } = createPushServer();
-    const { watch } = setup({ push: { token: async () => TOKEN, server } });
-    let answer!: (value: { available: boolean; watch: null }) => void;
-    server.status.mockImplementationOnce(
-      () =>
-        new Promise(resolve => {
-          answer = resolve;
-        }),
-    );
-    const loading = watch.load();
-    await watch.request('lunch', at(13, 40), []);
-    // a leitura saiu antes do pedido: o "sem pedido" dela é velho
-    answer({ available: true, watch: null });
-    await loading;
-    expect(watch.getSnapshot().request).toEqual({
-      kind: 'lunch',
-      until: at(13, 40),
-    });
-  });
-
-  it('cancels on the server, also when the screen shows a call and on sign out', async () => {
-    const { server } = createPushServer();
-    const { watch } = setup({ push: { token: async () => TOKEN, server } });
-    await watch.request('lunch', at(13, 40), []);
-    await watch.cancel();
-    expect(server.remove).toHaveBeenCalledTimes(1);
-    expect(watch.getSnapshot().request).toBeNull();
-
-    await watch.request('lunch', at(13, 40), []);
-    await watch.satisfied();
-    expect(server.remove).toHaveBeenCalledTimes(2);
-
-    await watch.signOut();
-    expect(server.remove).toHaveBeenCalledTimes(3);
-
-    // sem rede, o pedido do aparelho acaba mesmo assim
-    server.remove.mockRejectedValueOnce(new AppError('NETWORK'));
-    await watch.request('lunch', at(13, 40), []);
-    await watch.cancel();
-    expect(watch.getSnapshot().request).toBeNull();
-  });
+  await watch.load();
+  expect(watch.getSnapshot()?.watch).toBeNull();
+  expect(push.server.remove).toHaveBeenCalledTimes(1);
+  expect(server.status).not.toHaveBeenCalled();
 });

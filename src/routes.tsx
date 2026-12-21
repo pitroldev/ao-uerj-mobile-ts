@@ -41,9 +41,8 @@ export type RootDrawerParamList = {
   Início: { focus?: 'grades' } | undefined;
   /** `place`: um lugar do atlas (o ponto de encontro da Companhia agora). */
   Mapa: { location?: string; place?: string } | undefined;
-  /** `callId`: abre a chamada (do Início ou de um aviso). */
-  /** `create`: abre a folha de abrir (o convite do Início). */
-  'Companhia agora': { callId?: string; create?: 'lunch' | 'home' } | undefined;
+  /** `callId` abre uma participação de volta guardada pela versão anterior. */
+  'Companhia agora': { callId?: string } | undefined;
   /** `report`: abre a folha de avisar (o "Avisar" do Início). */
   'Agora no campus': { report?: boolean } | undefined;
   'Mural de Mensagens': undefined;

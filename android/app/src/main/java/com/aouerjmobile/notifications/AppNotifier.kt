@@ -61,7 +61,7 @@ internal object AppNotifier {
           Channel(
               CHANNEL_COMPANION,
               "Companhia agora",
-              "Aviso 10 minutos antes da mesa ou do grupo em que você está e o \"Chegou bem?\" depois da volta.",
+              "Aviso de grupo formado e lembretes antes e depois da saída.",
               NotificationManager.IMPORTANCE_HIGH,
           ),
           Channel(

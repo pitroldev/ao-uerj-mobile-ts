@@ -445,6 +445,57 @@ export type PutCompanionWatchRequest = {
 
 export type CompanionWatchResponse = { watch: CompanionWatchView };
 
+/** GET e POST /aouerj/v2/companion/departure. Só o próprio pedido, com a sessão. */
+export type DepartureRoute = 'station' | 'bus';
+export type DepartureReply = 'yes' | 'no' | 'skip';
+export type DepartureRequest =
+  | {
+      action: 'accept';
+      route: DepartureRoute;
+      at: string;
+      name: string;
+      replace?: string;
+    }
+  | { action: 'cancel' | 'leave'; request: string }
+  | { action: 'say'; request: string; phrase: CompanionPhrase }
+  | { action: 'answer'; request: string; reply: DepartureReply }
+  | { action: 'block'; request: string; ref: string }
+  | { action: 'report'; request: string; reason: CompanionReportReason }
+  | { action: 'notify'; request: string; token: string | null };
+export type DepartureResponse = {
+  pushAvailable: boolean;
+  departure: {
+    request: string;
+    route: DepartureRoute;
+    at: string;
+    name: string;
+    phase: 'waiting' | 'formed' | 'expired' | 'ended' | 'feedback' | 'done';
+    signal: string | null;
+    members: {
+      ref: string;
+      name: string;
+      you: boolean;
+      phrase: CompanionPhrase | null;
+    }[];
+    reply: DepartureReply | null;
+    notifying: boolean;
+  } | null;
+};
+/** POST /aouerj/v2/companion/departure/events, sem texto livre nem identificador do grupo. */
+export type DepartureEventRequest = {
+  event:
+    | 'seen'
+    | 'adjusted'
+    | 'declined'
+    | 'failed'
+    | 'company'
+    | 'time'
+    | 'route'
+    | 'alone'
+    | 'known'
+    | 'other';
+};
+
 /* ------------------------------------------- Agora no campus (v2, sessão) */
 
 /*

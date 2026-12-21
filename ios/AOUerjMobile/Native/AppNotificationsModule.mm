@@ -676,7 +676,7 @@ static BOOL IsAuthorized(UNAuthorizationStatus status)
 }
 
 /**
- * O token de push do aparelho, em hex, para o "Me avise se tiver mesa"; `nil`
+ * O token de push do aparelho, em hex, para os avisos do servidor. `nil`
  * sem a capacidade de push ou sem resposta do iOS a tempo. O iOS só entrega o
  * token depois de pedido (`registerForRemoteNotifications`), e o pedido é
  * barato: um token que já existe volta na hora.
@@ -759,7 +759,14 @@ static BOOL IsAuthorized(UNAuthorizationStatus status)
   resolve(nil);
 }
 
-/** Sem a leitura a cada 15 min no iPhone: o "Me avise" da Companhia não aparece (`frequentWatches`). */
+/** No iPhone o servidor envia o aviso do grupo pelo APNs. */
+- (void)setDepartureWatch:(double)closesAt
+                  resolve:(RCTPromiseResolveBlock)resolve
+                   reject:(RCTPromiseRejectBlock)reject
+{
+  resolve(nil);
+}
+
 - (void)setCompanionWatch:(BOOL)enabled
                   resolve:(RCTPromiseResolveBlock)resolve
                    reject:(RCTPromiseRejectBlock)reject

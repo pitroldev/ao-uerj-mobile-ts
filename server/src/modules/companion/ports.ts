@@ -1,3 +1,4 @@
+import type { Departures } from './departures.ts';
 import type { StudentActor } from '../students/ports.ts';
 import type {
   Call,
@@ -51,6 +52,7 @@ export type WatchStatus = { available: boolean; watch: CallWatchView | null };
 
 /** Porta de entrada: a Companhia agora. */
 export interface Companion {
+  departures?: Departures;
   /**
    * As chamadas na lista agora, da mais próxima à mais distante. Com
    * `viewer` (o hash do passe), quem olha entra na contagem de "de olho".
@@ -184,7 +186,8 @@ export interface CallRepository {
 
 /** Porta de saída: as denúncias, guardadas para a moderação. */
 export interface CallReportRepository {
-  create(report: Omit<CallReport, 'id'>): Promise<void>;
+  /** Ao receber um id, repetir a entrega preserva a primeira gravação. */
+  create(report: Omit<CallReport, 'id'>, id?: string): Promise<void>;
   listRecent(limit: number): Promise<CallReport[]>;
   /** As denúncias da chamada passam a dizer que ela saiu do ar, e por quem. */
   markHidden(callId: string, by: HiddenBy): Promise<void>;

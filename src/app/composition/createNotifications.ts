@@ -32,14 +32,12 @@ import type {
 } from '@root/modules/academics/domain/models';
 import type { EvaluationRecords } from '@root/modules/evaluations/application/EvaluationRecords';
 import { buildEvaluationReminderPlan } from '@root/modules/evaluations/domain/reminders';
+import type { Departures } from '@root/modules/companion/application/Departures';
 import type { CompanionCalls } from '@root/modules/companion/application/CompanionCalls';
 import { CompanionWatch } from '@root/modules/companion/application/CompanionWatch';
 import type { CompanionWatchServerPort } from '@root/modules/companion/application/ports';
 import { buildCompanionReminderPlan } from '@root/modules/companion/domain/reminders';
-import {
-  companionReminderText,
-  companionWatchMessage,
-} from '@root/modules/companion/presentation/companionText';
+import { companionReminderText } from '@root/modules/companion/presentation/companionText';
 import {
   evaluationReminderText,
   gradesBySubject,
@@ -79,14 +77,12 @@ type Dependencies = {
   savedScope: () => Promise<string | null>;
   /** Requisição leve ao portal, sem login: `true` se ele respondeu. */
   probePortal: () => Promise<boolean>;
-  /**
-   * As chamadas da Companhia agora em que o aluno está (os avisos delas) e a
-   * lista, para o "Me avise se abrirem".
-   */
-  companion?: Pick<
-    CompanionCalls,
-    'load' | 'getSnapshot' | 'subscribe' | 'list'
+  /** As saídas atuais e as participações ainda válidas de versões anteriores. */
+  departures?: Pick<
+    Departures,
+    'status' | 'act' | 'load' | 'getSnapshot' | 'subscribe'
   >;
+  companion?: Pick<CompanionCalls, 'load' | 'getSnapshot' | 'subscribe'>;
   /**
    * Agora no campus: a lista (com a sessão de aluno) e as escolhas do
    * aparelho, para o "ainda está lá?" e os avisos dos avisos do aluno.
@@ -176,6 +172,7 @@ export function createNotifications({
   savedScope,
   probePortal,
   companion,
+  departures,
   campusNow,
   companionWatchServer,
   campusPushServer,
@@ -272,11 +269,21 @@ export function createNotifications({
     },
     companionReminders: companion
       ? async () => {
-          await companion.load();
-          return buildCompanionReminderPlan(companion.getSnapshot(), {
-            now: Date.now(),
-            text: companionReminderText,
-          });
+          await Promise.all([companion.load(), departures?.load()]);
+          const current = departures?.getSnapshot();
+          if (isFeatureDisabled(remoteStatus.getSnapshot().status, 'companion'))
+            return { reminders: [] };
+          return buildCompanionReminderPlan(
+            companion.getSnapshot().filter(m => m.kind === 'home'),
+            {
+              departure:
+                current && current.scope === account()?.scope
+                  ? current.hint
+                  : null,
+              now: Date.now(),
+              text: companionReminderText,
+            },
+          );
         }
       : undefined,
     // a leitura a cada 15 min (ou, no iPhone, o registro para o push) só
@@ -350,8 +357,7 @@ export function createNotifications({
         now: () => Date.now(),
       })
     : null;
-  // "Me avise se abrirem": no Android, a mesma tarefa sem tela, lendo a
-  // lista; no iPhone, o pedido vai ao servidor, que avisa por push
+  // Um aviso por pedido, pelo WorkManager no Android e pelo APNs no iPhone.
   const pushWatch =
     !watching && device?.pushWatches && companionWatchServer
       ? {
@@ -361,8 +367,9 @@ export function createNotifications({
       : null;
   const watchDevice = watching ?? (pushWatch ? device : null);
   const companionWatch =
-    watchDevice && companion
+    watchDevice && departures
       ? new CompanionWatch({
+          departures,
           device: watchDevice,
           push: pushWatch,
           store: preferences,
@@ -370,12 +377,6 @@ export function createNotifications({
           savedScope,
           disabled: () =>
             isFeatureDisabled(remoteStatus.getSnapshot().status, 'companion'),
-          list: () => companion.list(),
-          memberships: async () => {
-            await companion.load();
-            return companion.getSnapshot();
-          },
-          message: companionWatchMessage,
           now: () => Date.now(),
         })
       : null;
@@ -430,7 +431,10 @@ export function createNotifications({
       void settings.refreshDevice();
       void consumeDone();
     });
-    // entrou, saiu ou abriu uma chamada: os avisos dela acompanham
+    // Os avisos acompanham a formação e a saída do grupo.
+    departures?.subscribe(() => {
+      void settings.companionChanged();
+    });
     companion?.subscribe(() => {
       void settings.companionChanged();
     });
@@ -440,6 +444,7 @@ export function createNotifications({
       void settings.campusChanged();
     });
     remoteStatus.subscribe(() => {
+      void settings.companionChanged();
       void settings.campusChanged();
     });
     // na abertura, assim que a conta é conhecida

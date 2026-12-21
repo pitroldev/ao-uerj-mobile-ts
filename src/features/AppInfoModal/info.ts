@@ -19,7 +19,7 @@ export const APP_INFO = [
     isNew: true,
     needsCompanion: true,
     description:
-      'Uma mesa para almoçar junto ou um grupo para voltar depois da última aula, nos horários livres da sua grade e com o encontro dentro do campus. Só o primeiro nome aparece.',
+      'Combine a volta até a Estação Maracanã ou o ponto de ônibus com um toque. Só quem entra no grupo vê seu primeiro nome.',
   },
   {
     title: 'Plano até a formatura',

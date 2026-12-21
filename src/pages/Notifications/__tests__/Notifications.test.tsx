@@ -311,8 +311,8 @@ it('turns the Companhia agora reminders off where the device has the feature', a
   mockCompanion = true;
   try {
     await mount();
-    expect(row('Avisos das mesas e grupos')).toBeChecked();
-    await userEvent.press(row('Avisos das mesas e grupos'));
+    expect(row('Lembretes da volta em grupo')).toBeChecked();
+    await userEvent.press(row('Lembretes da volta em grupo'));
     await act(settle);
     expect(mockSettings.getSnapshot().preferences.companionReminders).toBe(
       false,
@@ -322,9 +322,9 @@ it('turns the Companhia agora reminders off where the device has the feature', a
   }
 });
 
-it('leaves the Companhia agora reminders out without anonymous tokens', async () => {
+it('leaves the Companhia agora reminders out without a student session', async () => {
   await mount();
-  expect(screen.queryByText('Avisos das mesas e grupos')).toBeNull();
+  expect(screen.queryByText('Lembretes da volta em grupo')).toBeNull();
 });
 
 it('turns the Agora no campus notices off where the app signs in as a student', async () => {

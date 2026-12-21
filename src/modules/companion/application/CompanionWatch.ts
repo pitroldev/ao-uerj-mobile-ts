@@ -1,277 +1,213 @@
-import {
-  CALL_KINDS,
-  canJoin,
-  type CallKind,
-  type CompanionCall,
-} from '../domain/companion';
-import type { CompanionWatchServerPort } from './ports';
+import type { PreferencesStore } from '@root/modules/identity/application/PreferencesStore';
+import type { NotificationDevicePort } from '@root/modules/notifications/application/ports';
+import { closesAt, type Departure } from '../domain/departure';
+import type { CompanionWatchServerPort, DepartureServerPort } from './ports';
 
-/** O pedido de "Me avise se abrirem" da conta (o logout apaga). */
 export const COMPANION_WATCH_KEY = 'companion-watch';
 
-type Request = {
-  kind: CallKind;
-  /** Até quando vigiar (a janela livre), em ms. */
-  until: number;
-  /** As chamadas que o aluno já viu quando pediu: não viram aviso. */
-  seen: string[];
-};
-
-export type WatchSnapshot = {
-  /** Escopo da conta do pedido lido (`null`: ainda não lido). */
-  scope: string | null;
-  request: { kind: CallKind; until: number } | null;
-  /**
-   * Dá para pedir: no Android, sempre; no iPhone, quando o servidor manda
-   * push (até a primeira resposta dele, não).
-   */
-  available: boolean;
-};
-
-/** O aviso que sai quando alguém abre (o mesmo formato dos outros avisos). */
-type WatchNotification = {
-  id: string;
-  channel: 'companion';
-  title: string;
-  body: string;
-  publicTitle: string;
-  publicBody: string;
-  target: 'companion';
-};
-
+type Watch = { request: string; until: number };
+type Snapshot = { scope: string; watch: Watch | null };
 type Dependencies = {
-  device: {
-    requestPermission(): Promise<'granted' | 'denied' | 'blocked'>;
-    notify(content: WatchNotification): Promise<void>;
-    /** Liga ou desliga a tarefa do Android a cada 15 minutos. */
-    setCompanionWatch(enabled: boolean): Promise<void>;
-  };
-  /**
-   * iPhone: quem avisa é o servidor, por push (o iOS não acorda o app a cada
-   * 15 minutos). `null` no Android, que lê a lista na tarefa sem tela.
-   */
-  push?: {
-    /** O token de push do aparelho; `null` sem ele. */
-    token(): Promise<string | null>;
-    server: CompanionWatchServerPort;
+  device: Pick<
+    NotificationDevicePort,
+    'requestPermission' | 'setCompanionWatch' | 'notify'
+  >;
+  push: {
+    token: () => Promise<string | null>;
+    server: Pick<CompanionWatchServerPort, 'remove'>;
   } | null;
-  store: {
-    read<T>(scope: string, key: string): Promise<T | null>;
-    write<T>(scope: string, key: string, value: T): Promise<void>;
-  };
+  departures: Pick<DepartureServerPort, 'act' | 'status'>;
+  store: Pick<PreferencesStore, 'read' | 'write'>;
   account: () => { scope: string } | null | undefined;
-  /** Conta salva (keychain), lida sem o portal: a tarefa sem tela usa esta. */
   savedScope: () => Promise<string | null>;
-  /** O aviso remoto desligou a Companhia agora. */
   disabled: () => boolean;
-  /** A lista do servidor (gasta o passe de uma hora). */
-  list: () => Promise<{ calls: readonly CompanionCall[] }>;
-  /** As chamadas em que o aluno já está (as dele não viram aviso). */
-  memberships: () => Promise<readonly { callId: string }[]>;
-  message: (call: CompanionCall, count: number) => WatchNotification;
   now: () => number;
 };
 
-function valid(raw: unknown, now: number): raw is Request {
-  if (!raw || typeof raw !== 'object') return false;
-  const request = raw as Partial<Request>;
+function valid(value: unknown, time: number): value is Watch {
+  if (!value || typeof value !== 'object') return false;
+  const watch = value as Partial<Watch>;
   return (
-    CALL_KINDS.includes(request.kind as CallKind) &&
-    typeof request.until === 'number' &&
-    request.until > now &&
-    Array.isArray(request.seen) &&
-    request.seen.every(id => typeof id === 'string')
+    typeof watch.request === 'string' &&
+    typeof watch.until === 'number' &&
+    watch.until > time
   );
 }
 
-/**
- * "Me avise se abrirem": com a lista vazia, o aluno pede um aviso para a
- * janela livre dele, em vez de abrir a própria mesa. Com o app na tela, a
- * própria tela mostra quem abriu (e o pedido termina). Fora dela, o Android
- * roda a cada 15 minutos uma tarefa que lê a lista e avisa uma vez; no
- * iPhone, o pedido vai ao servidor com o token de push do aparelho, e o
- * servidor avisa uma vez quando alguém abre. O aparelho guarda uma cópia do
- * pedido para a tela; a do servidor é a que vale no iPhone.
- */
+/** Um aviso opcional e sem nomes, vinculado ao pedido e não à procura de outros grupos. */
 export class CompanionWatch {
-  private snapshot: WatchSnapshot;
-  private listeners = new Set<() => void>();
-  /** Muda a cada pedido e cancelamento: a leitura do servidor que chega depois não desfaz. */
+  private snapshot: Snapshot | null = null;
   private revision = 0;
-
-  constructor(private readonly dependencies: Dependencies) {
-    this.snapshot = {
-      scope: null,
-      request: null,
-      available: !dependencies.push,
-    };
-  }
-
-  getSnapshot = (): WatchSnapshot => this.snapshot;
-
-  subscribe = (listener: () => void): (() => void) => {
+  private listeners = new Set<() => void>();
+  constructor(private readonly deps: Dependencies) {}
+  getSnapshot = () => this.snapshot;
+  subscribe = (listener: () => void) => {
     this.listeners.add(listener);
     return () => {
       this.listeners.delete(listener);
     };
   };
+  get byPush() {
+    return !!this.deps.push;
+  }
 
-  /**
-   * Lê o pedido da conta ativa (ao abrir a tela ou o Início). No iPhone,
-   * pergunta também ao servidor: se ele já avisou (ou o pedido venceu lá),
-   * a cópia do aparelho some.
-   */
-  async load(): Promise<void> {
-    const { account, store, now, push } = this.dependencies;
-    const owner = account();
-    if (!owner) return;
-    const raw = await store
-      .read<unknown>(owner.scope, COMPANION_WATCH_KEY)
-      .catch(() => null);
-    const local = valid(raw, now()) ? raw : null;
-    this.publish(owner.scope, local);
-    if (!push) return;
+  private publish(value: Snapshot | null) {
+    this.snapshot = value;
+    this.listeners.forEach(listener => listener());
+  }
+
+  async load() {
+    const { store, account, now, push } = this.deps;
+    const scope = account()?.scope;
+    if (!scope) return;
     const revision = this.revision;
-    let status: Awaited<ReturnType<CompanionWatchServerPort['status']>>;
-    try {
-      status = await push.server.status();
-    } catch {
-      // sem rede ou sem a sessão de aluno: fica o que já se sabia
+    const raw = await store
+      .read<unknown>(scope, COMPANION_WATCH_KEY)
+      .catch(() => null);
+    if (this.revision !== revision || account()?.scope !== scope) return;
+    if (raw && !valid(raw, now())) {
+      // Uma versão antiga podia vigiar a lista pública. Ela não vira um pedido de saída.
+      if (typeof raw === 'object' && 'kind' in raw)
+        await push?.server.remove().catch(() => undefined);
+      if (this.revision === revision) await this.forget(scope);
       return;
     }
-    if (account()?.scope !== owner.scope || revision !== this.revision) return;
-    const changed = status.available !== this.snapshot.available;
-    this.snapshot = { ...this.snapshot, available: status.available };
-    if (local && status.watch?.kind !== local.kind)
-      await this.forget(owner.scope);
-    else if (changed) this.emit();
+    this.publish({ scope, watch: valid(raw, now()) ? raw : null });
   }
 
-  /**
-   * Pede o aviso até `until`. Sem permissão de notificações, não pede
-   * (`denied`); no iPhone, sem o token de push ou sem o servidor, também não
-   * (`failed`).
-   */
   async request(
-    kind: CallKind,
-    until: number,
-    seen: readonly string[],
+    departure: Departure,
   ): Promise<'requested' | 'denied' | 'failed'> {
-    const { device, store, account, push } = this.dependencies;
-    const owner = account();
-    if (!owner) return 'denied';
-    const permission = await device.requestPermission().catch(() => 'denied');
-    if (permission !== 'granted') return 'denied';
-    const request: Request = { kind, until, seen: [...seen] };
-    if (push) {
-      const token = await push.token().catch(() => null);
-      if (!token) return 'failed';
-      try {
-        await push.server.put({ kind, until, seen, token });
-      } catch {
+    const { device, store, account, push, departures, now, disabled } =
+      this.deps;
+    const scope = account()?.scope;
+    if (
+      !scope ||
+      disabled() ||
+      departure.phase !== 'waiting' ||
+      now() >= closesAt(departure.at)
+    )
+      return 'failed';
+    if ((await device.requestPermission().catch(() => 'denied')) !== 'granted')
+      return 'denied';
+    const token = push ? await push.token().catch(() => null) : null;
+    if (
+      (push && !token) ||
+      account()?.scope !== scope ||
+      now() >= closesAt(departure.at)
+    )
+      return 'failed';
+    const watch = { request: departure.request, until: departure.at };
+    const revision = ++this.revision;
+    try {
+      await store.write(scope, COMPANION_WATCH_KEY, watch);
+      if (account()?.scope !== scope || revision !== this.revision)
         return 'failed';
-      }
+      if (push)
+        await departures.act({
+          action: 'notify',
+          request: watch.request,
+          token,
+        });
+      else await device.setCompanionWatch(true, closesAt(watch.until));
+      if (account()?.scope !== scope || revision !== this.revision)
+        return 'failed';
+      this.publish({ scope, watch });
+      return 'requested';
+    } catch {
+      if (revision === this.revision) await this.forget(scope);
+      return 'failed';
     }
-    this.revision += 1;
-    await store.write<Request>(owner.scope, COMPANION_WATCH_KEY, request);
-    if (!push) await device.setCompanionWatch(true).catch(() => undefined);
-    this.publish(owner.scope, request);
-    return 'requested';
   }
 
-  async cancel(): Promise<void> {
-    const owner = this.dependencies.account();
-    if (owner) await this.clear(owner.scope);
+  async cancel(request: string) {
+    const { push, account, departures } = this.deps;
+    const scope = account()?.scope;
+    if (!scope) return;
+    if (push) await departures.act({ action: 'notify', request, token: null });
+    if (
+      this.snapshot?.scope === scope &&
+      this.snapshot.watch?.request === request
+    )
+      await this.forget(scope);
   }
 
-  /** A tela já mostra uma chamada do tipo pedido: o pedido terminou. */
-  async satisfied(): Promise<void> {
-    const owner = this.dependencies.account();
-    if (owner && this.snapshot.request) await this.clear(owner.scope);
+  /** O app já viu a formação, a troca ou o fim do pedido. */
+  async satisfied(request: string) {
+    const scope = this.deps.account()?.scope;
+    if (
+      scope &&
+      this.snapshot?.scope === scope &&
+      this.snapshot.watch?.request === request
+    )
+      await this.forget(scope);
   }
 
-  /**
-   * Saída da conta, antes de a sessão de aluno acabar: o pedido sai do
-   * servidor (e o token com ele). A cópia do aparelho, o logout apaga.
-   */
-  async signOut(): Promise<void> {
-    await this.dependencies.push?.server.remove().catch(() => undefined);
+  async signOut() {
+    this.revision++;
+    this.publish(null);
+    if (this.deps.push)
+      await this.deps.push.server.remove().catch(() => undefined);
+    else await this.deps.device.setCompanionWatch(false).catch(() => undefined);
   }
 
-  /**
-   * Tarefa sem tela (Android): com o pedido vigente, lê a lista e avisa uma
-   * vez quando abre uma chamada do tipo pedido, na janela, com vaga e que o
-   * aluno não viu. Sem pedido (já avisado, vencido, logout), para a tarefa.
-   */
+  private async forget(scope: string) {
+    const revision = ++this.revision;
+    await this.deps.store
+      .write(scope, COMPANION_WATCH_KEY, null)
+      .catch(() => undefined);
+    if (this.revision !== revision) return;
+    if (!this.deps.push)
+      await this.deps.device.setCompanionWatch(false).catch(() => undefined);
+    if (this.revision === revision) this.publish({ scope, watch: null });
+  }
+
+  /** Android. Uma resposta do servidor só vale para a mesma conta e o mesmo pedido. */
   async checkInBackground(): Promise<'notified' | 'waiting' | 'stopped'> {
-    const { store, savedScope, device, disabled, list, memberships, now } =
-      this.dependencies;
+    const { store, savedScope, now, disabled, departures, device } = this.deps;
     const scope = await savedScope().catch(() => null);
-    const raw = scope
-      ? await store.read<unknown>(scope, COMPANION_WATCH_KEY).catch(() => null)
-      : null;
-    if (!scope || !valid(raw, now()) || disabled()) {
-      if (scope) await this.clear(scope);
-      else await device.setCompanionWatch(false).catch(() => undefined);
+    if (!scope) {
+      await device.setCompanionWatch(false).catch(() => undefined);
       return 'stopped';
     }
-    let calls: readonly CompanionCall[];
-    let mine: readonly { callId: string }[];
-    try {
-      [{ calls }, mine] = await Promise.all([list(), memberships()]);
-    } catch {
-      // sem rede ou sem a sessão agora: a próxima rodada tenta de novo
-      return 'waiting';
+    const read = () =>
+      store.read<unknown>(scope, COMPANION_WATCH_KEY).catch(() => null);
+    const raw = await read();
+    if (disabled() || !valid(raw, now())) {
+      await this.forget(scope);
+      return 'stopped';
     }
-    const at = now();
-    const fresh = calls
-      .filter(
-        call =>
-          call.kind === raw.kind &&
-          call.at <= raw.until &&
-          canJoin(call, at) &&
-          !raw.seen.includes(call.id) &&
-          !mine.some(item => item.callId === call.id),
-      )
-      .sort((a, b) => a.at - b.at);
-    if (!fresh.length) return 'waiting';
-    await device
-      .notify(this.dependencies.message(fresh[0], fresh.length))
-      .catch(() => undefined);
-    await this.clear(scope);
-    return 'notified';
-  }
-
-  /** O pedido acaba: no servidor (iPhone) e no aparelho. */
-  private async clear(scope: string) {
-    this.revision += 1;
-    // sem rede, o pedido do servidor fica até vencer: avisa uma vez, no máximo
-    await this.dependencies.push?.server.remove().catch(() => undefined);
+    const response = await departures.status().catch(() => null);
+    if (!response) return 'waiting';
+    const latest = await read();
+    if (
+      (await savedScope().catch(() => null)) !== scope ||
+      !valid(latest, now()) ||
+      latest.request !== raw.request
+    )
+      return 'stopped';
+    const { departure } = response;
+    if (
+      departure?.request !== raw.request ||
+      !['waiting', 'formed'].includes(departure.phase)
+    ) {
+      await this.forget(scope);
+      return 'stopped';
+    }
+    if (departure.phase === 'waiting') return 'waiting';
+    const title = 'Companhia agora';
+    const body =
+      'Seu pedido de companhia foi atualizado. Confira antes de sair.';
+    await device.notify({
+      id: 'companion:watch',
+      channel: 'companion',
+      title,
+      body,
+      publicTitle: title,
+      publicBody: body,
+      target: 'companion',
+    });
     await this.forget(scope);
-  }
-
-  /** Só a cópia do aparelho (e a tarefa do Android). */
-  private async forget(scope: string) {
-    await this.dependencies.store
-      .write<Request | null>(scope, COMPANION_WATCH_KEY, null)
-      .catch(() => undefined);
-    if (!this.dependencies.push)
-      await this.dependencies.device
-        .setCompanionWatch(false)
-        .catch(() => undefined);
-    this.publish(scope, null);
-  }
-
-  private publish(scope: string, request: Request | null) {
-    this.snapshot = {
-      ...this.snapshot,
-      scope,
-      request: request ? { kind: request.kind, until: request.until } : null,
-    };
-    this.emit();
-  }
-
-  private emit() {
-    this.listeners.forEach(listener => listener());
+    return 'notified';
   }
 }

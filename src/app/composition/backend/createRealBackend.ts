@@ -20,6 +20,7 @@ import {
 } from '@root/adapters/outbound/private-api/portalPush';
 import {
   createCompanionServer,
+  createDepartureServer,
   createCompanionWatchServer,
 } from '@root/adapters/outbound/private-api/companion';
 import { createIdeasServer } from '@root/adapters/outbound/private-api/ideas';
@@ -87,6 +88,7 @@ export function createRealBackend({
     errorReporter: server.errorReporter,
     portalPages: createPortalPages(portal.diagnostics),
     companion: createCompanionServer(student, student),
+    departures: createDepartureServer(student),
     companionWatch: createCompanionWatchServer(student),
     campus: createCampusNowServer(student),
     campusPush: createCampusPushServer(student),

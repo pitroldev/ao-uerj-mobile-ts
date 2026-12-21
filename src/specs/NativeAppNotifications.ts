@@ -63,10 +63,8 @@ export interface Spec extends TurboModule {
    */
   setCompanionReminders(plan: string): Promise<void>;
   /**
-   * iPhone: o token de push (APNs) do aparelho, em hex, para o "Me avise se
-   * tiver mesa" (o servidor avisa por push); `null` sem a capacidade de push
-   * ou sem resposta a tempo. No Android, sempre `null` (o WorkManager lê a
-   * lista).
+   * No iPhone, o token APNs em hexadecimal para os avisos do servidor.
+   * Retorna `null` sem permissão, sem resposta a tempo ou no Android.
    */
   remoteNotificationToken(): Promise<string | null>;
   /**
@@ -97,11 +95,11 @@ export interface Spec extends TurboModule {
    */
   setTaskCompleted(taskId: string, success: boolean): Promise<void>;
   /**
-   * Liga ou desliga a leitura da lista da Companhia agora a cada 15 min, com
-   * rede, para o "Me avise se abrirem" (a mesma tarefa sem tela, no modo
-   * `companion`). No iPhone, nada.
+   * Liga ou desliga a leitura periódica do pedido de companhia no Android.
    */
   setCompanionWatch(enabled: boolean): Promise<void>;
+  /** Android. Além da leitura periódica, verifica o pedido no limite do aceite. */
+  setDepartureWatch(closesAt: number): Promise<void>;
   /**
    * Liga ou desliga a leitura do Agora no campus a cada 15 min, com rede (a
    * mesma tarefa sem tela, no modo `campus`). No iPhone, nada.

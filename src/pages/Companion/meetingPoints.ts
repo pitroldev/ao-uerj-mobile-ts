@@ -1,4 +1,6 @@
 import type { CampusAtlas, Point } from '@root/modules/campus-map/domain/types';
+import type { DepartureRoute } from '@root/modules/companion/domain/departure';
+import { ROUTE_TEXT } from '@root/modules/companion/presentation/departureText';
 import type { CompanionCall } from '@root/modules/companion/domain/companion';
 import {
   clockText,
@@ -37,6 +39,27 @@ function anchorPoint(atlas: CampusAtlas, anchor: MapAnchor): Point | null {
 export function mapPlaceOf(call: Pick<CompanionCall, 'spot'>): string | null {
   const anchor = SPOT_TEXT[call.spot].map;
   return 'place' in anchor ? anchor.place : null;
+}
+
+/** A estação tem um só marcador, entre os acessos ao metrô e ao trem. */
+export function departurePins(
+  atlas: CampusAtlas,
+  route: DepartureRoute,
+): MeetingPin[] {
+  const info = ROUTE_TEXT[route];
+  const gate = anchorPoint(atlas, SPOT_TEXT[info.spot].map);
+  const pins: MeetingPin[] = [];
+  if (gate)
+    pins.push({ key: 'meet', point: gate, label: info.gate, number: '1' });
+  if (route === 'station') {
+    const entrances = atlas.places
+      .filter(p => p.id === 'metro' || p.id === 'trem')
+      .map(p => p.point);
+    const point = centroid([entrances]);
+    if (point)
+      pins.push({ key: 'station', point, label: 'Estação', number: '2' });
+  }
+  return pins;
 }
 
 /** Os pinos da chamada: o encontro e, na volta, a saída e o destino. */

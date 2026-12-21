@@ -16,7 +16,7 @@ export const SECTION_TEXT: Readonly<
   },
   companion: {
     title: 'Companhia agora',
-    description: 'Mesas e grupos para voltar, só na hora certa',
+    description: 'Volta em grupo perto do fim da última aula',
     icon: 'groups',
   },
   campus: {

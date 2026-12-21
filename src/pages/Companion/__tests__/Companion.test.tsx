@@ -1,218 +1,45 @@
 import React from 'react';
 import { Platform } from 'react-native';
-import {
-  fireEvent,
-  screen,
-  userEvent,
-  waitFor,
-} from '@testing-library/react-native';
+import { screen, userEvent, waitFor } from '@testing-library/react-native';
 
-import { snackbar } from '@components/ui';
 import { bundledCampusMap } from '@root/adapters/outbound/campus-map';
-import type { AttendedClassesSchedule } from '@root/modules/academics/domain/models';
 import { CampusMap } from '@root/modules/campus-map/application/CampusMap';
-import { CompanionCalls } from '@root/modules/companion/application/CompanionCalls';
 import { CompanionWatch } from '@root/modules/companion/application/CompanionWatch';
-import type {
-  CompanionServerPort,
-  MembershipStorePort,
-} from '@root/modules/companion/application/ports';
-import type {
-  CompanionCall,
-  MemberCall,
-  Membership,
-} from '@root/modules/companion/domain/companion';
+import { CompanionError } from '@root/modules/companion/domain/companion';
 import { AppError } from '@root/shared/errors/AppError';
+import {
+  at,
+  departureFixture,
+  formed,
+  lastClass as mockLastClass,
+  waiting,
+} from '@root/test-utils/departures';
 import {
   createTestQueryClient,
   renderWithProviders,
 } from '@root/test-utils/render';
 import { CompanionPage } from '../Companion';
 
-const MINUTE = 60_000;
-// segunda, 23 de novembro de 2026
-let mockNow = new Date(2026, 10, 23, 12, 5);
-const at = (h: number, m: number) => new Date(2026, 10, 23, h, m).getTime();
-
-const lesson = (
-  name: string,
-  start: [string, number],
-  end: [string, number],
-  room: string,
-): AttendedClassesSchedule => ({
-  class: {
-    id: name,
-    name,
-    class: '1',
-    avaLocation: '',
-    uerjLocation: `Pav. João Lyra Filho · 6º andar · ${room}`,
-    status: 'ACTIVE',
-  },
-  dayAlias: 'Seg',
-  dayNumber: 1,
-  subject_id: name,
-  periodAlias: 'T3',
-  startTimeAlias: start[0],
-  endTimeAlias: end[0],
-  start_time_in_minutes: start[1],
-  end_time_in_minutes: end[1],
-});
-const mockSchedule = {
-  data: [
-    lesson('Cálculo II', ['14:20', 860], ['16:00', 960], 'Sala 6019 B'),
-    lesson(
-      'Cinema Brasileiro',
-      ['20:30', 1230],
-      ['22:10', 1330],
-      'Sala 9027 D',
-    ),
-  ],
-};
-
-const call = (extra: Partial<CompanionCall>): CompanionCall => ({
-  id: 'a1',
-  kind: 'lunch',
-  at: at(12, 15),
-  spot: 'ru',
-  destination: null,
-  note: 'Mesa perto da entrada.',
-  host: 'Júlia',
-  going: 2,
-  capacity: 6,
-  listedUntil: at(12, 45),
-  expiresAt: at(12, 45),
-  ...extra,
-});
-const inside = (base: CompanionCall, extra: Partial<MemberCall> = {}) => ({
-  ...base,
-  going: base.going + 1,
-  endedAt: null,
-  members: [
-    { ref: 'ref-host001', name: base.host, host: true, you: false },
-    { ref: 'ref-lucas01', name: 'Lucas', host: false, you: false },
-    { ref: 'ref-marina1', name: 'Marina', host: false, you: true },
-  ],
-  feed: [],
-  ...extra,
-});
-
-/** O mesmo objeto a cada leitura, como o `useSyncExternalStore` espera. */
-const NOTIFICATIONS = { supported: true, permission: 'granted' };
-let mockServer: Record<keyof CompanionServerPort, jest.Mock>;
-let mockStored: Membership[];
-let mockServices: Record<string, unknown>;
-
-function services() {
-  mockStored = [];
-  const store: MembershipStorePort = {
-    read: async () => mockStored,
-    write: async memberships => {
-      mockStored = [...memberships];
-    },
-  };
-  mockServer = {
-    pass: jest.fn(async () => ({ pass: 'p', expiresAt: at(13, 5) })),
-    list: jest.fn(async () => ({
-      watching: 1,
-      calls: [
-        call({}),
-        call({
-          id: 'a2',
-          at: at(12, 30),
-          spot: 'lago',
-          note: '',
-          host: 'Diego',
-          going: 1,
-        }),
-        call({
-          id: 'v1',
-          kind: 'home',
-          at: at(22, 15),
-          spot: 'concha',
-          destination: 'metro',
-          listedUntil: at(22, 25),
-          expiresAt: at(24, 15),
-        }),
-      ],
-    })),
-    open: jest.fn(async request => ({
-      call: {
-        ...call({ id: 'mine', ...request, host: request.name, going: 1 }),
-        note: request.note,
-        endedAt: null,
-        members: [
-          { ref: 'ref-mine001', name: request.name, host: true, you: true },
-        ],
-        feed: [],
-      },
-      memberKey: 'k-mine',
-    })),
-    join: jest.fn(async (callId: string) => ({
-      call: inside(call({ id: callId })),
-      memberKey: `k-${callId}`,
-    })),
-    read: jest.fn(async (callId: string) => inside(call({ id: callId }))),
-    leave: jest.fn(async () => undefined),
-    say: jest.fn(async (callId: string) =>
-      inside(call({ id: callId }), {
-        feed: [
-          { name: 'Marina', phrase: 'on_my_way', at: at(12, 6), you: true },
-        ],
-      }),
-    ),
-    remove: jest.fn(async (callId: string) =>
-      inside(call({ id: callId }), {
-        going: 2,
-        members: [
-          { ref: 'ref-mine001', name: 'Marina', host: true, you: true },
-          { ref: 'ref-julia01', name: 'Júlia', host: false, you: false },
-        ],
-      }),
-    ),
-    report: jest.fn(async () => undefined),
-  };
-  mockServices = {
-    companion: new CompanionCalls({
-      server: mockServer,
-      store,
-      now: () => mockNow.getTime(),
-    }),
-    campusMap: new CampusMap(bundledCampusMap),
-    preferences: {
-      read: jest.fn(async () => null),
-      write: jest.fn(async () => undefined),
-    },
-    notifications: {
-      settings: {
-        subscribe: () => () => undefined,
-        getSnapshot: () => NOTIFICATIONS,
-        requestPermission: jest.fn(),
-        openSettings: jest.fn(),
-      },
-    },
-  };
-}
-
-jest.mock('@root/app/providers/AppServicesProvider', () => ({
-  useAppServices: () => mockServices,
-  useIdentity: () => ({
-    status: 'signedIn',
-    account: {
-      scope: 'account-1',
-      name: 'MARINA ALBUQUERQUE TEIXEIRA',
-      matricula: '209912345678',
-      period: '2026.2',
-    },
-  }),
-}));
+let mockNow = new Date(at(21, 45));
+let mockData: ReturnType<typeof departureFixture>;
+let mockCanInvite = false;
+let mockWatch: CompanionWatch | null = null;
 const mockNavigate = jest.fn();
+const mockAtlas = new CampusMap(bundledCampusMap);
+jest.mock('@root/app/providers/AppServicesProvider', () => ({
+  useAppServices: () => ({
+    ...mockData.services,
+    campusMap: mockAtlas,
+    notifications: { companionWatch: mockWatch },
+  }),
+  useIdentity: () => ({ status: 'signedIn', account: mockData.account }),
+}));
 jest.mock('@react-navigation/native', () => {
   const ReactModule = jest.requireActual<typeof import('react')>('react');
   return {
     useNavigation: () => ({ navigate: mockNavigate, setParams: jest.fn() }),
     useRoute: () => ({ params: undefined }),
     useIsFocused: () => true,
-    // a tela está sempre na frente
     useFocusEffect: (effect: () => void | (() => void)) =>
       ReactModule.useEffect(effect, [effect]),
   };
@@ -221,146 +48,409 @@ jest.mock('@features/AttendedClassesSchedule/useNow', () => ({
   useNow: () => mockNow,
 }));
 jest.mock('@root/modules/academics/presentation/queries', () => ({
-  useSchedule: () => mockSchedule,
-}));
-jest.mock('@root/modules/academics/presentation/QueryNotice', () => ({
-  QueryNotice: () => null,
+  useSchedule: () => ({ data: [mockLastClass] }),
 }));
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
 }));
-// o convite só existe onde o app está numa loja
-let mockCanInvite = false;
 jest.mock('@root/modules/delivery/presentation/DeliveryProvider', () => ({
   ...jest.requireActual('@root/modules/delivery/presentation/DeliveryProvider'),
   useCanInvite: () => mockCanInvite,
 }));
 
-const renderPage = () =>
+const renderPage = (dark = false) =>
   renderWithProviders(<CompanionPage />, {
     queryClient: createTestQueryClient(),
+    theme: dark ? 'dark' : 'light',
   });
-
 beforeEach(() => {
-  mockNow = new Date(2026, 10, 23, 12, 5);
+  mockNow = new Date(at(21, 45));
   mockCanInvite = false;
-  services();
+  mockWatch = null;
+  mockData = departureFixture(() => mockNow.getTime());
+  mockNavigate.mockClear();
 });
 
-it('lists the tables open in the free window from the schedule, with only the host first name', async () => {
+it('the menu offers a walk at any time without a lunch tab and explains the private wait', async () => {
+  mockNow = new Date(at(12, 5));
+  mockCanInvite = true;
+  const user = userEvent.setup();
   await renderPage();
-  expect(await screen.findByText('Mesa no RU, 12:15')).toBeOnTheScreen();
-  expect(screen.getByText('Você está livre até 14:20')).toBeOnTheScreen();
-  expect(screen.getByText('Depois: Cálculo II, Sala 6019 B')).toBeOnTheScreen();
+  expect(await screen.findByText('Topo ir junto')).toBeOnTheScreen();
+  expect(screen.queryByText(/Almoço|Mesa no|Abrir um grupo/i)).toBeNull();
+  await user.press(screen.getByText('Como funciona'));
   expect(
-    screen.getByText('Mesa no Lago dos Peixinhos, 12:30'),
+    await screen.findByText(/Só o grupo vê seu primeiro nome/),
   ).toBeOnTheScreen();
-  expect(screen.getByText('Júlia · 2 vão')).toBeOnTheScreen();
-  // a volta da noite fica na outra aba
-  expect(screen.queryByText('Grupo para o metrô, 22:15')).not.toBeOnTheScreen();
-  // um passe para a lista, sem nome nem matrícula
-  expect(mockServer.pass).toHaveBeenCalledTimes(1);
-  expect(screen.getByText('Marina')).toBeOnTheScreen();
+  await user.press(screen.getByText('Entendi'));
+  await user.press(await screen.findByText('Convidar a turma'));
+  expect(
+    await screen.findByText(/combinar a volta em grupo/),
+  ).toBeOnTheScreen();
 });
 
-it('joins with one tap and opens the call with the names and the ready phrases', async () => {
-  const success = jest.spyOn(snackbar, 'success');
+it('the first acceptance shows the private state, the gate and the deadline, with a direct undo', async () => {
+  const user = userEvent.setup();
+  await renderPage();
+  await user.press(await screen.findByText('Topo ir junto'));
+  expect(await screen.findByText('Esperando companhia')).toBeOnTheScreen();
+  expect(screen.getByText('Até 22:15')).toBeOnTheScreen();
+  expect(screen.getByText('Portão 1 · 22:20')).toBeOnTheScreen();
+  expect(screen.queryByText('Quem vai')).toBeNull();
+  expect(screen.queryByText('Grupo formado')).toBeNull();
+  await user.press(screen.getByText('Ver ponto'));
+  expect(mockNavigate).toHaveBeenCalledWith('Mapa', { place: 'portao-metro' });
+  await user.press(screen.getByText('Desfazer pedido'));
+  await waitFor(() =>
+    expect(mockData.server.act).toHaveBeenLastCalledWith({
+      action: 'cancel',
+      request: 'request-001',
+    }),
+  );
+  expect(await screen.findByText('Topo ir junto')).toBeOnTheScreen();
+});
+
+it('changing the time keeps the old request until saving and transmits its reference', async () => {
+  mockData.set(waiting());
+  const user = userEvent.setup();
+  await renderPage();
+  await user.press(await screen.findByText('Trocar horário'));
+  await user.press(await screen.findByText('22:35'));
+  expect(mockData.server.act).not.toHaveBeenCalled();
+  await user.press(screen.getByText('Salvar alteração'));
+  expect(mockData.server.act).toHaveBeenCalledWith({
+    action: 'accept',
+    replace: 'request-001',
+    name: 'Bia',
+    route: 'station',
+    at: at(22, 35),
+  });
+  expect(await screen.findByText('Até 22:30')).toBeOnTheScreen();
+});
+
+it('reacts to the race with another person, never leaves an already formed group on cancel', async () => {
+  mockData.set(waiting());
+  mockData.server.act.mockImplementationOnce(async () => {
+    mockData.set(formed());
+    throw new CompanionError('ended');
+  });
+  const user = userEvent.setup();
+  await renderPage();
+  await user.press(await screen.findByText('Desfazer pedido'));
+  expect(await screen.findByText('Grupo formado')).toBeOnTheScreen();
+  expect(mockData.server.act).toHaveBeenCalledTimes(1);
+});
+
+it('a match shows first names and a shared signal. Two arrivals allow a private answer', async () => {
+  const group = formed();
+  group.members[1].phrase = 'at_spot';
+  mockData.set(group);
+  const user = userEvent.setup();
+  await renderPage(true);
+  expect(await screen.findByText('Grupo formado')).toBeOnTheScreen();
+  expect(screen.getByText('Bia (você)')).toBeOnTheScreen();
+  expect(screen.getByText('Caio')).toBeOnTheScreen();
+  await user.press(
+    screen.getByRole('button', { name: 'Mostrar o sinal do grupo, Lua cheia' }),
+  );
+  expect(
+    await screen.findByRole('header', { name: 'Lua cheia' }),
+  ).toBeOnTheScreen();
+  expect(await screen.findByText('Sinal do grupo')).toBeOnTheScreen();
+  await user.press(screen.getByText('Voltar ao grupo'));
+  expect(screen.queryByText('Encontrou alguém do grupo?')).toBeNull();
+  await user.press(
+    await screen.findByRole('button', { name: 'Cheguei no ponto' }),
+  );
+  expect(
+    await screen.findByRole('header', { name: 'Encontrou alguém do grupo?' }),
+  ).toBeOnTheScreen();
+  expect(screen.getByText('Só você vê sua resposta.')).toBeOnTheScreen();
+  expect(
+    screen.getByRole('button', { name: 'Sair do grupo' }),
+  ).toBeOnTheScreen();
+  expect(screen.queryByText('Não vou mais')).toBeNull();
+  await user.press(await screen.findByText('Sim, encontrei'));
+  expect(mockData.server.act).toHaveBeenLastCalledWith({
+    action: 'answer',
+    request: 'request-001',
+    reply: 'yes',
+  });
+  expect(await screen.findByText(/Resposta registrada/)).toBeOnTheScreen();
+});
+
+it('leaves only after confirmation and never presents host controls', async () => {
+  mockData.set(formed());
+  const user = userEvent.setup();
+  await renderPage();
+  await user.press(await screen.findByText('Não vou mais'));
+  expect(await screen.findByText('Sair do grupo?')).toBeOnTheScreen();
+  expect(screen.queryByText('Encerrar grupo')).toBeNull();
+  expect(mockData.server.act).not.toHaveBeenCalled();
+  await user.press(screen.getByText('Sair do grupo'));
+  expect(mockData.server.act).toHaveBeenCalledWith({
+    action: 'leave',
+    request: 'request-001',
+  });
+});
+
+it('a block uses only the selected peer reference and the request, with an explicit confirmation', async () => {
+  mockData.set(formed());
+  const user = userEvent.setup();
+  await renderPage();
+  await user.press(await screen.findByText('Caio'));
+  await user.press(await screen.findByText('Bloquear e sair'));
+  expect(await screen.findByText('Bloquear Caio e sair?')).toBeOnTheScreen();
+  await user.press(screen.getByText('Bloquear e sair'));
+  expect(mockData.server.act).toHaveBeenCalledWith({
+    action: 'block',
+    request: 'request-001',
+    ref: 'request-002',
+  });
+});
+
+it('a report has a reason and leaves without exposing identifiers in the UI', async () => {
+  mockData.set(formed());
+  const user = userEvent.setup();
+  await renderPage();
+  await user.press(await screen.findByText('Denunciar'));
+  await user.press(await screen.findByText('Assédio ou ofensa'));
+  await user.press(screen.getByText('Enviar e sair'));
+  expect(mockData.server.act).toHaveBeenCalledWith({
+    action: 'report',
+    request: 'request-001',
+    reason: 'harassment',
+  });
+});
+
+it('at expiry the next walk requires a new acceptance and a bus request remains a bus request', async () => {
+  mockNow = new Date(at(22, 15));
+  mockData.set(waiting({ phase: 'expired', route: 'bus' }));
+  const user = userEvent.setup();
+  await renderPage();
+  expect(await screen.findByText('O grupo não se formou')).toBeOnTheScreen();
+  await user.press(screen.getByText('Ver saída das 22:35'));
+  expect(mockData.server.act).not.toHaveBeenCalled();
+  await user.press(await screen.findByText('Topo ir junto'));
+  expect(mockData.server.act).toHaveBeenCalledWith({
+    action: 'accept',
+    route: 'bus',
+    at: at(22, 35),
+    name: 'Bia',
+  });
+});
+
+it('hides names and signal ten minutes after the walk even if a stale reading still has them', async () => {
+  mockNow = new Date(at(22, 30));
+  mockData.set(formed());
+  const user = userEvent.setup();
+  await renderPage();
+  expect(
+    await screen.findByText('Encontrou alguém do grupo?'),
+  ).toBeOnTheScreen();
+  expect(
+    screen.getByText('Portão 1 · 22:20 · Estação Maracanã'),
+  ).toBeOnTheScreen();
+  expect(screen.queryByText('Caio')).toBeNull();
+  expect(screen.queryByText('Lua cheia')).toBeNull();
+  expect(screen.queryByText('Como funciona')).toBeNull();
+  await user.press(screen.getByText('Pular'));
+  expect(mockData.server.act).toHaveBeenCalledWith({
+    action: 'answer',
+    request: 'request-001',
+    reply: 'skip',
+  });
+  expect(await screen.findByText('Saída encerrada')).toBeOnTheScreen();
+  expect(screen.getByText('Você pulou a pergunta.')).toBeOnTheScreen();
+  expect(screen.queryByText('Valeu por responder!')).toBeNull();
+  expect(screen.queryByText('Sim, encontrei')).toBeNull();
+});
+
+it.each([
+  ['Sim, encontrei', 'yes'],
+  ['Não encontrei', 'no'],
+] as const)(
+  'answers “%s” in one tap without showing the answer afterwards',
+  async (label, reply) => {
+    mockNow = new Date(at(22, 30));
+    mockData.set(waiting({ phase: 'feedback', route: 'bus' }));
+    const user = userEvent.setup();
+    await renderPage(true);
+    expect(
+      await screen.findByText('Portão 5 · 22:20 · Ponto de ônibus'),
+    ).toBeOnTheScreen();
+    expect(screen.getByText('Só você vê sua resposta.')).toBeOnTheScreen();
+    expect(screen.queryByText(/Bia|Caio|Lua cheia|Quem vai/)).toBeNull();
+    const button = screen.getByRole('button', { name: label });
+    expect(button).toBeEnabled();
+    await user.press(button);
+    expect(mockData.server.act).toHaveBeenCalledTimes(1);
+    expect(mockData.server.act).toHaveBeenCalledWith({
+      action: 'answer',
+      request: 'request-001',
+      reply,
+    });
+    expect(
+      await screen.findByRole('header', { name: 'Valeu por responder!' }),
+    ).toBeOnTheScreen();
+    expect(screen.queryByText(/Sim, encontrei|Não encontrei|Pular/)).toBeNull();
+    expect(
+      screen.getByRole('button', { name: 'Denunciar um problema' }),
+    ).toBeEnabled();
+    await user.press(screen.getByRole('button', { name: 'Voltar ao Início' }));
+    expect(mockNavigate).toHaveBeenCalledWith('Início');
+  },
+);
+
+it('locks the other choices while the selected answer is being sent', async () => {
+  mockNow = new Date(at(22, 30));
+  mockData.set(waiting({ phase: 'feedback' }));
+  let finish!: () => void;
+  const pending = new Promise<void>(resolve => {
+    finish = resolve;
+  });
+  mockData.server.act.mockImplementationOnce(async () => {
+    await pending;
+    mockData.set(waiting({ phase: 'done', reply: 'yes' }));
+    return mockData.server.status();
+  });
   const user = userEvent.setup();
   await renderPage();
   await user.press(
-    await screen.findByRole('button', {
-      name: 'Sentar junto: Mesa no RU, 12:15',
-    }),
+    await screen.findByRole('button', { name: 'Sim, encontrei' }),
   );
-  expect(mockServer.join).toHaveBeenCalledWith('a1', 'Marina');
-  expect(success).toHaveBeenCalledWith(
-    'Você vai sentar junto',
-    'Encontro: Restaurante Universitário (RU), 12:15.',
-  );
-  expect(await screen.findByText('Júlia, Lucas e você')).toBeOnTheScreen();
-  expect(mockStored.map(item => [item.callId, item.memberKey])).toEqual([
-    ['a1', 'k-a1'],
-  ]);
-
-  await user.press(screen.getByRole('button', { name: 'Estou indo' }));
-  expect(mockServer.say).toHaveBeenCalledWith('a1', 'k-a1', 'on_my_way');
-  expect(await screen.findByText('Você: Estou indo')).toBeOnTheScreen();
-  // sem a cancela "Cheguei em casa" na mesa
   expect(
-    screen.queryByRole('button', { name: 'Cheguei em casa' }),
-  ).not.toBeOnTheScreen();
+    screen.getByRole('button', { name: 'Sim, encontrei', busy: true }),
+  ).toBeDisabled();
+  expect(screen.getByRole('button', { name: 'Não encontrei' })).toBeDisabled();
+  expect(screen.getByRole('button', { name: 'Pular' })).toBeDisabled();
+  expect(
+    screen.getByRole('button', { name: 'Denunciar um problema' }),
+  ).toBeDisabled();
+  finish();
+  expect(await screen.findByText('Valeu por responder!')).toBeOnTheScreen();
+  expect(mockData.server.act).toHaveBeenCalledTimes(1);
 });
 
-it('refuses a note with a contact before sending and opens the table', async () => {
+it('can report after the walk without having to answer or leave an active group', async () => {
+  mockNow = new Date(at(22, 30));
+  mockData.set(waiting({ phase: 'feedback' }));
   const user = userEvent.setup();
   await renderPage();
-  await screen.findByText('Mesa no RU, 12:15');
-  await user.press(screen.getAllByRole('button', { name: 'Abrir mesa' })[0]);
-  expect(await screen.findByText('Abrir uma mesa')).toBeOnTheScreen();
-  expect(screen.getByText('12:15')).toBeOnTheScreen();
-
-  await user.type(
-    screen.getByLabelText('Recado (opcional)'),
-    'chama no insta @marina',
+  await user.press(
+    await screen.findByRole('button', { name: 'Denunciar um problema' }),
   );
-  const [, submit] = screen.getAllByRole('button', { name: 'Abrir mesa' });
-  await user.press(submit);
-  expect(
-    await screen.findByText(
-      'Telefone, @ e links ficam fora: combine aqui só o encontro.',
-    ),
-  ).toBeOnTheScreen();
-  expect(mockServer.open).not.toHaveBeenCalled();
-
-  await user.clear(screen.getByLabelText('Recado (opcional)'));
-  await user.type(screen.getByLabelText('Recado (opcional)'), 'Mesa do fundo');
-  await user.press(screen.getAllByRole('button', { name: 'Abrir mesa' })[1]);
-  await waitFor(() => expect(mockServer.open).toHaveBeenCalled());
-  expect(mockServer.open.mock.calls[0][0]).toEqual({
-    kind: 'lunch',
-    at: at(12, 15),
-    spot: 'ru',
-    destination: null,
-    note: 'Mesa do fundo',
-    capacity: 6,
-    name: 'Marina',
+  expect(await screen.findByText('Enviar denúncia')).toBeOnTheScreen();
+  expect(screen.queryByText('Enviar e sair')).toBeNull();
+  await user.press(screen.getByText('Assédio ou ofensa'));
+  await user.press(screen.getByRole('button', { name: 'Enviar denúncia' }));
+  expect(mockData.server.act).toHaveBeenCalledTimes(1);
+  expect(mockData.server.act).toHaveBeenCalledWith({
+    action: 'report',
+    request: 'request-001',
+    reason: 'harassment',
   });
-  expect(
-    await screen.findByText('Você abriu', { exact: false }),
-  ).toBeOnTheScreen();
-  expect(mockStored[0]).toMatchObject({ callId: 'mine', host: true });
 });
 
-it('starts on the way home after the last class, and says when nobody called yet', async () => {
-  mockNow = new Date(2026, 10, 23, 22, 30);
-  mockServer.list.mockResolvedValue({ calls: [], watching: 1 });
+it('recovers an answer saved before losing the connection even while the group stays open', async () => {
+  const group = formed();
+  for (const member of group.members) member.phrase = 'at_spot';
+  mockData.set(group);
+  mockData.server.act.mockImplementationOnce(async () => {
+    mockData.set({ ...group, reply: 'no' });
+    throw new AppError('NETWORK');
+  });
+  const user = userEvent.setup();
   await renderPage();
-  expect(
-    await screen.findByText('Nenhum grupo para voltar ainda'),
-  ).toBeOnTheScreen();
-  expect(screen.getByText('Sua última aula acabou às 22:10')).toBeOnTheScreen();
-  expect(screen.getByText('Grupos para voltar')).toBeOnTheScreen();
-  expect(screen.queryByRole('button', { name: 'Convidar a turma' })).toBeNull();
+  await user.press(
+    await screen.findByRole('button', { name: 'Não encontrei' }),
+  );
+  expect(await screen.findByText(/Resposta registrada/)).toBeOnTheScreen();
+  expect(screen.queryByText('Tentar de novo')).toBeNull();
+  expect(screen.queryByText('Pular')).toBeNull();
+  expect(mockData.server.act).toHaveBeenCalledTimes(1);
 });
 
-it('invites the class when nobody opened a table yet', async () => {
-  mockCanInvite = true;
-  mockServer.list.mockResolvedValue({ calls: [], watching: 0 });
+it('retries a failed answer without submitting a different choice', async () => {
+  mockNow = new Date(at(22, 30));
+  mockData.set(waiting({ phase: 'feedback' }));
+  mockData.server.act.mockRejectedValueOnce(new AppError('NETWORK'));
+  const user = userEvent.setup();
   await renderPage();
+  await user.press(
+    await screen.findByRole('button', { name: 'Não encontrei' }),
+  );
   expect(
-    await screen.findByText('Quanto mais gente, mais mesas no almoço.'),
+    await screen.findByText(/Não deu para confirmar sua resposta/),
   ).toBeOnTheScreen();
-  await userEvent
-    .setup()
-    .press(screen.getByRole('button', { name: 'Convidar a turma' }));
-  expect(await screen.findByText('Indicar o AO UERJ')).toBeOnTheScreen();
-  expect(
-    screen.getByText(/dá pra abrir uma mesa no almoço ou um grupo pra voltar/),
-  ).toBeOnTheScreen();
+  expect(screen.queryByText('Valeu por responder!')).toBeNull();
+  await user.press(screen.getByText('Tentar de novo'));
+  expect(mockData.server.act.mock.calls[1]).toEqual(
+    mockData.server.act.mock.calls[0],
+  );
+  expect(await screen.findByText('Valeu por responder!')).toBeOnTheScreen();
+});
+
+it('a notification is opt-in and can be cancelled without withdrawing from the walk', async () => {
+  const device = {
+    requestPermission: jest.fn(async () => 'granted' as const),
+    notify: jest.fn(),
+    setCompanionWatch: jest.fn(async () => undefined),
+  };
+  mockWatch = new CompanionWatch({
+    device,
+    push: null,
+    departures: mockData.server,
+    account: () => mockData.account,
+    savedScope: async () => mockData.account.scope,
+    now: () => mockNow.getTime(),
+    disabled: () => false,
+    store: mockData.services.preferences,
+  });
+  mockData.set(waiting());
+  const user = userEvent.setup();
+  await renderPage();
+  const ask = await screen.findByText('Me avise se o grupo se formar');
+  expect(device.requestPermission).not.toHaveBeenCalled();
+  await user.press(ask);
+  await user.press(await screen.findByText('Cancelar o aviso'));
+  expect(device.setCompanionWatch).toHaveBeenLastCalledWith(false);
+  expect(mockData.server.act).not.toHaveBeenCalled();
+  await user.press(await screen.findByText('Me avise se o grupo se formar'));
+  await screen.findByText('Cancelar o aviso');
+  await user.press(screen.getByText('Desfazer pedido'));
+  await screen.findByText('Topo ir junto');
+  await waitFor(() => expect(mockWatch?.getSnapshot()?.watch).toBeNull());
+  expect(device.setCompanionWatch).toHaveBeenLastCalledWith(false);
+});
+
+it('keeps a valid time offered on another device even if it is not one of the two suggestions', async () => {
+  mockData.set(waiting({ at: at(22, 15) }));
+  const user = userEvent.setup();
+  await renderPage();
+  await user.press(await screen.findByText('Trocar horário'));
+  expect(await screen.findByText('22:15')).toBeOnTheScreen();
+  expect(screen.getByText('22:20')).toBeOnTheScreen();
+  expect(screen.queryByText(/O prazo desse horário passou/)).toBeNull();
+});
+
+it('reconciles a lost response and does not offer to send the accepted request twice', async () => {
+  mockData.server.act.mockImplementationOnce(async () => {
+    mockData.set(waiting());
+    throw new AppError('NETWORK');
+  });
+  const user = userEvent.setup();
+  await renderPage();
+  await user.press(await screen.findByText('Topo ir junto'));
+  expect(await screen.findByText('Esperando companhia')).toBeOnTheScreen();
+  expect(screen.queryByText(/Sem conexão/)).toBeNull();
+  expect(mockData.server.act).toHaveBeenCalledTimes(1);
 });
 
 it('explains when the app cannot prove the student yet, in the words of each system', async () => {
-  mockServer.pass.mockRejectedValue(new AppError('STUDENT_PROOF_UNAVAILABLE'));
+  mockData.server.status.mockRejectedValue(
+    new AppError('STUDENT_PROOF_UNAVAILABLE'),
+  );
   // o Jest roda como iPhone: lá, a confirmação passa pela Apple
   await renderPage();
   expect(
@@ -391,271 +481,4 @@ it('explains when the app cannot prove the student yet, in the words of each sys
       configurable: true,
     });
   }
-});
-
-it('says who gets in in one line, and the rest only under "Como funciona"', async () => {
-  await renderPage();
-  const note = await screen.findByRole('button', {
-    name: 'Só alunos da UERJ. Como funciona',
-  });
-  expect(screen.queryByText(/a moderação vê quem é/)).toBeNull();
-  const user = userEvent.setup();
-  await user.press(note);
-  expect(
-    await screen.findByRole('header', { name: 'Como funciona' }),
-  ).toBeOnTheScreen();
-  expect(
-    screen.getByText('Os outros veem só o seu primeiro nome.'),
-  ).toBeOnTheScreen();
-  expect(
-    screen.getByText('Se alguém denunciar, a moderação vê quem é.'),
-  ).toBeOnTheScreen();
-  await user.press(screen.getByRole('button', { name: 'Entendi' }));
-  await waitFor(() =>
-    expect(screen.queryByText(/a moderação vê quem é/)).toBeNull(),
-  );
-});
-
-it('shows the way home in steps, and only the count to who is outside', async () => {
-  mockNow = new Date(2026, 10, 23, 22, 0);
-  const user = userEvent.setup();
-  await renderPage();
-  await user.press(await screen.findByText('Grupo para o metrô, 22:15'));
-  expect(await screen.findByText('Saída pelo Portão 1')).toBeOnTheScreen();
-  expect(
-    screen.getByText('Estação Maracanã · Metrô Linha 2'),
-  ).toBeOnTheScreen();
-  expect(
-    screen.getByText('2 vão. Os nomes aparecem depois que você entrar', {
-      exact: false,
-    }),
-  ).toBeOnTheScreen();
-  expect(
-    screen.getByRole('button', { name: 'Entrar no grupo' }),
-  ).toBeOnTheScreen();
-  expect(
-    screen.getByRole('image', {
-      name: 'Mapa: Concha Acústica, saída pelo Portão 1, Estação Maracanã · Metrô Linha 2',
-    }),
-  ).toBeOnTheScreen();
-  expect(mockNow.getTime() + MINUTE).toBeGreaterThan(0);
-});
-
-it('lets the student type another time, within 3 hours, and warns about a class then', async () => {
-  const user = userEvent.setup();
-  await renderPage();
-  await screen.findByText('Mesa no RU, 12:15');
-  await user.press(screen.getAllByRole('button', { name: 'Abrir mesa' })[0]);
-  await user.press(
-    await screen.findByRole('togglebutton', { name: 'Outro horário' }),
-  );
-  const field = screen.getByLabelText('Começa às');
-
-  // 16:00 passa das 3 horas: o botão espera
-  await fireEvent.changeText(field, '1600');
-  expect(
-    await screen.findByText(
-      'Dá para abrir até 3 horas à frente, no mesmo dia: escolha até as 15:04.',
-    ),
-  ).toBeOnTheScreen();
-  expect(
-    screen.getAllByRole('button', { name: 'Abrir mesa' })[1],
-  ).toBeDisabled();
-
-  // 15:00 cabe, mas cai na aula de Cálculo II: o app avisa e deixa abrir
-  await fireEvent.changeText(field, '1500');
-  expect(
-    await screen.findByText(
-      'Nesse horário você está em aula: Cálculo II, até 16:00.',
-    ),
-  ).toBeOnTheScreen();
-  await user.press(screen.getAllByRole('button', { name: 'Abrir mesa' })[1]);
-  await waitFor(() => expect(mockServer.open).toHaveBeenCalled());
-  expect(mockServer.open.mock.calls[0][0]).toMatchObject({
-    kind: 'lunch',
-    at: at(15, 0),
-  });
-});
-
-it('with nobody open, says who is watching and asks for a heads-up in the free window', async () => {
-  const user = userEvent.setup();
-  const device = {
-    requestPermission: jest.fn(async () => 'granted' as const),
-    notify: jest.fn(async () => undefined),
-    setCompanionWatch: jest.fn(async (_on: boolean) => undefined),
-    setCampusWatch: jest.fn(async (_on: boolean) => undefined),
-  };
-  const saved = new Map<string, unknown>();
-  mockServices.notifications = {
-    ...(mockServices.notifications as object),
-    companionWatch: new CompanionWatch({
-      device,
-      store: {
-        read: async <T,>(_scope: string, key: string) =>
-          (saved.get(key) as T) ?? null,
-        write: async (_scope: string, key: string, value: unknown) => {
-          saved.set(key, value);
-        },
-      },
-      account: () => ({ scope: 'account-1' }),
-      savedScope: async () => 'account-1',
-      disabled: () => false,
-      list: async () => ({ calls: [] }),
-      memberships: async () => [],
-      message: () => {
-        throw new Error('sem aviso aqui');
-      },
-      now: () => mockNow.getTime(),
-    }),
-  };
-  mockServer.list.mockResolvedValue({ calls: [], watching: 13 });
-  await renderPage();
-  expect(
-    await screen.findByText(
-      '12 alunos de olho agora. Abra você: quem estiver livre no mesmo horário vê na hora.',
-    ),
-  ).toBeOnTheScreen();
-  await user.press(
-    screen.getByRole('button', { name: 'Me avise se tiver mesa' }),
-  );
-  expect(device.setCompanionWatch).toHaveBeenCalledWith(true);
-  // até 40 minutos antes da aula das 14:20
-  expect(
-    await screen.findByText(
-      'Se alguém abrir uma mesa até as 13:40, o app avisa.',
-    ),
-  ).toBeOnTheScreen();
-  await user.press(screen.getByRole('button', { name: 'Cancelar o aviso' }));
-  expect(device.setCompanionWatch).toHaveBeenLastCalledWith(false);
-});
-
-it('on the iPhone, asks the server for the heads-up by push, and says so when it fails', async () => {
-  const user = userEvent.setup();
-  const info = jest.spyOn(snackbar, 'info');
-  const device = {
-    requestPermission: jest.fn(async () => 'granted' as const),
-    notify: jest.fn(async () => undefined),
-    setCompanionWatch: jest.fn(async (_on: boolean) => undefined),
-  };
-  const server = {
-    status: jest.fn(async () => ({ available: true, watch: null })),
-    put: jest.fn(
-      async (request: { kind: 'lunch' | 'home'; until: number }) => ({
-        kind: request.kind,
-        until: request.until,
-      }),
-    ),
-    remove: jest.fn(async () => undefined),
-  };
-  const saved = new Map<string, unknown>();
-  mockServices.notifications = {
-    ...(mockServices.notifications as object),
-    companionWatch: new CompanionWatch({
-      device,
-      push: { token: async () => 'ab'.repeat(32), server },
-      store: {
-        read: async <T,>(_scope: string, key: string) =>
-          (saved.get(key) as T) ?? null,
-        write: async (_scope: string, key: string, value: unknown) => {
-          saved.set(key, value);
-        },
-      },
-      account: () => ({ scope: 'account-1' }),
-      savedScope: async () => 'account-1',
-      disabled: () => false,
-      list: async () => ({ calls: [] }),
-      memberships: async () => [],
-      message: () => {
-        throw new Error('sem aviso aqui');
-      },
-      now: () => mockNow.getTime(),
-    }),
-  };
-  mockServer.list.mockResolvedValue({ calls: [], watching: 0 });
-  await renderPage();
-  const ask = await screen.findByRole('button', {
-    name: 'Me avise se tiver mesa',
-  });
-  server.put.mockRejectedValueOnce(new Error('sem rede'));
-  await user.press(ask);
-  await waitFor(() =>
-    expect(info).toHaveBeenCalledWith(
-      'Não deu para pedir o aviso',
-      'Confira a internet e tente de novo daqui a pouco.',
-    ),
-  );
-  await user.press(
-    screen.getByRole('button', { name: 'Me avise se tiver mesa' }),
-  );
-  expect(
-    await screen.findByText(
-      'Se alguém abrir uma mesa até as 13:40, o app avisa.',
-    ),
-  ).toBeOnTheScreen();
-  expect(server.put).toHaveBeenLastCalledWith(
-    expect.objectContaining({ kind: 'lunch', token: 'ab'.repeat(32) }),
-  );
-  // sem a tarefa do Android
-  expect(device.setCompanionWatch).not.toHaveBeenCalled();
-  await user.press(screen.getByRole('button', { name: 'Cancelar o aviso' }));
-  await waitFor(() => expect(server.remove).toHaveBeenCalledTimes(1));
-});
-
-it('offers to sit at the table already open at that time instead of opening another', async () => {
-  const user = userEvent.setup();
-  await renderPage();
-  await screen.findByText('Mesa no RU, 12:15');
-  await user.press(screen.getAllByRole('button', { name: 'Abrir mesa' })[0]);
-  // a primeira mesa da folha é às 12:15, no RU: a da Júlia
-  expect(
-    await screen.findByText(
-      'Mesa no RU, 12:15 já está aberta: Júlia abriu, 2 vão.',
-      { exact: false },
-    ),
-  ).toBeOnTheScreen();
-  // o botão da lista se chama "Sentar junto: Mesa no RU, 12:15"; o do aviso, só "Sentar junto"
-  await user.press(screen.getByRole('button', { name: 'Sentar junto' }));
-  await waitFor(() =>
-    expect(mockServer.join).toHaveBeenCalledWith('a1', 'Marina'),
-  );
-  expect(mockServer.open).not.toHaveBeenCalled();
-});
-
-it('lets the host remove someone, after confirming', async () => {
-  const user = userEvent.setup();
-  mockStored = [
-    {
-      callId: 'a1',
-      memberKey: 'k-a1',
-      host: true,
-      kind: 'lunch',
-      at: at(12, 15),
-      spot: 'ru',
-      destination: null,
-      expiresAt: at(12, 45),
-    },
-  ];
-  mockServer.read.mockImplementation(async (callId: string) =>
-    inside(call({ id: callId, host: 'Marina' }), {
-      members: [
-        { ref: 'ref-mine001', name: 'Marina', host: true, you: true },
-        { ref: 'ref-julia01', name: 'Júlia', host: false, you: false },
-        { ref: 'ref-lucas01', name: 'Lucas', host: false, you: false },
-      ],
-    }),
-  );
-  await renderPage();
-  await user.press(await screen.findByText('Mesa no RU, 12:15'));
-  await user.press(
-    await screen.findByRole('button', { name: 'Tirar Júlia da mesa' }),
-  );
-  expect(await screen.findByText('Tirar Júlia da mesa?')).toBeOnTheScreen();
-  await user.press(screen.getByRole('button', { name: 'Tirar' }));
-  await waitFor(() =>
-    expect(mockServer.remove).toHaveBeenCalledWith('a1', 'k-a1', 'ref-julia01'),
-  );
-  // quem abriu não tem "Tirar"
-  expect(
-    screen.queryByRole('button', { name: 'Tirar Marina da mesa' }),
-  ).not.toBeOnTheScreen();
 });

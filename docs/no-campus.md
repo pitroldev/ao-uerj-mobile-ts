@@ -3,38 +3,39 @@
 As duas funções entre alunos do grupo "No campus" do menu. Só existem onde o app entra como aluno identificado (ver [Dados e armazenamento](dados-e-armazenamento.md#identificação-do-aluno)): no Android instalado pela Play, com a Play Integrity, e no iPhone, com o App Attest. No simulador e num app de fora da loja, elas não aparecem no menu. No iPhone, dependem ainda da configuração do servidor (ver [iOS](ios.md#estado-atual)).
 
 > [!IMPORTANT]
-> Escreva os textos destas telas como um calouro falaria. Nunca use "chamada": na faculdade, chamada é a lista de presença. No almoço é "mesa"; na saída, "grupo para voltar". Mais regras no [guia de contribuição](../CONTRIBUTING.md#textos-do-app).
+> Escreva como um calouro falaria. Na faculdade, “chamada” é a lista de presença. Na Companhia agora, use “pedido”, “grupo” e “saída”. Veja o [guia de contribuição](../CONTRIBUTING.md#textos-do-app).
 
 ## Companhia agora
 
-Encontros de minutos com outros alunos: uma mesa para almoçar junto ou um grupo para voltar depois da última aula da noite. Quem abre diz onde e quando; quem quiser entra. A mesa ou o grupo some sozinho pouco depois do horário.
+### Voltar junto
 
-- **Vocabulário:** o app fala com quem acabou de entrar na faculdade. No almoço é "mesa" ("Abrir mesa", "Sentar junto"); na saída, "grupo para voltar" ("Abrir grupo", "Entrar no grupo", "Grupo para o metrô, 22:15"). Quem cria é "quem abriu". Nunca "chamada", que na faculdade é a lista de presença.
-  - No código do app, o tipo é `CompanionCall`, com `CallKind` `lunch` ou `home` (no servidor, `Call`), e as palavras de cada tipo ficam em `KIND_TEXT` (`src/modules/companion/presentation/companionText.ts`).
-- **O horário livre vem da grade, no aparelho:** livre até a próxima aula, em aula ou a última aula que acabou. A folha de abrir oferece os horários que cabem:
-  - a mesa nos quartos de hora (:00, :15, :30, :45), para quem abre na mesma hora cair na mesma mesa, terminando 40 minutos antes da próxima aula;
-  - o grupo para voltar parte do fim da última aula do dia, de 5 em 5 minutos;
-  - "Outro horário" aceita qualquer hora das próximas 3 horas.
-  - O servidor recebe só o horário.
-- **Entrar em vez de abrir:** com uma mesa ou um grupo parecido já na lista (o mesmo ponto e, no grupo, o mesmo destino, até 15 minutos de diferença e com vaga), a folha de abrir oferece "Sentar junto" ou "Entrar no grupo", para não haver duas mesas meio vazias.
-- **De olho agora:** a lista diz quantos outros alunos olharam a Companhia nos últimos 15 minutos. O servidor conta cada aluno uma vez, e a lista mostra só o número.
-- **Dois tipos:** "Almoço e pausa" (até 6 pessoas, some 30 minutos depois do horário) e "Voltar junto" (até 8, some 2 horas depois da saída, para dar tempo do "Cheguei em casa"). A lista mostra o que aparece 1 hora antes do horário.
-- **Encontro dentro do campus:** só pontos do Mapa (o RU, o Lago dos Peixinhos, a Concha Acústica, os portões 1 e 5 do lado de dentro). O destino do grupo é genérico: a Estação Maracanã (metrô ou trem) ou o ponto de ônibus da São Francisco Xavier, com a saída pelo portão certo. A tela mostra o encontro, a saída e o destino no desenho do próprio Mapa, e "Ver no Mapa" abre o lugar.
-- **Primeiro nome para os outros, aluno identificado para a moderação:** quem está fora vê o primeiro nome de quem abriu e quantos vão; quem está dentro vê os primeiros nomes. O servidor sabe quem é cada um pela sessão; só a moderação vê matrícula e nome, numa denúncia. O nome é o da conta, ou outro que o aluno escolha (o nome social, um apelido), guardado só no aparelho.
-- **Recados prontos, sem conversa livre:** "Estou indo", "Cheguei no ponto", "Atrasei 5 min" e, no grupo, "Cheguei em casa"; "Não vou mais" sai. O recado de quem abre tem até 80 caracteres e recusa telefone, @ e links, no app e no servidor.
-- **Avisos no aparelho:** 10 minutos antes do encontro e, no grupo para voltar, "Chegou bem?" 40 minutos depois da saída. Não há push: quem entra e os recados aparecem com o app aberto.
-  - No Android, saem no canal "Companhia agora", com a tela em Notificações para desligar.
-  - No iPhone, saem pelo `UNUserNotificationCenter`, com no máximo 4 agendados de uma vez (ver [iOS](ios.md#módulos-nativos)).
-- **Uma por vez:** abrir outra mesa ou outro grupo encerra o anterior. Quem abriu e sai encerra para todos.
-- **Denúncia sempre à mão:** de dentro ou de fora, com o motivo. Assédio denunciado por quem foi junto tira do ar na hora; outro motivo, com duas pessoas de dentro. De fora, a denúncia vai só para a moderação, que tira do ar pela administração do servidor: ninguém de fora derruba as mesas dos outros. De fora, uma denúncia por aluno em cada mesa ou grupo.
-- **Tirar alguém:** quem abriu vê cada pessoa em "Quem vai" e pode tirá-la, com confirmação. Quem saiu assim deixa de ver os nomes e os recados, fica sabendo e não vê mais o botão de entrar ali.
-- **No Início:** só quando faz sentido, logo abaixo da próxima aula: a mesa ou o grupo em que o aluno está, as mesas abertas no intervalo do almoço ou os grupos para voltar depois da última aula da noite.
-  - Com a lista vazia nessa hora, aparece o convite: "Abrir a primeira mesa" (ou "Abrir um grupo para voltar"), que abre a folha já com o horário e o ponto, quantos estão de olho, "Me avise se tiver mesa" (ou "grupo") e "Agora não", que esconde o convite até o fim do dia.
-  - Em aula, nada aparece.
-- **Me avise se tiver mesa ou grupo:** para quem não quer abrir, na lista vazia ou no convite do Início. Vale até o fim do horário livre (40 minutos antes da próxima aula na mesa, 40 minutos depois da última aula no grupo) e avisa uma vez quando abre uma mesa ou um grupo do tipo pedido. Com a tela aberta e a mesa ou o grupo à vista, o pedido termina. Sai no logout.
-  - **No Android:** fora do app, a mesma tarefa do WorkManager do portal lê a lista a cada 15 minutos, com rede, e o aviso sai no canal "Companhia agora" se a chamada tiver vaga.
-  - **No iPhone:** o iOS não acorda o app com essa frequência, então o pedido vai ao servidor com o token de push do aparelho (`CompanionWatchServerPort`, `/v2/companion/watch`). Quando alguém abre uma chamada do tipo pedido, o servidor manda um push pelo APNs e apaga o pedido. O botão só aparece quando o servidor diz que manda push (a chave da Apple configurada). Ver [iOS](ios.md#push-do-servidor).
-- **Código:** domínio e casos de uso em `src/modules/companion`, adaptador em `src/adapters/outbound/private-api/companion.ts`, telas em `src/pages/Companion` e o bloco do Início em `src/features/Companion`. A API está no [README do servidor](../server/README.md#companhia-agora).
+O primeiro teste é a saída do campus Maracanã. **Topo ir junto** serve tanto para quem chega primeiro quanto para quem encontra um pedido compatível. Não há formulário de criação, anfitrião nem lista de pessoas esperando.
+
+1. O Início sugere a saída quando a última aula termina a partir das 17h. O convite aparece de 30 minutos antes até 40 minutos depois do fim da aula. A grade é lida no aparelho.
+2. A sugestão começa dez minutos depois da última aula, arredondada para cima em múltiplos de cinco minutos. **Ajustar** oferece também o próximo horário, 15 minutos depois. Quem termina às 22h10 vê 22h20 e 22h35. Conforme os prazos passam, a tela avança as opções sem inscrever ninguém.
+3. O trecho sugerido sai de dentro do **Portão 1** até a **Estação Maracanã**. Metrô e trem ficam juntos. Em **Ajustar → Trocar** há também o **Portão 5**, até o ponto de ônibus da Rua São Francisco Xavier. O mapa mostra pontos de referência. O app não calcula a travessia nem acompanha ninguém por GPS.
+4. O botão usa o primeiro nome da conta ou o apelido já escolhido. É possível editá-lo em **Ajustar**. Só é preciso digitar quando falta um nome válido. O aceite independe da permissão de avisos.
+5. Sem outra pessoa, o pedido fica privado até cinco minutos antes da saída. Dá para **Desfazer pedido** ou trocar horário, trecho ou nome. A alteração só substitui o pedido ao salvar. Se o grupo se formar nesse intervalo, a tela mostra a combinação já feita.
+6. Uma segunda conta no mesmo trecho e horário forma o grupo, com até oito pessoas. Só os participantes veem os primeiros nomes, o sinal comum e os recados prontos. O sinal é uma frase curta, como “Lua cheia” ou “Pipa no céu”, em texto grande. O servidor escolhe entre 25 frases ao formar o grupo e evita repetir as que estão em uso no mesmo portão. Se todas estiverem ocupadas, acrescenta um número. A frase ajuda a reconhecer o grupo e não comprova identidade. Se restar só uma pessoa, o encontro termina.
+7. Para a saída das 22h20, o prazo termina às 22h15. Sem par, o app informa que o grupo não se formou. A próxima tentativa exige outro aceite.
+8. **Encontrou alguém do grupo?** aparece para quem marcou chegada quando pelo menos duas pessoas fizeram isso. Dez minutos depois do horário, os nomes e o sinal somem da tela. Quem ainda não respondeu vê o portão, o horário e o destino da saída e pode responder ou pular a pergunta. A resposta é privada. Denúncias seguem para a moderação. Bloquear outra pessoa retira quem bloqueou e impede novos grupos entre as duas contas.
+
+**Hoje não** dispensa o convite no aparelho até o fim do dia. O motivo é opcional. A Companhia continua disponível no menu, inclusive sem aula. Fora da janela da grade, as saídas seguem os minutos 05, 20, 35 e 50 de cada hora, dentro do mesmo dia.
+
+### Avisos e compatibilidade
+
+- A tela em primeiro plano consulta o próprio pedido de oito em oito segundos enquanto houver espera ou grupo formado. No Android, **Me avise se o grupo se formar** liga o WorkManager para verificar o pedido em segundo plano, inclusive no fechamento. No iPhone, o servidor usa o APNs se estiver configurado. O aviso é genérico e pode atrasar.
+- Nas preferências de notificações, **Lembretes da volta em grupo** controla os lembretes locais de um grupo já formado. Eles saem dez minutos antes da partida e, se ainda não houve resposta, dez minutos depois.
+- O app abre grupos de volta ainda válidos de uma instalação anterior. O fluxo de almoço saiu de Companhia. As versões antigas continuam com a API anterior, sem acesso aos pedidos privados. Os avisos sobre o bandejão continuam no Agora no campus.
+- Na conta de demonstração, um colega fictício entra depois de alguns segundos. Nada é publicado no servidor.
+
+### Como avaliar a mudança
+
+No painel de Companhia, acompanhe convites exibidos, ajustes, recusas, falhas, pedidos, pedidos com companhia, grupos formados, esperas expiradas e encontros confirmados. A confirmação de um grupo exige dois “sim” de contas diferentes. Não conte recados, chegadas ou um único “sim” como confirmação.
+
+Compare a fração de pedidos com companhia e a fração de grupos com duas confirmações. Interprete os números por período, junto com o total de respostas e os motivos opcionais. Os totais diários não ligam uma exibição a um pedido individual. Há pedidos vindos do menu e uma troca de horário conta como novo pedido. Uma ausência de resposta não comprova desencontro.
+
+Veja o [contrato no servidor](../server/README.md#companhia-agora), as regras em `src/modules/companion/domain/departure.ts` e as telas em `src/features/Companion` e `src/pages/Companion`.
 
 ## Agora no campus
 

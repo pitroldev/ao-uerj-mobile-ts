@@ -27,8 +27,6 @@ type Props = {
   visible: boolean;
   callId: string;
   title: string;
-  /** Quem está dentro denuncia pela chave; de fora, pela sessão (uma vez por aluno). */
-  member: boolean;
   /** Quem chamou: a denúncia dele não tira a chamada do ar. */
   host?: boolean;
   onClose: () => void;
@@ -36,12 +34,7 @@ type Props = {
 };
 
 /** O que acontece depois da denúncia, dito a quem denunciou. */
-function reportedText(
-  reason: ReportReason,
-  member: boolean,
-  host: boolean,
-): string {
-  if (!member) return 'A moderação vai olhar e pode tirar do ar.';
+function reportedText(reason: ReportReason, host: boolean): string {
   if (host)
     return 'A moderação vai olhar. Se quiser, tire a pessoa em "Quem vai".';
   if (reason === 'harassment')
@@ -49,17 +42,10 @@ function reportedText(
   return 'Se mais alguém de dentro denunciar, sai do ar. A moderação vai olhar.';
 }
 
-/**
- * Denunciar a chamada: vai para a moderação do app, que vê quem estava e
- * quem denunciou (os outros não). Assédio denunciado por quem foi junto tira
- * a chamada do ar na hora; outro motivo, com duas pessoas de dentro. De
- * fora, só a moderação tira (ninguém de fora derruba a mesa dos outros).
- */
 export function ReportSheet({
   visible,
   callId,
   title,
-  member,
   host = false,
   onClose,
   onReported,
@@ -73,7 +59,7 @@ export function ReportSheet({
     setSending(true);
     try {
       await companion.report(callId, reason);
-      snackbar.success('Denúncia enviada', reportedText(reason, member, host));
+      snackbar.success('Denúncia enviada', reportedText(reason, host));
       onReported();
     } catch (error) {
       snackbar.error(companionErrorMessage(error));
@@ -110,12 +96,10 @@ export function ReportSheet({
       ]}
     >
       <Lede tone="muted">
-        A denúncia vai para a moderação do app, sem o seu nome.
+        Só a moderação pode identificar quem denunciou e quem estava no grupo.
         {host
           ? ' Para tirar alguém, use "Tirar" em Quem vai.'
-          : member
-            ? ' Assédio tira do ar na hora; outro motivo, quando duas pessoas de dentro denunciam. Depois, se quiser, saia.'
-            : ' Você não precisa entrar: a moderação lê e decide.'}{' '}
+          : ' Assédio tira do ar na hora; outro motivo, quando duas pessoas de dentro denunciam. Depois, se quiser, saia.'}{' '}
         Se for urgente, procure a segurança do campus.
       </Lede>
       <OptionList

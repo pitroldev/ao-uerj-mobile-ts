@@ -99,7 +99,7 @@ class AppNotificationsModule(reactContext: ReactApplicationContext) :
     }
   }
 
-  // sem push no Android: o "Me avise" lê a lista pelo WorkManager (setCompanionWatch)
+  // sem push no Android: o "Me avise" confere o pedido pelo WorkManager (setCompanionWatch)
   override fun remoteNotificationToken(promise: Promise) {
     promise.resolve(null)
   }
@@ -148,6 +148,15 @@ class AppNotificationsModule(reactContext: ReactApplicationContext) :
   override fun setCompanionWatch(enabled: Boolean, promise: Promise) {
     try {
       PortalCheckWorker.scheduleCompanionWatch(reactApplicationContext, enabled)
+      promise.resolve(null)
+    } catch (error: RuntimeException) {
+      promise.reject(E_PORTAL_CHECK, error.message, error)
+    }
+  }
+
+  override fun setDepartureWatch(closesAt: Double, promise: Promise) {
+    try {
+      PortalCheckWorker.scheduleCompanionWatch(reactApplicationContext, true, closesAt.toLong())
       promise.resolve(null)
     } catch (error: RuntimeException) {
       promise.reject(E_PORTAL_CHECK, error.message, error)

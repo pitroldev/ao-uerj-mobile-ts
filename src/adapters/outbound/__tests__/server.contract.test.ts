@@ -44,6 +44,7 @@ import {
 import {
   createCompanionServer,
   createCompanionWatchServer,
+  createDepartureServer,
 } from '../private-api/companion';
 import { createIdeasServer } from '../private-api/ideas';
 import { createSessionClient } from '../private-api/sessionClient';
@@ -60,21 +61,25 @@ const SERVER = path.resolve(
 
 let server: ChildProcess;
 let base = '';
+let companionNow: number;
 
 beforeAll(async () => {
   server = spawn(process.execPath, [SERVER], {
     stdio: ['ignore', 'pipe', 'inherit'],
   });
-  const port = await new Promise<number>((resolve, reject) => {
-    server.once('error', reject);
-    server.once('exit', code =>
-      reject(new Error(`the contract server exited with code ${code}`)),
-    );
-    createInterface({ input: server.stdout! }).once('line', line =>
-      resolve(JSON.parse(line).port),
-    );
-  });
-  base = `http://127.0.0.1:${port}`;
+  const ready = await new Promise<{ port: number; companionNow: number }>(
+    (resolve, reject) => {
+      server.once('error', reject);
+      server.once('exit', code =>
+        reject(new Error(`the contract server exited with code ${code}`)),
+      );
+      createInterface({ input: server.stdout! }).once('line', line =>
+        resolve(JSON.parse(line)),
+      );
+    },
+  );
+  companionNow = ready.companionNow;
+  base = `http://127.0.0.1:${ready.port}`;
 }, 30000);
 
 afterAll(async () => {
@@ -405,7 +410,7 @@ describe('the student session (/aouerj/v2)', () => {
         calls: new CompanionCalls({
           server: port,
           store: memory(),
-          now: () => Date.now(),
+          now: () => companionNow,
         }),
       };
     };
@@ -417,7 +422,7 @@ describe('the student session (/aouerj/v2)', () => {
 
     const opened = await host.open({
       kind: 'home',
-      at: Date.now() + 20 * 60_000,
+      at: companionNow + 20 * 60_000,
       spot: 'concha',
       destination: 'trem',
       note: 'A pé pelo Portão 1',
@@ -451,7 +456,7 @@ describe('the student session (/aouerj/v2)', () => {
     await expect(
       bia.server.open({
         kind: 'lunch',
-        at: Date.now() + 20 * 60_000,
+        at: companionNow + 20 * 60_000,
         spot: 'ru',
         destination: null,
         note: 'chama no zap',
@@ -483,6 +488,55 @@ describe('the student session (/aouerj/v2)', () => {
     expect((await guest.list()).calls).toEqual([]);
   });
 
+  it('keeps a single walk private, matches two authenticated accounts and confirms their meeting', async () => {
+    const a = createDepartureServer(
+      studentSession('209900000081', 'LIA SOUSA').student,
+    );
+    const b = createDepartureServer(
+      studentSession('209900000082', 'LUAN LIMA').student,
+    );
+    const outsider = createDepartureServer(
+      studentSession('209900000083', 'NOA SILVA').student,
+    );
+    await a.record('seen');
+    expect(await a.status()).toEqual({ departure: null, pushAvailable: false });
+    const at = companionNow + 35 * 60_000;
+    const choice = {
+      action: 'accept',
+      route: 'station',
+      at,
+      name: 'Lia',
+    } as const;
+    const mine = (await a.act(choice)).departure!;
+    expect(mine).toMatchObject({
+      phase: 'waiting',
+      members: [],
+      signal: null,
+      at,
+    });
+    expect((await b.status()).departure).toBeNull();
+    expect((await a.act(choice)).departure?.request).toEqual(mine.request);
+    const theirs = (await b.act({ ...choice, name: 'Luan' })).departure!;
+    expect(theirs.phase).toEqual('formed');
+    expect(theirs.members.map(m => m.name)).toEqual(['Lia', 'Luan']);
+    expect((await a.status()).departure?.signal).toEqual(theirs.signal);
+    expect((await outsider.status()).departure).toBeNull();
+    await expect(
+      a.act({ action: 'cancel', request: mine.request }),
+    ).rejects.toEqual(new CompanionError('ended'));
+    await a.act({ action: 'say', phrase: 'at_spot', request: mine.request });
+    await b.act({ action: 'say', phrase: 'at_spot', request: theirs.request });
+    await a.act({ action: 'answer', reply: 'yes', request: mine.request });
+    expect((await b.status()).departure?.reply).toBeNull();
+    await b.act({ action: 'answer', reply: 'yes', request: theirs.request });
+    await a.act({ action: 'leave', request: mine.request });
+    expect((await b.status()).departure).toMatchObject({
+      phase: 'ended',
+      signal: null,
+      members: [],
+    });
+  });
+
   it('reads the "Me avise" by push as off where the server has no APNs key, and refuses the request', async () => {
     const watch = createCompanionWatchServer(
       studentSession('209900000021', 'RENATA ALVES').student,
@@ -494,7 +548,7 @@ describe('the student session (/aouerj/v2)', () => {
     await expect(
       watch.put({
         kind: 'lunch',
-        until: Date.now() + 60 * 60_000,
+        until: companionNow + 60 * 60_000,
         seen: [],
         token: 'ab'.repeat(32),
       }),

@@ -10,18 +10,14 @@ import {
   CompanionError,
   firstNameOf,
   isValidName,
-  type CallList,
   type MemberCall,
   type Membership,
 } from '../domain/companion';
 
-/** A lista muda a cada minuto (vagas, quem chamou); a chamada, mais rápido. */
-const LIST_POLL_MS = 20_000;
 const CALL_POLL_MS = 10_000;
 
 export const companionKeys = {
   all: (scope: string) => ['companion', scope] as const,
-  calls: (scope: string) => ['companion', scope, 'calls'] as const,
   call: (scope: string, callId: string) =>
     ['companion', scope, 'call', callId] as const,
   name: (scope: string) => ['companion', scope, 'name'] as const,
@@ -37,29 +33,6 @@ export function useMemberships(): readonly Membership[] {
     void companion.load();
   }, [companion]);
   return useSyncExternalStore(companion.subscribe, companion.getSnapshot);
-}
-
-/**
- * As chamadas abertas agora e quantos estão de olho. Atualiza a cada 20 s
- * enquanto `poll` (a tela na frente); o passe de leitura vale uma hora e sai
- * da sessão de aluno.
- */
-export function useCompanionCalls({
-  enabled = true,
-  poll = true,
-  interval = LIST_POLL_MS,
-}: { enabled?: boolean; poll?: boolean; interval?: number } = {}) {
-  const { companion } = useAppServices();
-  const { account } = useIdentity();
-  const scope = account?.scope ?? 'signed-out';
-  return useQuery<CallList>({
-    queryKey: companionKeys.calls(scope),
-    queryFn: ({ signal }) => companion.list({ signal }),
-    enabled: enabled && companion.supported && Boolean(account),
-    refetchInterval: poll ? interval : false,
-    staleTime: LIST_POLL_MS / 2,
-    retry,
-  });
 }
 
 /** A chamada por dentro (nomes e recados), de 10 em 10 s com a tela na frente. */
@@ -128,5 +101,11 @@ export function useCompanionName() {
     [preferences, queryClient, scope],
   );
 
-  return { name, fallback, chosen: Boolean(saved), setName };
+  return {
+    name,
+    fallback,
+    chosen: Boolean(saved),
+    ready: !query.isPending,
+    setName,
+  };
 }

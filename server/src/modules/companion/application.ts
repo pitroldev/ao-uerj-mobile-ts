@@ -1,3 +1,4 @@
+import { createDepartures, type DepartureRepository } from './departures.ts';
 import { randomBytes } from 'node:crypto';
 
 import { systemClock, type Clock } from '../../shared/clock.ts';
@@ -114,6 +115,7 @@ const one = (...keys: (StatKey | HourStatKey)[]): Counts =>
  */
 export function createCompanion({
   calls,
+  departures: departureStore,
   reports,
   stats = null,
   watchers = null,
@@ -124,6 +126,7 @@ export function createCompanion({
   now = systemClock,
 }: {
   calls: CallRepository;
+  departures?: DepartureRepository;
   reports: CallReportRepository;
   /** `null`: sem os números (testes antigos, ferramentas). */
   stats?: CompanionStatsRepository | null;
@@ -158,13 +161,24 @@ export function createCompanion({
     return result === 'sent';
   }
 
+  const departures = departureStore
+    ? createDepartures({
+        store: departureStore,
+        reports,
+        bump,
+        push,
+        onPushError,
+        now,
+      })
+    : undefined;
+
   async function deliverWatches() {
-    if (!alerts) return 0;
+    let sent = (await departures?.sweep()) ?? 0;
+    if (!alerts) return sent;
     const time = at();
     const pending = await alerts.watches.listActive(time);
-    if (!pending.length) return 0;
+    if (!pending.length) return sent;
     const listed = await calls.listListed(time);
-    let sent = 0;
     for (const watch of pending) {
       const call = callForWatch(watch, listed);
       // um aviso por pedido: quem leva o pedido primeiro manda
@@ -264,6 +278,7 @@ export function createCompanion({
   }
 
   return {
+    departures,
     async list(viewer) {
       const time = at();
       const listed = (await calls.listListed(time)).sort(
@@ -477,6 +492,7 @@ export function createCompanion({
 
     async dropStudent(studentId) {
       const time = at();
+      await departures?.drop(studentId);
       await watches?.remove(studentId);
       for (const call of await calls.listAliveWith(studentId, time)) {
         if (call.endedAt) continue;
@@ -495,8 +511,8 @@ export function createCompanion({
     async hideByModerator(callId) {
       const time = at();
       const call = await calls.find(callId, time);
-      if (!call) return 'gone';
-      await calls.hide(callId, time);
+      if (call) await calls.hide(callId, time);
+      else if (!(await departures?.hide(callId))) return 'gone';
       await reports.markHidden(callId, 'moderation');
       await bump(one('hidden_moderation'), time);
       return 'hidden';
@@ -505,7 +521,10 @@ export function createCompanion({
     async keepByModerator(callId) {
       const time = at();
       await reports.markReviewed(callId, time);
-      return (await calls.find(callId, time)) ? 'kept' : 'gone';
+      return (await calls.find(callId, time)) ||
+        (await departures?.alive(callId))
+        ? 'kept'
+        : 'gone';
     },
 
     reopenReview: callId => reports.markReviewed(callId, null),

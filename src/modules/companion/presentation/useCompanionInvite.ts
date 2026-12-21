@@ -8,15 +8,14 @@ import { toIsoDate } from '@root/modules/attendance/domain/attendance';
 import { COMPANION_INVITE_KEY } from '../application/CompanionCalls';
 
 /**
- * O convite da Companhia agora no Início, quando a lista está vazia na janela
- * livre: "Agora não" o esconde até o fim do dia, só neste aparelho.
+ * "Hoje não" esconde só o convite de saída deste aparelho, até o fim do dia.
  */
 export function useCompanionInvite(now: Date) {
-  const { preferences } = useAppServices();
+  const { preferences, departures } = useAppServices();
   const { account } = useIdentity();
   const queryClient = useQueryClient();
   const scope = account?.scope;
-  const today = toIsoDate(now);
+  const today = `home:${toIsoDate(now)}`;
   const queryKey = useMemo(
     () => ['companion', scope ?? 'signed-out', 'invite'] as const,
     [scope],
@@ -32,6 +31,26 @@ export function useCompanionInvite(now: Date) {
     retry: false,
   });
 
+  const seen = useCallback(() => {
+    if (!scope || query.data === today || query.data === `seen:${today}`)
+      return;
+    const value = `seen:${today}`;
+    if (queryClient.getQueryData(queryKey) === value) return;
+    queryClient.setQueryData(queryKey, value);
+    departures.record('seen');
+    void preferences
+      .write(scope, COMPANION_INVITE_KEY, value)
+      .catch(() => undefined);
+  }, [
+    scope,
+    query.data,
+    today,
+    queryClient,
+    queryKey,
+    departures,
+    preferences,
+  ]);
+
   const dismiss = useCallback(async () => {
     if (!scope) return;
     queryClient.setQueryData(queryKey, today);
@@ -44,6 +63,7 @@ export function useCompanionInvite(now: Date) {
     /** Ainda não leu a preferência: o convite espera, para não piscar. */
     ready: query.isSuccess,
     dismissed: query.data === today,
+    seen,
     dismiss,
   };
 }
