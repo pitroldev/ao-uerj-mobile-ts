@@ -28,6 +28,8 @@ import {
   sinceText,
 } from '@root/modules/campus-now/presentation/campusNowText';
 import { useCampusActions } from '@root/modules/campus-now/presentation/useCampusNow';
+import { campusNotifies } from '@root/modules/notifications/application/NotificationSettings';
+import { useNotificationSettings } from '@root/modules/notifications/presentation/useNotificationSettings';
 import { RestaurantArt } from './RestaurantArt';
 import {
   InterestTime,
@@ -254,6 +256,18 @@ function countText(count: number) {
   return count === 1 ? '1 pessoa' : `${count} pessoas`;
 }
 
+/** Onde a resposta do pedido chega: o aviso só é prometido quando vai aparecer. */
+function AnswerPlace() {
+  const { snapshot } = useNotificationSettings();
+  return (
+    <Text variant="meta" tone="muted">
+      {campusNotifies(snapshot)
+        ? 'Você recebe um aviso se alguém confirmar a tempo.'
+        : 'A resposta aparece aqui se alguém confirmar a tempo.'}
+    </Text>
+  );
+}
+
 export function RestaurantCard({
   onWait,
   onDetails,
@@ -363,9 +377,7 @@ export function RestaurantCard({
                 <Text weight="semibold">
                   {countText(Math.max(1, number))} aguardando
                 </Text>
-                <Text variant="meta" tone="muted">
-                  Você recebe um aviso se alguém confirmar a situação a tempo.
-                </Text>
+                <AnswerPlace />
               </Copy>
             </Line>
             <InterestTime item={waiting} now={now} />

@@ -122,6 +122,9 @@ function setup(
       account: () => ({ scope: 'account-1' }),
       now: () => now.getTime(),
     }),
+    notifications: {
+      settings: { allowCampusAlerts: jest.fn(async () => 'notification') },
+    },
   };
   return renderWithProviders(
     content ?? <CampusNowHome schedule={SCHEDULE} now={now} />,

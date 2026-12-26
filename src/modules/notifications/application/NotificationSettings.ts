@@ -9,6 +9,7 @@ import {
 import {
   CHECK_INTERVAL_HOURS,
   EMPTY_CHECK_STATE,
+  isQuietTime,
   normalizeCheckState,
   type CheckState,
 } from '../domain/checkState';
@@ -62,6 +63,28 @@ export type NotificationsSnapshot = {
 
 /** Resultado de uma escolha que pede permissão ao sistema. */
 export type UpdateResult = 'saved' | PermissionState;
+
+/**
+ * Onde chega o resultado de um pedido ou alerta do Agora no campus: num aviso
+ * do celular ou só no app, porque falta a permissão do sistema (`denied`),
+ * porque o aluno desligou os avisos do campus (`off`) ou porque este aparelho,
+ * o servidor ou a hora não permitem (`app`).
+ */
+export type CampusDelivery = 'notification' | 'denied' | 'off' | 'app';
+
+/** O Agora no campus avisa com o app fechado: o aparelho consegue, e o aluno deixou. */
+export const campusNotifies = ({
+  ready,
+  campusInBackground,
+  permission,
+  remoteDisabled,
+  preferences,
+}: NotificationsSnapshot): boolean =>
+  ready &&
+  campusInBackground &&
+  permission === 'granted' &&
+  !remoteDisabled &&
+  preferences.campusAlerts;
 
 type Dependencies = {
   /** `null` onde não há o módulo nativo: tudo fica inerte. */
@@ -148,8 +171,8 @@ export class NotificationSettings {
   private appliedPortal: boolean | null = null;
   private appliedCampus: boolean | null = null;
   private appliedUntil = 0;
-  /** iPhone: a conta cuja disponibilidade do push já foi perguntada. */
-  private campusAsked: string | null = null;
+  /** iPhone: a pergunta sobre o push desta conta, feita ou em andamento. */
+  private campusAsked: { scope: string; answer: Promise<void> } | null = null;
   private appliedPortalPush: boolean | null = null;
   private applying: Promise<void> = Promise.resolve();
   /** As escolhas são salvas uma de cada vez: a segunda parte da primeira. */
@@ -301,31 +324,44 @@ export class NotificationSettings {
 
   /**
    * iPhone: pergunta ao servidor se ele manda push, com a conta (a pergunta
-   * leva a sessão de aluno), só de quem já abriu o Agora no campus e uma vez
+   * leva a sessão de aluno), só de quem já usou o Agora no campus e uma vez
    * por conta a cada abertura do app. Sem rede, fica para a próxima volta ao
-   * app.
+   * app ou o próximo pedido.
    */
-  private async campusAvailability() {
+  private async campusAvailability(): Promise<void> {
     const { campusBackground, campusWatch } = this.dependencies;
     const scope = this.scope;
     if (
       !campusBackground ||
       !campusWatch ||
       !scope ||
-      this.snapshot.campusInBackground ||
-      this.campusAsked === scope
+      this.snapshot.campusInBackground
     )
       return;
-    if (!(await campusWatch().catch(() => false))) return;
-    this.campusAsked = scope;
-    let available = false;
-    try {
-      available = await campusBackground.available();
-    } catch {
-      this.campusAsked = null;
+    if (this.campusAsked?.scope !== scope) {
+      if (!(await campusWatch().catch(() => false))) return;
+      // o pedido do aluno e a mudança que ele causa chegam juntos: uma
+      // pergunta só, e os dois esperam a mesma resposta
+      if (this.campusAsked?.scope !== scope)
+        this.campusAsked = {
+          scope,
+          answer: this.askCampusPush(scope, campusBackground),
+        };
     }
-    if (available && scope === this.scope)
-      this.publish({ campusInBackground: true });
+    await this.campusAsked.answer;
+  }
+
+  private async askCampusPush(
+    scope: string,
+    server: { available(): Promise<boolean> },
+  ): Promise<void> {
+    try {
+      const available = await server.available();
+      if (available && scope === this.scope)
+        this.publish({ campusInBackground: true });
+    } catch {
+      if (this.campusAsked?.scope === scope) this.campusAsked = null;
+    }
   }
 
   /**
@@ -398,6 +434,35 @@ export class NotificationSettings {
     return permission;
   }
 
+  /**
+   * O aluno acabou de pedir uma atualização ou de ligar um alerta no Agora no
+   * campus (`at`: a hora do pedido): a hora de pedir a permissão do sistema,
+   * se ela falta. Diz onde o resultado chega, para o app só prometer o aviso
+   * que vai mesmo aparecer. Os avisos do campus que o aluno desligou seguem
+   * desligados, e das 22h às 7h o celular não avisa.
+   */
+  async allowCampusAlerts(at: number): Promise<CampusDelivery> {
+    if (isQuietTime(at)) return 'app';
+    await this.campusAvailability();
+    const {
+      ready,
+      remoteDisabled,
+      campusInBackground,
+      preferences,
+      permission,
+    } = this.snapshot;
+    if (!ready || remoteDisabled || !campusInBackground) return 'app';
+    if (!preferences.campusAlerts) return 'off';
+    if (
+      permission !== 'granted' &&
+      (await this.requestPermission()) !== 'granted'
+    )
+      return 'denied';
+    // no iPhone, o registro no servidor pode ter falhado antes: tenta de novo
+    await this.apply();
+    return this.appliedCampus ? 'notification' : 'app';
+  }
+
   openSettings(): Promise<void> {
     return this.dependencies.device?.openSettings() ?? Promise.resolve();
   }
@@ -423,9 +488,14 @@ export class NotificationSettings {
     return this.apply();
   }
 
-  /** O aluno abriu o Agora no campus (ou o aviso remoto mudou): refaz a leitura. */
-  campusChanged(): Promise<void> {
-    return this.apply();
+  /**
+   * O aluno usou o Agora no campus (ou o aviso remoto mudou): refaz a leitura.
+   * No iPhone, o primeiro uso já registra o aparelho para o push, sem esperar
+   * a próxima abertura do app.
+   */
+  async campusChanged(): Promise<void> {
+    await this.campusAvailability();
+    await this.apply();
   }
 
   /** A verificação em segundo plano registrou um resultado. */
@@ -498,17 +568,7 @@ export class NotificationSettings {
    */
   private async campusDesired(account: ActiveAccount | null): Promise<boolean> {
     const watch = this.dependencies.campusWatch;
-    const { permission, remoteDisabled, preferences, campusInBackground } =
-      this.snapshot;
-    if (
-      !watch ||
-      !campusInBackground ||
-      !account ||
-      permission !== 'granted' ||
-      remoteDisabled ||
-      !preferences.campusAlerts
-    )
-      return false;
+    if (!watch || !account || !campusNotifies(this.snapshot)) return false;
     return watch().catch(() => false);
   }
 

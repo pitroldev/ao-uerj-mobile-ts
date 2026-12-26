@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import styled, { useTheme } from 'styled-components/native';
 import { Button, Icon, Text, snackbar } from '@components/ui';
+import { useAppServices } from '@root/app/providers/AppServicesProvider';
 import {
   isLive,
   type CampusInterest,
@@ -17,6 +18,7 @@ import {
   sinceText,
 } from '@root/modules/campus-now/presentation/campusNowText';
 import { useCampusActions } from '@root/modules/campus-now/presentation/useCampusNow';
+import type { CampusDelivery } from '@root/modules/notifications/application/NotificationSettings';
 
 const Copy = styled.View`
   flex-shrink: 1;
@@ -50,8 +52,23 @@ const Options = styled.View`
   align-items: center;
 `;
 
+/** O app só promete o aviso que vai mesmo aparecer no celular. */
+function resultText(delivery: CampusDelivery, until: string) {
+  switch (delivery) {
+    case 'notification':
+      return `Você recebe um aviso se alguém confirmar até ${until}.`;
+    case 'denied':
+      return `Notificações desligadas: se alguém confirmar até ${until}, o resultado aparece só no app.`;
+    case 'off':
+      return `Avisos do campus desligados: se alguém confirmar até ${until}, o resultado aparece só no app.`;
+    case 'app':
+      return `Se alguém confirmar até ${until}, o resultado aparece no app.`;
+  }
+}
+
 function useWatchAction() {
   const { watch } = useCampusActions();
+  const { notifications } = useAppServices();
   const [busy, setBusy] = useState(false);
   const change = async (source: string, enable: boolean, quiet = false) => {
     if (busy) return;
@@ -61,12 +78,16 @@ function useWatchAction() {
       const entry = live.watches.find(item => item.source === source);
       if (!quiet) {
         const request = source === 'ru';
-        if (enable && entry)
+        if (enable && entry) {
+          // o pedido já vale: recusar a permissão não o cancela
+          const delivery = await notifications.settings
+            .allowCampusAlerts(entry.startedAt)
+            .catch(() => 'app' as const);
           snackbar.success(
             request ? 'Pedido enviado' : 'Alerta ativado',
-            `Você recebe um aviso se houver confirmação até ${clockText(entry.expiresAt)}.`,
+            resultText(delivery, clockText(entry.expiresAt)),
           );
-        else snackbar.info(request ? 'Pedido cancelado' : 'Alerta cancelado');
+        } else snackbar.info(request ? 'Pedido cancelado' : 'Alerta cancelado');
       }
     } catch (error) {
       snackbar.error(campusNowErrorMessage(error));

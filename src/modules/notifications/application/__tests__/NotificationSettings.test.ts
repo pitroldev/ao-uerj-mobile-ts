@@ -1,6 +1,10 @@
 import type { AttendedClassesSchedule } from '@root/modules/academics/domain/models';
 import { DEFAULT_NOTIFICATION_PREFERENCES } from '../../domain/preferences';
-import { NotificationSettings, PREFERENCES_KEY } from '../NotificationSettings';
+import {
+  campusNotifies,
+  NotificationSettings,
+  PREFERENCES_KEY,
+} from '../NotificationSettings';
 import {
   createAccount,
   createDevice,
@@ -439,6 +443,165 @@ describe('the Agora no campus in the background on the iPhone (push)', () => {
     expect(background.apply).not.toHaveBeenCalledWith(true);
     await settings.refreshDevice();
     expect(background.available).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('a request or a temporary alert in the Agora no campus', () => {
+  const NOON = new Date(2026, 11, 28, 12, 0).getTime();
+  const UNTIL = NOON + 15 * 60_000;
+
+  /** O aluno ainda não usou o Agora no campus: `use()` é o primeiro pedido. */
+  async function student({
+    device = createDevice(),
+    remote = createRemote(),
+    preferences = {},
+    server,
+  }: {
+    device?: ReturnType<typeof createDevice>;
+    remote?: ReturnType<typeof createRemote>;
+    preferences?: Record<string, unknown>;
+    /** iPhone: o que o servidor responde sobre o push. */
+    server?: {
+      available: jest.Mock<Promise<boolean>, []>;
+      apply: jest.Mock<Promise<void>, [boolean]>;
+    };
+  } = {}) {
+    const account = createAccount();
+    let used = false;
+    const settings = new NotificationSettings({
+      device,
+      store: createStore({
+        [`${ACCOUNT.scope}/${PREFERENCES_KEY}`]: preferences,
+      }),
+      account: account.get,
+      subscribeAccount: account.subscribe,
+      remote,
+      schedule: () => null,
+      reminderText: item => ({ title: item.class.name, body: '' }),
+      campusWatch: async () => used,
+      campusFollowUntil: () => (used ? UNTIL : 0),
+      campusBackground: server,
+    });
+    settings.start();
+    account.set(ACCOUNT);
+    await settle();
+    return {
+      settings,
+      device,
+      use() {
+        used = true;
+        // como no app: a mudança publicada e o pedido chegam juntos
+        void settings.campusChanged();
+        return settings.allowCampusAlerts(NOON);
+      },
+    };
+  }
+
+  it('asks for the permission and only then promises the notification', async () => {
+    const device = createDevice({ permission: 'denied', request: 'granted' });
+    const { settings, use } = await student({ device });
+    expect(campusNotifies(settings.getSnapshot())).toBe(false);
+    await expect(use()).resolves.toBe('notification');
+    expect(device.requestPermission).toHaveBeenCalledTimes(1);
+    expect(device.setCampusWatch).toHaveBeenLastCalledWith(true, UNTIL);
+    expect(campusNotifies(settings.getSnapshot())).toBe(true);
+  });
+
+  it('does not ask again once the permission is there', async () => {
+    const { device, use } = await student();
+    await expect(use()).resolves.toBe('notification');
+    expect(device.requestPermission).not.toHaveBeenCalled();
+  });
+
+  it.each(['denied', 'blocked'] as const)(
+    'says the result stays in the app when the permission is %s',
+    async request => {
+      const device = createDevice({ permission: 'denied', request });
+      const { use } = await student({ device });
+      await expect(use()).resolves.toBe('denied');
+      expect(device.setCampusWatch).not.toHaveBeenCalledWith(true, UNTIL);
+    },
+  );
+
+  it('respects the campus notices the student turned off, without asking for anything', async () => {
+    const device = createDevice({ permission: 'denied' });
+    const { use } = await student({
+      device,
+      preferences: { campusAlerts: false },
+    });
+    await expect(use()).resolves.toBe('off');
+    expect(device.requestPermission).not.toHaveBeenCalled();
+  });
+
+  it('promises nothing and asks for nothing where the notification cannot arrive', async () => {
+    const device = createDevice({ permission: 'denied' });
+    const off = await student({ device, remote: createRemote(true) });
+    await expect(off.use()).resolves.toBe('app');
+    // das 22h às 7h o celular não avisa
+    const { settings } = await student({ device });
+    await expect(
+      settings.allowCampusAlerts(new Date(2026, 11, 28, 22, 10).getTime()),
+    ).resolves.toBe('app');
+    expect(device.requestPermission).not.toHaveBeenCalled();
+  });
+
+  it('says so when the phone fails to schedule the checks', async () => {
+    const device = createDevice();
+    const { use } = await student({ device });
+    device.setCampusWatch.mockRejectedValue(new Error('WorkManager'));
+    await expect(use()).resolves.toBe('app');
+  });
+
+  it('on the iPhone, the first request already registers for the push, with one question to the server', async () => {
+    const server = {
+      available: jest.fn(async () => true),
+      apply: jest.fn(async (_enabled: boolean) => undefined),
+    };
+    const device = createDevice({
+      permission: 'denied',
+      request: 'granted',
+      frequentWatches: false,
+      pushWatches: true,
+    });
+    const { use } = await student({ device, server });
+    // quem nunca usou o Agora no campus não pergunta nada na abertura
+    expect(server.available).not.toHaveBeenCalled();
+    await expect(use()).resolves.toBe('notification');
+    expect(server.available).toHaveBeenCalledTimes(1);
+    expect(server.apply).toHaveBeenLastCalledWith(true);
+    expect(device.setCampusWatch).not.toHaveBeenCalled();
+  });
+
+  it('on the iPhone, does not ask for the permission when the server sends no push', async () => {
+    const server = {
+      available: jest.fn(async () => false),
+      apply: jest.fn(async (_enabled: boolean) => undefined),
+    };
+    const device = createDevice({
+      permission: 'denied',
+      frequentWatches: false,
+      pushWatches: true,
+    });
+    const { use } = await student({ device, server });
+    await expect(use()).resolves.toBe('app');
+    expect(device.requestPermission).not.toHaveBeenCalled();
+  });
+
+  it('on the iPhone, a failed registration is tried again before promising anything', async () => {
+    const server = {
+      available: jest.fn(async () => true),
+      apply: jest.fn(async (_enabled: boolean) => undefined),
+    };
+    const { settings, use } = await student({
+      device: createDevice({ frequentWatches: false, pushWatches: true }),
+      server,
+    });
+    server.apply.mockRejectedValue(new Error('offline'));
+    await expect(use()).resolves.toBe('app');
+    server.apply.mockResolvedValue(undefined);
+    await expect(settings.allowCampusAlerts(NOON)).resolves.toBe(
+      'notification',
+    );
   });
 });
 

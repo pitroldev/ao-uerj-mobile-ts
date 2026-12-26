@@ -13,12 +13,14 @@ import type { AttendedClassesSchedule } from '@root/modules/academics/domain/mod
 import { CampusMap } from '@root/modules/campus-map/application/CampusMap';
 import { CampusNow } from '@root/modules/campus-now/application/CampusNow';
 import type { CampusNowServerPort } from '@root/modules/campus-now/application/ports';
-import type {
-  CampusNotice,
-  CampusLive,
-  WaitSummary,
-  NoticeRequest,
+import {
+  CampusNowError,
+  type CampusNotice,
+  type CampusLive,
+  type WaitSummary,
+  type NoticeRequest,
 } from '@root/modules/campus-now/domain/campusNow';
+import type { CampusDelivery } from '@root/modules/notifications/application/NotificationSettings';
 import { AppError } from '@root/shared/errors/AppError';
 import {
   createTestQueryClient,
@@ -89,10 +91,14 @@ let mockServices: Record<string, unknown>;
 const NOTIFICATIONS = {
   supported: true,
   backgroundChecks: true,
+  campusInBackground: true,
   ready: true,
   permission: 'granted',
+  remoteDisabled: false,
   preferences: { campusAlerts: true },
 };
+let mockNotifications: typeof NOTIFICATIONS;
+const mockAllow = jest.fn<Promise<CampusDelivery>, [number]>();
 
 function services() {
   mockNotices = [
@@ -233,8 +239,9 @@ function services() {
     notifications: {
       settings: {
         subscribe: () => () => undefined,
-        getSnapshot: () => NOTIFICATIONS,
+        getSnapshot: () => mockNotifications,
         requestPermission: jest.fn(),
+        allowCampusAlerts: mockAllow,
         openSettings: jest.fn(),
       },
     },
@@ -290,6 +297,8 @@ const renderPage = () =>
 
 beforeEach(() => {
   mockNow = new Date(2026, 10, 23, 14, 10);
+  mockNotifications = NOTIFICATIONS;
+  mockAllow.mockReset().mockResolvedValue('notification');
   services();
 });
 
@@ -728,6 +737,76 @@ it('offers a 15 minute request only without a recent confirmation and accepts ca
     ['ru', false],
   ]);
 });
+
+it.each([
+  ['notification', 'Você recebe um aviso se alguém confirmar até 14:25.'],
+  [
+    'denied',
+    'Notificações desligadas: se alguém confirmar até 14:25, o resultado aparece só no app.',
+  ],
+  [
+    'off',
+    'Avisos do campus desligados: se alguém confirmar até 14:25, o resultado aparece só no app.',
+  ],
+  ['app', 'Se alguém confirmar até 14:25, o resultado aparece no app.'],
+] as const)(
+  'says where the answer to the request arrives (%s)',
+  async (delivery, detail) => {
+    withActivity();
+    mockNotices = [];
+    mockAllow.mockResolvedValue(delivery);
+    const success = jest.spyOn(snackbar, 'success');
+    await renderPage();
+    const user = userEvent.setup();
+    await user.press(
+      await screen.findByRole('button', { name: 'Pedir atualização' }),
+    );
+    await waitFor(() =>
+      expect(success).toHaveBeenCalledWith('Pedido enviado', detail),
+    );
+    expect(mockAllow).toHaveBeenCalledWith(NOW());
+  },
+);
+
+it('asks for the permission only for a request the server took, never to cancel', async () => {
+  withActivity();
+  mockNotices = [];
+  const error = jest.spyOn(snackbar, 'error');
+  mockServer.watch.mockRejectedValueOnce(new CampusNowError('recent'));
+  await renderPage();
+  const user = userEvent.setup();
+  await user.press(
+    await screen.findByRole('button', { name: 'Pedir atualização' }),
+  );
+  await waitFor(() => expect(error).toHaveBeenCalled());
+  expect(mockAllow).not.toHaveBeenCalled();
+  await user.press(screen.getByRole('button', { name: 'Pedir atualização' }));
+  await user.press(
+    await screen.findByRole('button', { name: 'Cancelar pedido' }),
+  );
+  await waitFor(() =>
+    expect(mockServer.watch).toHaveBeenLastCalledWith('ru', false),
+  );
+  expect(mockAllow).toHaveBeenCalledTimes(1);
+});
+
+it.each([
+  ['granted', 'Você recebe um aviso se alguém confirmar a tempo.'],
+  ['denied', 'A resposta aparece aqui se alguém confirmar a tempo.'],
+])(
+  'while waiting, promises a notification only with the permission (%s)',
+  async (permission, text) => {
+    withActivity();
+    mockNotices = [];
+    mockNotifications = { ...NOTIFICATIONS, permission };
+    await renderPage();
+    const user = userEvent.setup();
+    await user.press(
+      await screen.findByRole('button', { name: 'Pedir atualização' }),
+    );
+    expect(await screen.findByText(text)).toBeOnTheScreen();
+  },
+);
 
 it('follows a confirmed change and lists it among temporary alerts', async () => {
   withActivity();
