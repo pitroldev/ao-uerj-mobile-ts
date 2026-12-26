@@ -820,7 +820,9 @@ conta, e mandam só os números.
   e as ocupadas de cada turma, a hora e desde quando há vaga (`openedAt`),
   sem dizer quem leu. Só fica guardada a disciplina que alguém espera, até
   15 dias depois da última leitura. `seen: true` diz que a disciplina estava
-  na tela: o aluno já viu a vaga, e o aviso dele não sai.
+  na tela: o aluno já viu a vaga, e o aviso dele não sai. O servidor não tem
+  como conferir os números que chegam de um aluno identificado: por isso o
+  aviso pede para conferir, e o toque lê a página de novo.
 - **A vez de ler** (`/turn`): em segundo plano, o celular de quem espera
   pergunta o que há de novo e recebe em `read` até 3 disciplinas dele que
   ninguém leu nos últimos 10 minutos. A vez é de um celular só e dura 3
