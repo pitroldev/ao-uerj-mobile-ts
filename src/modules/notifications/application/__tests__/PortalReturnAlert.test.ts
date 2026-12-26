@@ -164,6 +164,20 @@ it('waits, without cancelling the request, when the saved account does not open 
   expect(store.data.get(`account-a/${PORTAL_RETURN_KEY}`)).not.toBeNull();
 });
 
+it('needs the device task only while a request waits for it', async () => {
+  const { alert } = setup({ answers: false });
+  await expect(alert.needsWatch()).resolves.toBe(false);
+  await alert.request();
+  await expect(alert.needsWatch()).resolves.toBe(true);
+  await alert.cancel();
+  await expect(alert.needsWatch()).resolves.toBe(false);
+
+  // o pedido do iPhone está no servidor, não na tarefa
+  const pushed = setup({ push: createPushServer() });
+  await pushed.alert.request();
+  await expect(pushed.alert.needsWatch()).resolves.toBe(false);
+});
+
 describe('on the iPhone (push from the server)', () => {
   it('sends the request with the push token, without the device task', async () => {
     const push = createPushServer();

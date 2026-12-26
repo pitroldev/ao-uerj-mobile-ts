@@ -4,6 +4,7 @@ import { RootDrawerParamList } from '@root/routes';
 import { normalizeSubjectId } from '@root/modules/academics/domain/rules/subjectId';
 import { useSubjectDetails } from '@root/modules/academics/presentation/queries';
 import { QueryNotice } from '@root/modules/academics/presentation/QueryNotice';
+import { useSubjectOnScreen } from '@root/modules/seat-alerts/presentation/useSeatAlerts';
 import { ScreenPanel } from '@templates/ScreenPanel';
 import { SubjectSearch } from './SubjectSearch';
 import { SubjectView } from './SubjectView';
@@ -14,6 +15,7 @@ export const SubjectDetailPage = () => {
   const navigation = useNavigation();
   const subjectId = route.params?.subjectId;
   const query = useSubjectDetails(subjectId);
+  useSubjectOnScreen(subjectId);
   const searchSubject = (input: string | number) => {
     const normalized = normalizeSubjectId(input);
     if (subjectId === normalized) void query.refetch();

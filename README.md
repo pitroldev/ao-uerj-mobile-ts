@@ -38,7 +38,7 @@ O app está na Google Play e, desde 18/11/2026, na App Store do Brasil (iPhone c
 | 🙋  | **Faltas**             | Você marca as faltas e vê quanto ainda pode faltar (fica só no aparelho)                              |   ✅    |           ✅           |
 | 📌  | **Provas e trabalhos** | As datas anotadas aparecem no Início, na semana e nas notas, com lembretes                            |   ✅    |           ✅           |
 | 🎓  | **Meu Progresso**      | O avanço no currículo, as horas complementares e o plano até a formatura                              |   ✅    |           ✅           |
-| 📚  | **Consultas do AO**    | Histórico, currículo, disciplinas universais, pesquisa de disciplinas e RID                           |   ✅    |           ✅           |
+| 📚  | **Consultas do AO**    | Histórico, currículo, disciplinas universais, RID e pesquisa de disciplinas, com aviso de vaga        |   ✅    |           ✅           |
 | 📄  | **Documentos**         | Emite e compartilha os PDFs do portal e guarda até 5 no aparelho                                      |   ✅    |           ✅           |
 | 🧩  | **Gerador de grades**  | Monta grades com os horários livres e o almoço que você escolher e manda a melhor para a turma        |   ✅    |           ✅           |
 | 💬  | **Mural da turma**     | Mensagens por turma, com o nome que você escolher                                                     |   ✅    |           ✅           |
@@ -52,7 +52,7 @@ O app está na Google Play e, desde 18/11/2026, na App Store do Brasil (iPhone c
 | 🛟  | **Relato de problema** | Manda a tela, o erro e a página do portal, anonimizada no celular, para a correção sair rápido        |   ✅    |           ✅           |
 | 🌙  | **Tema escuro**        | Claro, escuro ou o do sistema, com o ícone no tom do tema (Android 13+ e iOS 18+)                     |   ✅    |           ✅           |
 
-No iPhone, o servidor manda por push o que o iOS não deixa o app olhar sozinho: o aviso de grupo formado da Companhia agora, os avisos do Agora no campus e o "Avisar quando voltar". Para os avisos do portal, ele manda um sinal a cada 4 horas, e o iPhone consulta o portal quando o iOS deixar.
+No iPhone, o servidor manda por push o que o iOS não deixa o app olhar sozinho: o aviso de grupo formado da Companhia agora, os avisos do Agora no campus, o aviso de vaga e o "Avisar quando voltar". Para os avisos do portal, ele manda um sinal a cada 4 horas, e o iPhone consulta o portal quando o iOS deixar.
 
 Como cada uma funciona por dentro está em [Funcionalidades](docs/funcionalidades.md).
 
@@ -106,7 +106,7 @@ flowchart LR
   gha["GitHub Actions"]
 
   app -->|"login, notas, grade e documentos"| ao
-  app -->|"mural, Companhia, Agora no campus, gerador,<br/>relatos, situação do portal e atualizações pelo ar"| server
+  app -->|"mural, Companhia, Agora no campus, aviso de vaga, gerador,<br/>relatos, situação do portal e atualizações pelo ar"| server
   app -->|"aviso remoto, no máximo a cada 15 min"| raw
   app -.->|"atestação do aluno e<br/>versão na App Store"| lojas
   server -.->|"decifra o token da Play Integrity<br/>e manda push ao iPhone"| lojas

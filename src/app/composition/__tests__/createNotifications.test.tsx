@@ -1,3 +1,4 @@
+import { AppState } from 'react-native';
 import { act } from '@testing-library/react-native';
 
 import { departureFixture, waiting } from '@root/test-utils/departures';
@@ -16,6 +17,12 @@ import {
   createStore,
   settle,
 } from '@root/modules/notifications/application/__tests__/fakes';
+import {
+  createSeatServer,
+  openSeat,
+  seatAlert,
+} from '@root/modules/seat-alerts/application/__tests__/fakes';
+import { SEAT_ALERTS_KEY } from '@root/modules/seat-alerts/application/seatState';
 import { createNotifications } from '../createNotifications';
 
 const ACCOUNT = {
@@ -60,6 +67,7 @@ function setup(
       | 'companionWatchServer'
       | 'campusPushServer'
       | 'savedScope'
+      | 'seatAlertsServer'
     >
   > = {},
 ) {
@@ -116,16 +124,7 @@ function setup(
     getSynthesis: jest.fn(),
   };
   const flushCache = jest.fn(async () => undefined);
-  const update = async <T,>(
-    scope: string,
-    name: string,
-    change: (current: T | null) => T,
-  ) => {
-    const next = change(await store.read<T>(scope, name));
-    await store.write(scope, name, next);
-    return next;
-  };
-  const preferenceStore = { ...store, update, remove: jest.fn() };
+  const preferenceStore = { ...store, remove: jest.fn() };
   const evaluations = new EvaluationRecords(preferenceStore);
   const notifications = createNotifications({
     queryClient,
@@ -514,4 +513,164 @@ it('replans only for the schedule of the active account and period', async () =>
     queryClient.setQueryData(key('schedule'), [meeting]);
   });
   expect(replan).toHaveBeenCalled();
+});
+
+describe('seat alerts', () => {
+  const REQUEST = {
+    subjectId: '1388',
+    subjectName: 'Cálculo III',
+    classNumber: 2,
+  };
+  const iphone = (pushToken = 'ab12') =>
+    createDevice({ frequentWatches: false, pushWatches: true, pushToken });
+  /** A vaga que não vence durante o teste. */
+  const waitingFor = (seats = seatAlert().seats) =>
+    seatAlert({ seats, expiresAt: Date.now() + 24 * 60 * 60 * 1000 });
+
+  // o mock do React Native troca `currentState` por uma função; aqui ele volta
+  // a ser o estado
+  const appStateMock = AppState as unknown as { currentState: unknown };
+  const originalState = appStateMock.currentState;
+  beforeEach(() => {
+    appStateMock.currentState = 'active';
+  });
+  afterEach(() => {
+    appStateMock.currentState = originalState;
+  });
+
+  it('exists only where the phone can warn and the server knows the student', () => {
+    const seatAlertsServer = createSeatServer();
+    const seats = (
+      device: ReturnType<typeof createDevice>,
+      extra: Parameters<typeof setup>[3] = { seatAlertsServer },
+    ) => setup({}, [], device, extra).notifications.seatAlerts;
+    expect(seats(createDevice())).not.toBeNull();
+    expect(seats(iphone())).not.toBeNull();
+    expect(seats(createDevice(), { seatAlertsServer: null })).toBeNull();
+    expect(seats(createDevice({ backgroundChecks: false }))).toBeNull();
+    // um iPhone sem o push não teria como receber
+    expect(seats(createDevice({ frequentWatches: false }))).toBeNull();
+  });
+
+  it('shares the 15-minute task with "Avisar quando voltar"', async () => {
+    const { notifications, device, signIn } = setup({}, [], createDevice(), {
+      seatAlertsServer: createSeatServer([], Date.now),
+    });
+    signIn();
+    await act(settle);
+    const { seatAlerts, portalReturn } = notifications;
+    await seatAlerts?.ask(REQUEST);
+    await portalReturn?.request();
+    expect(device.state.returnWatch).toBe(true);
+
+    // o portal voltou, mas ainda há uma vaga esperada
+    await portalReturn?.portalBack();
+    expect(device.state.returnWatch).toBe(true);
+    await portalReturn?.request();
+    // e o contrário
+    await seatAlerts?.cancel(REQUEST);
+    expect(device.state.returnWatch).toBe(true);
+    await portalReturn?.cancel();
+    expect(device.state.returnWatch).toBe(false);
+  });
+
+  it('sends the seats of the pages the app reads in the portal, not the saved ones', async () => {
+    const seatAlertsServer = createSeatServer([waitingFor()]);
+    const { queryClient, signIn } = setup({}, [], createDevice(), {
+      seatAlertsServer,
+    });
+    signIn();
+    await act(settle);
+    const queryKey = academicKeys.details(
+      ACCOUNT.scope,
+      ACCOUNT.period,
+      '1388',
+    );
+    const page = {
+      classes: [
+        {
+          classNumber: 2,
+          vacancies: { uerj: { available: 40, taken: 39 }, freshman: {} },
+        },
+      ],
+    };
+    queryClient.setQueryData(queryKey, page);
+    await act(settle);
+    expect(seatAlertsServer.report).not.toHaveBeenCalled();
+
+    await queryClient.fetchQuery({ queryKey, queryFn: async () => page });
+    await act(settle);
+    expect(seatAlertsServer.report).toHaveBeenCalledWith({
+      subjectId: '1388',
+      classes: [{ classNumber: 2, available: 40, taken: 39 }],
+      seen: false,
+    });
+  });
+
+  it('on Android, tells the seat that opened when the app opens', async () => {
+    const seatAlertsServer = createSeatServer([
+      waitingFor(openSeat(Date.now())),
+    ]);
+    const { store, device, signIn } = setup({}, [], createDevice(), {
+      seatAlertsServer,
+    });
+    store.data.set(`${ACCOUNT.scope}/${SEAT_ALERTS_KEY}`, {
+      alerts: [waitingFor()],
+    });
+    signIn();
+    await act(settle);
+    expect(device.state.returnWatch).toBe(true);
+    expect(device.notify).toHaveBeenCalledTimes(1);
+    expect(device.notify).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'seat:1388:2', target: 'subject:1388' }),
+    );
+  });
+
+  it('on the iPhone, the server tells: the app sends the push token', async () => {
+    const seatAlertsServer = createSeatServer([
+      waitingFor(openSeat(Date.now())),
+    ]);
+    const { store, device, signIn, notifications } = setup({}, [], iphone(), {
+      seatAlertsServer,
+    });
+    store.data.set(`${ACCOUNT.scope}/${SEAT_ALERTS_KEY}`, {
+      alerts: [waitingFor()],
+    });
+    signIn();
+    await act(settle);
+    expect(seatAlertsServer.setDevice).toHaveBeenCalledWith('ab12');
+    await notifications.seatAlerts?.ask(REQUEST);
+    expect(seatAlertsServer.ask).toHaveBeenCalledWith({
+      ...REQUEST,
+      token: 'ab12',
+    });
+    expect(device.notify).not.toHaveBeenCalled();
+  });
+
+  it.each(['seat-alerts', 'notifications'])(
+    'the remote switch "%s" stops everything',
+    async feature => {
+      const seatAlertsServer = createSeatServer([waitingFor()]);
+      const { store, device, signIn, notifications } = setup(
+        {},
+        [feature],
+        createDevice(),
+        { seatAlertsServer },
+      );
+      store.data.set(`${ACCOUNT.scope}/${SEAT_ALERTS_KEY}`, {
+        alerts: [waitingFor()],
+      });
+      signIn();
+      await act(settle);
+      expect(device.state.returnWatch).toBe(false);
+      await expect(
+        notifications.seatWatch?.checkInBackground({
+          signIn: async () => null,
+          portalDown: false,
+        }),
+      ).resolves.toBe('stopped');
+      expect(seatAlertsServer.list).not.toHaveBeenCalled();
+      expect(seatAlertsServer.takeTurn).not.toHaveBeenCalled();
+    },
+  );
 });

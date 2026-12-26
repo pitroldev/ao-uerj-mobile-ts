@@ -1,12 +1,20 @@
 import React from 'react';
 
 import { StatusLabel, Text } from '@components/ui';
+import { SeatAlertSwitch } from '@features/SeatAlerts/SeatAlertSwitch';
 import type { SubjectClassesSchedule } from '@root/modules/academics/domain/models';
+import {
+  classSeats,
+  isFull,
+} from '@root/modules/seat-alerts/domain/seatAlerts';
+import { useSeatAlerts } from '@root/modules/seat-alerts/presentation/useSeatAlerts';
 
 import { groupSchedule, vacancyInfo, type VacancyInfo } from '../subjectFormat';
 import {
+  AlertSlot,
   Body,
   ClassBlock,
+  ClassItem,
   Details,
   HeaderCell,
   HeaderNumber,
@@ -22,6 +30,9 @@ import {
 
 type Props = {
   classes: SubjectClassesSchedule[];
+  /** O código de `subjectKey` e o nome, para o aviso de vaga. */
+  subjectId: string;
+  subjectName: string;
 };
 
 /** Célula de vagas: "38/40", ponto + rótulo e a barra fina de 4dp. */
@@ -41,6 +52,36 @@ function Vacancy({ info }: { info: VacancyInfo }) {
         accessibilityLabel={info.accessibilityLabel}
       />
     </VacancyCell>
+  );
+}
+
+/** O aviso de vaga da turma lotada (ou já ligado); fora disso, nada. */
+function ClassAlert({
+  item,
+  subjectId,
+  subjectName,
+  alerts,
+}: Omit<Props, 'classes'> & {
+  item: SubjectClassesSchedule;
+  /** Os avisos do aluno; `null` onde não há como avisar. */
+  alerts: ReturnType<typeof useSeatAlerts>;
+}) {
+  const [seats] = classSeats({ classes: [item] });
+  if (!alerts || !seats) return null;
+  const { classNumber } = seats;
+  const full = isFull(seats);
+  const alert = alerts.find(
+    other => other.subjectId === subjectId && other.classNumber === classNumber,
+  );
+  if (!full && !alert) return null;
+  return (
+    <AlertSlot>
+      <SeatAlertSwitch
+        target={{ subjectId, subjectName, classNumber }}
+        full={full}
+        alert={alert}
+      />
+    </AlertSlot>
   );
 }
 
@@ -110,32 +151,44 @@ function ClassRow({ item }: { item: SubjectClassesSchedule }) {
 /**
  * Turmas da disciplina como tabela compacta de fios (".tt"): número da turma,
  * vagas Solicitadas e Ocupadas (x/y, saúde com ponto + rótulo e barra fina) e,
- * na segunda linha, docentes, Preferencial e horários agrupados.
+ * na segunda linha, docentes, Preferencial e horários agrupados. A turma lotada
+ * ganha o interruptor do aviso de vaga.
  */
-export const ClassesTable = ({ classes }: Props) => (
-  <>
-    <HeaderRow
-      accessibilityElementsHidden
-      importantForAccessibility="no-hide-descendants"
-    >
-      <HeaderNumber>
-        <Text variant="caption" tone="muted">
-          Turma
-        </Text>
-      </HeaderNumber>
-      <HeaderCell>
-        <Text variant="caption" tone="muted">
-          Solicitadas
-        </Text>
-      </HeaderCell>
-      <HeaderCell $last>
-        <Text variant="caption" tone="muted">
-          Ocupadas
-        </Text>
-      </HeaderCell>
-    </HeaderRow>
-    {classes.map((item, index) => (
-      <ClassRow key={`${item.classNumber ?? 'turma'}-${index}`} item={item} />
-    ))}
-  </>
-);
+export const ClassesTable = ({ classes, subjectId, subjectName }: Props) => {
+  const alerts = useSeatAlerts();
+  return (
+    <>
+      <HeaderRow
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+      >
+        <HeaderNumber>
+          <Text variant="caption" tone="muted">
+            Turma
+          </Text>
+        </HeaderNumber>
+        <HeaderCell>
+          <Text variant="caption" tone="muted">
+            Solicitadas
+          </Text>
+        </HeaderCell>
+        <HeaderCell $last>
+          <Text variant="caption" tone="muted">
+            Ocupadas
+          </Text>
+        </HeaderCell>
+      </HeaderRow>
+      {classes.map((item, index) => (
+        <ClassItem key={`${item.classNumber ?? 'turma'}-${index}`}>
+          <ClassRow item={item} />
+          <ClassAlert
+            item={item}
+            subjectId={subjectId}
+            subjectName={subjectName}
+            alerts={alerts}
+          />
+        </ClassItem>
+      ))}
+    </>
+  );
+};

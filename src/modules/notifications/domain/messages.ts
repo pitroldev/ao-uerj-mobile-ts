@@ -1,5 +1,8 @@
 import type { EnrollmentResultEntry } from '@root/modules/academics/domain/models';
-import type { LaunchTarget } from '@root/modules/launch/domain/launchTarget';
+import type {
+  LaunchTarget,
+  SubjectTarget,
+} from '@root/modules/launch/domain/launchTarget';
 import { formatGrade } from '@utils/formatGrade';
 import type {
   EnrollmentChange,
@@ -20,10 +23,9 @@ type NotificationChannel =
   | 'campus';
 
 /** Tela aberta ao tocar no aviso. */
-type NotificationTarget = Extract<
-  LaunchTarget,
-  'home' | 'documents' | 'companion' | 'campus'
->;
+type NotificationTarget =
+  | Extract<LaunchTarget, 'home' | 'documents' | 'companion' | 'campus'>
+  | SubjectTarget;
 
 export type NotificationContent = {
   /** Um aviso com o mesmo id substitui o anterior (por disciplina, por via). */
@@ -241,6 +243,34 @@ export function documentMessage({
     publicTitle: `Documento ${when}`,
     publicBody: PUBLIC_BODY,
     target: 'documents',
+  };
+}
+
+/**
+ * Abriu vaga na turma que o aluno espera. No iPhone, quem manda é o servidor,
+ * com as mesmas palavras (`openingText`, em server/src/modules/seat-alerts/domain.ts).
+ */
+export function seatMessage({
+  subjectId,
+  subjectName,
+  classNumber,
+  available,
+  taken,
+}: {
+  subjectId: string;
+  subjectName: string;
+  classNumber: number;
+  available: number;
+  taken: number;
+}): NotificationContent {
+  return {
+    id: `seat:${subjectId}:${classNumber}`,
+    channel: 'enrollment',
+    title: `Abriu vaga em ${subjectName}`,
+    body: `Turma ${classNumber} · ${taken} de ${available} ocupadas. Toque para conferir.`,
+    publicTitle: 'Abriu vaga numa turma que você espera',
+    publicBody: PUBLIC_BODY,
+    target: `subject:${subjectId}`,
   };
 }
 

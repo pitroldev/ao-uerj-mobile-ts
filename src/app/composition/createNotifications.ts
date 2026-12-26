@@ -57,11 +57,13 @@ import {
   thanksNotification,
 } from '@root/modules/campus-now/presentation/campusNowText';
 import { normalizeNotificationPreferences } from '@root/modules/notifications/domain/preferences';
+import type { SeatAlertsServerPort } from '@root/modules/seat-alerts/application/ports';
 import {
   activeAccount,
   onSavedResourceChange,
   onSavedScheduleChange,
 } from './savedSchedule';
+import { createSeatAlerts } from './createSeatAlerts';
 
 type Dependencies = {
   queryClient: QueryClient;
@@ -99,6 +101,8 @@ type Dependencies = {
   portalReturnServer?: PortalReturnServerPort;
   /** O registro do iPhone para o cutucão da verificação no portal. */
   portalPushServer?: PushRegistrationServerPort;
+  /** O aviso de vaga no servidor; `null` sem a sessão de aluno. */
+  seatAlertsServer?: SeatAlertsServerPort | null;
   device?: NotificationDevicePort | null;
 };
 
@@ -178,6 +182,7 @@ export function createNotifications({
   campusPushServer,
   portalReturnServer,
   portalPushServer,
+  seatAlertsServer = null,
   device = createNativeNotifications(),
 }: Dependencies) {
   const campusDisabled = () =>
@@ -342,9 +347,18 @@ export function createNotifications({
         onRecorded: (scope, state) => settings.checkRecorded(scope, state),
       })
     : null;
-  const portalReturn = background
+  // a tarefa do aparelho de 15 em 15 minutos tem dois donos: "Avisar quando
+  // voltar" e o aviso de vaga. Ela só para quando nenhum dos dois precisa
+  const keepWatch =
+    (needed: () => Promise<boolean> | undefined) => async (on: boolean) => {
+      if (on || !(await needed())) await background?.setPortalReturnWatch(on);
+    };
+  const portalReturn: PortalReturnAlert | null = background
     ? new PortalReturnAlert({
-        device: background,
+        device: {
+          ...background,
+          setPortalReturnWatch: keepWatch(() => seats?.needsWatch()),
+        },
         // no iPhone, o servidor avisa quando vê o portal de volta
         push:
           pushing && portalReturnServer
@@ -358,6 +372,30 @@ export function createNotifications({
         now: () => Date.now(),
       })
     : null;
+  // O aviso de vaga: o Android confere e avisa; o iPhone recebe por push do
+  // servidor e só lê o portal quando é acordado
+  const seats: ReturnType<typeof createSeatAlerts> | null =
+    seatAlertsServer && background && (watching || pushing)
+      ? createSeatAlerts({
+          server: seatAlertsServer,
+          records,
+          queryClient,
+          preferences,
+          account,
+          savedScope,
+          requestPermission: () => settings.requestPermission(),
+          token: pushing ? token : null,
+          notify: watching ? content => watching.notify(content) : null,
+          setWatch: keepWatch(() => portalReturn?.needsWatch()),
+          disabled: () => {
+            const { status } = remoteStatus.getSnapshot();
+            return (
+              isFeatureDisabled(status, 'seat-alerts') ||
+              isFeatureDisabled(status, 'notifications')
+            );
+          },
+        })
+      : null;
   // Um aviso por pedido, pelo WorkManager no Android e pelo APNs no iPhone.
   const pushWatch =
     !watching && device?.pushWatches && companionWatchServer
@@ -431,6 +469,7 @@ export function createNotifications({
       if (state !== 'active') return;
       void settings.refreshDevice();
       void consumeDone();
+      void seats?.opened();
     });
     // Os avisos acompanham a formação e a saída do grupo.
     departures?.subscribe(() => {
@@ -453,6 +492,7 @@ export function createNotifications({
       void consumeDone();
     });
     void consumeDone();
+    seats?.start(identity.subscribe);
   }
   settings.start();
   return {
@@ -461,6 +501,10 @@ export function createNotifications({
     portalReturn,
     companionWatch,
     campusWatch,
+    /** O aviso de vaga nas telas; `null` onde o aparelho não consegue avisar. */
+    seatAlerts: seats?.alerts ?? null,
+    /** O aviso de vaga na tarefa sem tela. */
+    seatWatch: seats?.watch ?? null,
     /** iPhone: o registro do aparelho para o push do Agora no campus. */
     campusPush,
     /** iPhone: o registro do aparelho para o cutucão da verificação no portal. */

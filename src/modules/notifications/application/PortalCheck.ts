@@ -5,8 +5,7 @@ import type {
   PartialRidResult,
 } from '@root/modules/academics/domain/models';
 import type { DocumentsPort } from '@root/modules/documents/application/ports';
-import { SignInError } from '@root/modules/identity/application/ports';
-import { AppError, type ErrorCode } from '@root/shared/errors/AppError';
+import type { ErrorCode } from '@root/shared/errors/AppError';
 import {
   documentNoticeKey,
   enrollmentChanges,
@@ -44,6 +43,7 @@ import {
   type NotificationPreferences,
 } from '../domain/preferences';
 import { CHECK_STATE_KEY, PREFERENCES_KEY } from './NotificationSettings';
+import { pageOutcome, signInOutcome } from './portalOutcome';
 import type {
   AcademicCachePort,
   ActiveAccount,
@@ -71,47 +71,6 @@ type Dependencies = {
 };
 
 export type PortalCheckResult = CheckOutcome | 'skipped';
-
-/** Recusas do portal: a verificação para e só volta depois da pausa. */
-const REFUSALS: readonly ErrorCode[] = ['POSSIBLY_BLOCKED', 'RATE_LIMITED'];
-/** Portal fora do ar ou sem rede: para agora e tenta no próximo ciclo. */
-const UNAVAILABLE: readonly ErrorCode[] = [
-  'SERVICE_UNAVAILABLE',
-  'PORTAL_UNSTABLE',
-  'ACCOUNT_UNAVAILABLE',
-];
-const ACCESS: readonly ErrorCode[] = ['LOGIN_FAILED', 'NOT_LOGGED_IN'];
-/**
- * Sessão perdida mesmo depois do novo login do adaptador: seguir faria cada
- * página entrar de novo no portal.
- */
-const SESSION: readonly ErrorCode[] = ['SESSION_EXPIRED', 'SESSION_CHANGED'];
-
-/**
- * O que para a rodada inteira. `null`: só a página falhou (formato
- * inesperado, página fora do menu) e as outras seguem.
- */
-function stopOutcome(code: ErrorCode | null): CheckOutcome | null {
-  if (!code) return null;
-  if (REFUSALS.includes(code)) return 'blocked';
-  if (UNAVAILABLE.includes(code)) return 'unavailable';
-  if (code === 'NETWORK' || code === 'CAPTIVE_PORTAL') return 'offline';
-  if (ACCESS.includes(code)) return 'signed-out';
-  if (code === 'CANCELLED' || SESSION.includes(code)) return 'failed';
-  return null;
-}
-
-/**
- * Login que falhou (o da restauração ou o novo login de uma página): sempre
- * para a rodada, porque a página seguinte entraria de novo. HTTP 4xx ou
- * página de login desconhecida (PORTAL_LAYOUT_CHANGED no login) contam como
- * recusa, com a pausa.
- */
-function signInOutcome(code: ErrorCode | null): CheckOutcome {
-  if (code === 'PORTAL_LAYOUT_CHANGED') return 'blocked';
-  if (code === 'INVALID_INPUT') return 'signed-out';
-  return stopOutcome(code) ?? 'failed';
-}
 
 type Plan = {
   preferences: NotificationPreferences;
@@ -211,11 +170,7 @@ export class PortalCheck {
       try {
         await operation();
       } catch (error) {
-        const code = error instanceof AppError ? error.code : null;
-        const stop =
-          error instanceof SignInError
-            ? signInOutcome(code)
-            : stopOutcome(code);
+        const stop = pageOutcome(error);
         if (stop) throw new Stop(stop);
         // formato inesperado ou página fora do menu não impedem as outras
         outcome = 'failed';

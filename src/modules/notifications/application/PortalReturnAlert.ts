@@ -146,6 +146,19 @@ export class PortalReturnAlert {
   }
 
   /**
+   * Há um pedido à espera da tarefa do aparelho, que o aviso de vaga também
+   * usa: sem ele (e sem vaga esperada), a tarefa pode parar.
+   */
+  async needsWatch(): Promise<boolean> {
+    const { store, savedScope, now } = this.dependencies;
+    const scope = await savedScope();
+    const raw = scope
+      ? await store.read<unknown>(scope, PORTAL_RETURN_KEY)
+      : null;
+    return valid(raw, now()) && raw.via !== 'push';
+  }
+
+  /**
    * Saída da conta, antes de a sessão de aluno acabar: o pedido sai do
    * servidor. A cópia do aparelho, o logout apaga.
    */

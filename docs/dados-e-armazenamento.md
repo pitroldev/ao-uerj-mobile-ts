@@ -51,6 +51,7 @@ Ficam no AsyncStorage, em `ao:v2:preferences:<conta>:<chave>`, e o logout as apa
 | `companion-name`, `companion-invite`          | Nome escolhido e marca da última exibição ou dispensa do convite                                                                                                             |
 | `companion-departure`, `companion-watch`      | Referência, horário, estado e indicação de resposta do próprio pedido, além da referência e do prazo do aviso opcional. Sem nomes dos colegas, sinal ou trecho               |
 | `campus-now`                                  | As salas da grade e o estado do Agora no campus, para a tarefa em segundo plano não entrar no portal                                                                         |
+| `seat-alerts`                                 | Os avisos de vaga: a disciplina, a turma, as vagas da última leitura, quais o app já avisou e quando este celular leu o portal                                               |
 | `ideas`                                       | Se o aluno já mandou ou somou uma sugestão e quais feitas ele já viu (as sugestões em si ficam no servidor)                                                                  |
 | `app-info-version`                            | A última versão cuja folha de novidades o aluno viu                                                                                                                          |
 
@@ -75,7 +76,7 @@ No iPhone, com o push do servidor, três chaves do aparelho (`ao:v2:preferences:
 
 - Invalida resultados tardios, aguarda as operações nativas e limpa cookies, credenciais e o cache da conta.
 - Apaga os PDFs guardados, as preferências da conta, os lembretes e as verificações (cancelados), os avisos já mostrados na barra e a grade do widget.
-- Tenta sair da volta em grupo e das participações antigas, cancela os avisos, apaga as chaves de membro e encerra a sessão de aluno no servidor, que também sai do aparelho. O id da instalação fica.
+- Tenta sair da volta em grupo e das participações antigas, cancela os avisos (os de vaga, também no servidor), apaga as chaves de membro e encerra a sessão de aluno no servidor, que também sai do aparelho. O id da instalação fica.
 - Vale também para a troca de conta e para o logout automático, quando o portal recusa a senha salva.
 
 ## O que sai do aparelho
@@ -99,20 +100,23 @@ O backend é o [`server/`](../server/README.md), em `pitrol.dev`. O que ele guar
   - Um pedido de atualização (15 minutos) ou "Me avise" (30 minutos) fica ligado ao aluno e some ao cancelar ou até 30 minutos depois do prazo. Os outros alunos veem só quantos pediram.
   - A medição de fila guarda o início e o fim com um hash do aluno, do dia e do turno. É um pseudônimo, não um dado anônimo. A incompleta some em 91 minutos e a concluída, em 30 dias.
   - As contagens de uso por dia não têm aluno e ficam 183 dias.
-- **Avisos no aparelho:** os avisos são opt-in e montados no aparelho. Os do portal consultam só o portal. No Android, a Companhia consulta o próprio pedido e o Agora no campus lê os avisos, ambos com a sessão de aluno. No iPhone, a Companhia vincula o token de push ao pedido se o aluno pedir o aviso de formação. O servidor descarta o token após avisar, cancelar ou vencer o pedido. Os avisos do Agora no campus registram o token enquanto estão ligados (30 dias sem renovação, ou até desligar ou sair da conta), e a resposta de um pedido ou alerta chega por ele; o filtro do "ainda está lá?" segue no aparelho, e a grade não vai ao servidor.
+- **Aviso de vaga:** a disciplina (o código e o nome), a turma e, no iPhone, o token de push, ligados ao aluno por 14 dias ou até ele desligar ou sair da conta.
+  - Quando o app lê a página de uma disciplina que alguém espera, na tela ou em segundo plano, manda o número, as vagas e as ocupadas de cada turma. Vale para qualquer aluno com a sessão, mesmo sem aviso ligado. O servidor guarda isso sem quem leu, até 15 dias depois da última leitura.
+  - A resposta traz os avisos do próprio aluno e os códigos das disciplinas esperadas, sem quem nem quantos.
+- **Avisos no aparelho:** os avisos são opt-in e montados no aparelho. Os do portal consultam só o portal. No Android, a Companhia consulta o próprio pedido e o Agora no campus lê os avisos, ambos com a sessão de aluno. No iPhone, a Companhia vincula o token de push ao pedido se o aluno pedir o aviso de formação. O servidor descarta o token após avisar, cancelar ou vencer o pedido. Os avisos do Agora no campus registram o token enquanto estão ligados (30 dias sem renovação, ou até desligar ou sair da conta), e a resposta de um pedido ou alerta chega por ele; o filtro do "ainda está lá?" segue no aparelho, e a grade não vai ao servidor. O aviso de vaga pergunta ao servidor e, na vez deste celular, lê a página da disciplina no portal; no iPhone, chega por push, com o nome da disciplina e a turma.
 
 ### Identificação do aluno
 
-No Android, com a Play Integrity; no iPhone, com o App Attest da Apple. O mural, a busca de docentes, a Companhia agora, o Agora no campus, o relato de erro e o gerador de grades falam com o servidor próprio como o aluno identificado. O fluxo está em [Arquitetura](arquitetura.md#sessão-de-aluno).
+No Android, com a Play Integrity; no iPhone, com o App Attest da Apple. O mural, a busca de docentes, a Companhia agora, o Agora no campus, o aviso de vaga, o relato de erro e o gerador de grades falam com o servidor próprio como o aluno identificado. O fluxo está em [Arquitetura](arquitetura.md#sessão-de-aluno).
 
 - De 5 a 30 segundos depois do login confirmado no Aluno Online (ou na primeira tela que precisar), o app manda a **matrícula e o nome** do login a `/aouerj/v2/students/session`, com um id da instalação e uma atestação sobre exatamente esses campos.
 - **Android:** a atestação é um token da Play Integrity. O servidor manda o Google decifrar o token para saber se o app é o da loja, instalado pela loja, sem modificação, num aparelho íntegro.
 - **iPhone:** é o App Attest. O app cria uma chave nova no Secure Enclave, e a Apple a atesta sobre o hash desses campos. O servidor confere a cadeia de certificados da Apple para saber se o app é o da loja, sem modificação, num iPhone de verdade.
 - **No servidor:** a matrícula e o nome ficam cifrados, com os aparelhos de onde o aluno entrou (um HMAC do id da instalação). O servidor devolve uma sessão, que vale 30 dias sem uso e vai em cada pedido. No aparelho, a sessão fica no cofre, fora do backup.
-- **Quem vê o quê:** com a sessão, o servidor sabe quem escreveu cada mensagem do mural, quem mandou cada relato e quem estava em cada grupo da Companhia. Os outros alunos continuam vendo só o primeiro nome (ou o nome do mural); só a moderação, no admin, vê matrícula e nome, para banir.
+- **Quem vê o quê:** com a sessão, o servidor sabe quem escreveu cada mensagem do mural, quem mandou cada relato, quem estava em cada grupo da Companhia e quem espera vaga em cada turma. Os outros alunos continuam vendo só o primeiro nome (ou o nome do mural); só a moderação, no admin, vê matrícula e nome, para banir.
 - **Banimento:** vale para a conta, em qualquer aparelho. O app mostra até quando e por quê.
 - **Google e Apple:** o pedido não leva senha nem cookies do portal. O Google vê, pela Play Integrity, que o app pediu um veredito. A Apple vê, pelo App Attest, que o app pediu a atestação de uma chave: recebe a chave pública nova e um hash do pedido, sem a matrícula nem o nome.
-- **Sem a atestação** (Android sem a Play, simulador do iPhone): o mural, a busca de docentes, a Companhia agora e o Agora no campus não abrem. O relato de erro ainda chega, pela rota antiga, sem o aluno, e o gerador gera sem a sessão.
+- **Sem a atestação** (Android sem a Play, simulador do iPhone): o mural, a busca de docentes, a Companhia agora e o Agora no campus não abrem, e o aviso de vaga não aparece. O relato de erro ainda chega, pela rota antiga, sem o aluno, e o gerador gera sem a sessão.
 
 ### Para o GitHub (aviso remoto)
 

@@ -12,7 +12,7 @@ Estudantes de graduação da UERJ que já usam o Aluno Online (AO), o portal aca
 
 ## Product Purpose
 
-Aplicativo não oficial e de código aberto (GPLv3) que traduz o Aluno Online em uma interface móvel legível. Consulta notas do período, grade semanal de horários, RID parcial, histórico, currículo, disciplinas universais e detalhes de disciplinas e turmas. Acrescenta o que o portal não tem: progresso no currículo e evolução do CR, plano até a formatura, quanto falta na PF com simulação do CR, controle de faltas, datas de provas e trabalhos com lembretes, gerador de grades de horário, mural de mensagens por turma e mapa offline do campus, além de notificações, widgets e atalhos. O sucesso é o aluno nunca precisar abrir o portal no navegador do celular.
+Aplicativo não oficial e de código aberto (GPLv3) que traduz o Aluno Online em uma interface móvel legível. Consulta notas do período, grade semanal de horários, RID parcial, histórico, currículo, disciplinas universais e detalhes de disciplinas e turmas. Acrescenta o que o portal não tem: progresso no currículo e evolução do CR, plano até a formatura, quanto falta na PF com simulação do CR, controle de faltas, datas de provas e trabalhos com lembretes, gerador de grades de horário, aviso quando abre vaga numa turma lotada, mural de mensagens por turma e mapa offline do campus, além de notificações, widgets e atalhos. O sucesso é o aluno nunca precisar abrir o portal no navegador do celular.
 
 ## Positioning
 

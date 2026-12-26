@@ -1,14 +1,22 @@
 import type { AcademicRecordsPort } from '@root/modules/academics/application/ports';
 import { AppError } from '@root/shared/errors/AppError';
 import type { DemoClock } from '../clock';
-import { UNIVERSALS, subjectDetails } from '../data/catalog';
+import { UNIVERSALS } from '../data/catalog';
 import { enrollmentResult, partialRid } from '../data/enrollment';
 import { curriculum, history } from '../data/history';
 import { grades, schedule } from '../data/schedule';
 import { complementaryActivities, synthesis } from '../data/synthesis';
+import {
+  createDemoSeats,
+  subjectWithSeats,
+  type DemoSeats,
+} from './seatAlerts';
 
 /** As leituras do Aluno Online, respondidas com o aluno fictício. */
-export function createDemoRecords(clock: DemoClock): AcademicRecordsPort {
+export function createDemoRecords(
+  clock: DemoClock,
+  seats: DemoSeats = createDemoSeats(() => clock.now()),
+): AcademicRecordsPort {
   return {
     getGrades: options => clock.respond(grades, options?.signal),
     getHistory: options => clock.respond(() => history(clock), options?.signal),
@@ -22,7 +30,7 @@ export function createDemoRecords(clock: DemoClock): AcademicRecordsPort {
       clock.respond(enrollmentResult, options?.signal),
     getSubjectDetails: (subjectId, options) =>
       clock.respond(() => {
-        const details = subjectDetails(subjectId);
+        const details = subjectWithSeats(subjectId, seats);
         // o portal responde um código desconhecido com uma página que o
         // parser recusa
         if (!details) throw new AppError('PORTAL_LAYOUT_CHANGED');

@@ -1,6 +1,11 @@
 import type { StudentDocument } from '@root/modules/documents/domain/models';
 import type { GradeChange, RidChange } from '../changes';
-import { documentMessage, gradeMessage, ridMessage } from '../messages';
+import {
+  documentMessage,
+  gradeMessage,
+  ridMessage,
+  seatMessage,
+} from '../messages';
 
 const change = (grades: GradeChange['grades']): GradeChange => ({
   subjectId: 'IME02-00001',
@@ -144,6 +149,28 @@ describe('documentMessage', () => {
       publicTitle: title,
       publicBody: 'Toque para ver no AO UERJ.',
       target: 'documents',
+    });
+  });
+});
+
+describe('seatMessage', () => {
+  it('says which class has a seat, without the subject on the lock screen', () => {
+    expect(
+      seatMessage({
+        subjectId: '1388',
+        subjectName: 'Cálculo III',
+        classNumber: 2,
+        available: 40,
+        taken: 39,
+      }),
+    ).toEqual({
+      id: 'seat:1388:2',
+      channel: 'enrollment',
+      title: 'Abriu vaga em Cálculo III',
+      body: 'Turma 2 · 39 de 40 ocupadas. Toque para conferir.',
+      publicTitle: 'Abriu vaga numa turma que você espera',
+      publicBody: 'Toque para ver no AO UERJ.',
+      target: 'subject:1388',
     });
   });
 });

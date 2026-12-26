@@ -24,6 +24,7 @@ import type {
   ErrorReporterPort,
   PortalPagesPort,
 } from '@root/modules/support/application/ports';
+import type { SeatAlertsServerPort } from '@root/modules/seat-alerts/application/ports';
 import type { StudentSessionApiPort } from '@root/modules/trust/application/ports';
 
 /** O teste leve do portal: o status HTTP da página inicial. */
@@ -59,6 +60,8 @@ export type Backend = {
   campus: CampusNowServerPort;
   /** O Agora no campus em segundo plano por push (iPhone). */
   campusPush: CampusPushServerPort;
+  /** O aviso de vaga numa turma lotada. */
+  seatAlerts: SeatAlertsServerPort;
   /** "Avisar quando voltar" por push do servidor (iPhone). */
   portalReturn: PortalReturnServerPort;
   /** O cutucão da verificação no portal (iPhone). */

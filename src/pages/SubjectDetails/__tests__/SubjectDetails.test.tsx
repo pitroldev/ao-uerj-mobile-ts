@@ -50,6 +50,8 @@ jest.mock('@root/app/providers/AppServicesProvider', () => ({
       settled: () => Promise.resolve(),
       getSnapshot: () => mockIdentityState,
     },
+    // o aviso de vaga tem o próprio teste (SeatAlerts.test.tsx)
+    notifications: { seatAlerts: null },
   }),
 }));
 

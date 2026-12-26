@@ -1,6 +1,9 @@
 import type { QueryClient } from '@tanstack/react-query';
 
-import type { AttendedClassesSchedule } from '@root/modules/academics/domain/models';
+import type {
+  AttendedClassesSchedule,
+  SubjectInfo,
+} from '@root/modules/academics/domain/models';
 import { academicKeys } from '@root/modules/academics/presentation/queryKeys';
 import type { IdentityController } from '@root/modules/identity/application/IdentityController';
 
@@ -68,5 +71,34 @@ export function onSavedResourceChange(
       (event.type === 'updated' && event.action.type === 'success') ||
       (event.type === 'added' && event.query.state.data !== undefined);
     if (loaded) listener();
+  });
+}
+
+/**
+ * Avisa quando o app acaba de ler a página de uma disciplina no portal, por
+ * qualquer tela. A cópia que volta do disco e a gravada pelo próprio app não
+ * contam: não são uma leitura de agora.
+ */
+export function onSubjectRead(
+  queryClient: QueryClient,
+  account: () => CacheOwner | null | undefined,
+  listener: (subjectId: string, subject: SubjectInfo) => void,
+): () => void {
+  return queryClient.getQueryCache().subscribe(event => {
+    const owner = account();
+    const [root, scope, period, resource, subjectId] = event.query.queryKey;
+    if (
+      event.type !== 'updated' ||
+      event.action.type !== 'success' ||
+      event.action.manual ||
+      !owner ||
+      root !== 'academics' ||
+      scope !== owner.scope ||
+      period !== owner.period ||
+      resource !== 'subject-details' ||
+      typeof subjectId !== 'string'
+    )
+      return;
+    listener(subjectId, event.query.state.data as SubjectInfo);
   });
 }

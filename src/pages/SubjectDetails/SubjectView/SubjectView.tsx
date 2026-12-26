@@ -6,6 +6,7 @@ import { DrawerNavigationProp } from '@react-navigation/drawer';
 import { RootDrawerParamList } from '@root/routes';
 import { isPortalBlocked } from '@root/modules/academics/presentation/queries';
 import { Prereq, SubjectInfo } from '@root/modules/academics/domain/models';
+import { subjectKey } from '@root/modules/academics/domain/rules/subjectId';
 import { useBackHandler } from '@hooks/useBackHandler';
 import { useHeaderBack } from '@templates/Header';
 import {
@@ -167,6 +168,7 @@ export const SubjectView = ({
   }
 
   const id = subject.id ?? String(code);
+  const name = subject.name || `Disciplina ${id}`;
   const prerequisite = (subject.prerequisite ?? []).filter(
     group => group.length > 0,
   );
@@ -175,7 +177,7 @@ export const SubjectView = ({
   return (
     <>
       <Text variant="titleL" accessibilityRole="header">
-        {subject.name || `Disciplina ${id}`}
+        {name}
       </Text>
       <Properties
         items={[
@@ -223,7 +225,11 @@ export const SubjectView = ({
         }
       >
         {classes.length ? (
-          <ClassesTable classes={classes} />
+          <ClassesTable
+            classes={classes}
+            subjectId={subjectKey(code)}
+            subjectName={name}
+          />
         ) : (
           <Text variant="meta" tone="muted">
             Nenhuma turma disponível
