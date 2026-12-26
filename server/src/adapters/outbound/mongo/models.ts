@@ -8,6 +8,7 @@ import {
 import { IDEA_LIMITS } from '../../../modules/ideas/domain.ts';
 import { MESSAGE_LIMITS } from '../../../modules/mural/domain.ts';
 import { REPORT_LIMITS } from '../../../modules/reports/domain.ts';
+import { SEAT_ALERT_LIMITS } from '../../../modules/seat-alerts/domain.ts';
 import { STUDENT_LIMITS } from '../../../modules/students/domain.ts';
 import { SUGGESTION_LIMITS } from '../../../modules/suggestions/domain.ts';
 
@@ -573,6 +574,61 @@ portalPushDeviceSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
 portalPushDeviceSchema.index({ token: 1 });
 
 /**
+ * Os avisos de vaga (`<aluno>:<disciplina>:<turma>`): quem espera qual turma
+ * e, no iPhone, o token do APNs. O índice TTL apaga em `expiresAt`, 14 dias
+ * depois do pedido.
+ */
+const seatAlertSchema = new mongoose.Schema(
+  {
+    _id: { required: true, type: String },
+    student: { required: true, type: String },
+    subject: { required: true, type: String },
+    name: { required: true, maxlength: SEAT_ALERT_LIMITS.name, type: String },
+    classNumber: { required: true, type: Number },
+    platform: { default: null, type: String, enum: ['ios', null] },
+    token: { default: null, maxlength: 200, type: String },
+    createdAt: { required: true, type: Date },
+    expiresAt: { required: true, type: Date },
+    toldAt: { default: null, type: Date },
+    wokenAt: { default: null, type: Date },
+  },
+  { versionKey: false, bufferCommands: false },
+);
+seatAlertSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
+seatAlertSchema.index({ student: 1 });
+seatAlertSchema.index({ token: 1 });
+
+/**
+ * As vagas de cada disciplina que alguém espera (o código no `_id`), como o
+ * último celular as leu no Aluno Online. Não guarda quem leu.
+ */
+const seatReadingSchema = new mongoose.Schema(
+  {
+    _id: { required: true, type: String },
+    classes: {
+      default: [],
+      type: [
+        new mongoose.Schema(
+          {
+            number: { required: true, type: Number },
+            available: { required: true, type: Number },
+            taken: { required: true, type: Number },
+            openedAt: { default: null, type: Date },
+          },
+          { _id: false },
+        ),
+      ],
+    },
+    readAt: { default: null, type: Date },
+    /** Até quando vale a vez do celular que está lendo. */
+    turnUntil: { default: null, type: Date },
+    expiresAt: { required: true, type: Date },
+  },
+  { versionKey: false, bufferCommands: false },
+);
+seatReadingSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
+
+/**
  * As publicações das atualizações pelo ar: cada manifesto ou diretiva como o
  * CI assinou (o texto exato e a assinatura), sem prazo. Os arquivos ficam em
  * disco (`OTA_DIR`); aqui só os hashes, para a limpeza saber quais guardar.
@@ -756,6 +812,13 @@ export function defineModels(connection: Connection) {
       'PortalPushDevices',
       portalPushDeviceSchema,
       'portalpushdevices',
+    ),
+    // o aviso de vaga: quem espera e o que os celulares leram
+    seatAlerts: connection.model('SeatAlerts', seatAlertSchema, 'seatalerts'),
+    seatReadings: connection.model(
+      'SeatReadings',
+      seatReadingSchema,
+      'seatreadings',
     ),
     otaEntries: connection.model('OtaEntries', otaEntrySchema, 'otaentries'),
     // as sugestões do app que viram issue no GitHub

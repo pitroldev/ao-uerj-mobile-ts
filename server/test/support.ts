@@ -61,6 +61,14 @@ import type {
   ErrorReportRepository,
 } from '../src/modules/reports/ports.ts';
 import type {
+  SeatAlert,
+  SeatReading,
+} from '../src/modules/seat-alerts/domain.ts';
+import type {
+  SeatAlertRepository,
+  SeatReadingRepository,
+} from '../src/modules/seat-alerts/ports.ts';
+import type {
   StoredSession,
   StoredStudent,
 } from '../src/modules/students/domain.ts';
@@ -256,6 +264,7 @@ export function memoryRepositories(clock = manualClock()) {
   const campus = memoryCampusNow();
   const campusStats = memoryDailyStats<CampusStatKey>();
   const portal = memoryPortalAlerts();
+  const seats = memorySeatAlerts();
   const ota = memoryOtaEntries();
 
   return {
@@ -281,6 +290,8 @@ export function memoryRepositories(clock = manualClock()) {
       campusPushDevices: campus.pushDevices,
       portalReturnAlerts: portal.returnAlerts,
       portalPushDevices: portal.pushDevices,
+      seatAlerts: seats.alerts,
+      seatReadings: seats.readings,
       otaEntries: ota.entries,
       ideas: appIdeas.ideas,
       ideaVotes: appIdeas.votes,
@@ -309,6 +320,8 @@ export function memoryRepositories(clock = manualClock()) {
       campusPushDevices: campus.pushDeviceRepository,
       portalReturnAlerts: portal.returnAlertRepository,
       portalPushDevices: portal.pushDeviceRepository,
+      seatAlerts: seats.alertRepository,
+      seatReadings: seats.readingRepository,
       students: people.studentRepository,
       studentSessions: people.sessionRepository,
       otaEntries: ota.repository,
@@ -1009,6 +1022,129 @@ export function memoryPortalAlerts() {
     returnAlertRepository,
     pushDeviceRepository,
   };
+}
+
+/**
+ * O aviso de vaga, como no MongoDB: um aviso por aluno e turma, um dono por
+ * token e a leitura de cada disciplina, sem dizer quem leu.
+ */
+export function memorySeatAlerts() {
+  const copy = <T>(value: T): T => structuredClone(value);
+  const alerts = new Map<string, SeatAlert>();
+  const idOf = ({
+    student,
+    subject,
+    classNumber,
+  }: Pick<SeatAlert, 'student' | 'subject' | 'classNumber'>) =>
+    `${student}:${subject}:${classNumber}`;
+  const valid = (now: Date) =>
+    [...alerts.values()].filter(alert => alert.expiresAt > now);
+  const releaseToken = (student: string, token: string) => {
+    for (const alert of alerts.values())
+      if (alert.student !== student && alert.device?.token === token)
+        alert.device = null;
+  };
+  const alertRepository: SeatAlertRepository = {
+    async listOf(student, now) {
+      return valid(now)
+        .filter(alert => alert.student === student)
+        .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
+        .map(copy);
+    },
+    async listSubjects(now) {
+      return [...new Set(valid(now).map(alert => alert.subject))].sort();
+    },
+    async listReachable(now) {
+      return valid(now)
+        .filter(alert => alert.device)
+        .map(copy);
+    },
+    async put(alert) {
+      if (alert.device) releaseToken(alert.student, alert.device.token);
+      const current = alerts.get(idOf(alert));
+      alerts.set(idOf(alert), {
+        ...copy(alert),
+        toldAt: current?.toldAt ?? null,
+        wokenAt: current?.wokenAt ?? null,
+      });
+    },
+    async remove(alert) {
+      alerts.delete(idOf(alert));
+    },
+    async removeAll(student) {
+      for (const [id, alert] of alerts)
+        if (alert.student === student) alerts.delete(id);
+    },
+    async setDevice(student, device) {
+      releaseToken(student, device.token);
+      for (const alert of alerts.values())
+        if (alert.student === student) alert.device = copy(device);
+    },
+    async forgetDevice(student, token) {
+      for (const alert of alerts.values())
+        if (alert.student === student && alert.device?.token === token)
+          alert.device = null;
+    },
+    async claimTell(alert, now) {
+      const current = alerts.get(idOf(alert));
+      if (!current || current.toldAt?.getTime() !== alert.toldAt?.getTime())
+        return false;
+      current.toldAt = now;
+      return true;
+    },
+    async restoreTell(alert, now) {
+      const current = alerts.get(idOf(alert));
+      if (current?.toldAt?.getTime() === now.getTime())
+        current.toldAt = alert.toldAt;
+    },
+    async markSeen(student, subject, classNumbers, now) {
+      for (const alert of alerts.values())
+        if (
+          alert.student === student &&
+          alert.subject === subject &&
+          classNumbers.includes(alert.classNumber)
+        )
+          alert.toldAt = now;
+    },
+    async claimWake(student, now, since) {
+      let claimed = false;
+      for (const alert of alerts.values())
+        if (
+          alert.student === student &&
+          (alert.wokenAt === null || alert.wokenAt <= since)
+        ) {
+          alert.wokenAt = now;
+          claimed = true;
+        }
+      return claimed;
+    },
+  };
+
+  const readings = new Map<string, SeatReading>();
+  const turns = new Map<string, Date>();
+  const readingRepository: SeatReadingRepository = {
+    async list(subjects) {
+      return new Map(
+        [...readings]
+          .filter(([subject]) => subjects.includes(subject))
+          .map(([subject, reading]) => [subject, copy(reading)]),
+      );
+    },
+    async save(reading) {
+      readings.set(reading.subject, copy(reading));
+      turns.delete(reading.subject);
+    },
+    async claimTurn(subject, { now, readBefore, until }) {
+      const reading = readings.get(subject);
+      const turn = turns.get(subject);
+      if ((reading && reading.readAt > readBefore) || (turn && turn > now))
+        return false;
+      turns.set(subject, until);
+      return true;
+    },
+  };
+
+  return { alerts, readings, alertRepository, readingRepository };
 }
 
 export function memoryStudents() {

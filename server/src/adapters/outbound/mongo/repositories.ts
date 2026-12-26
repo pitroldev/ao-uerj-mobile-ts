@@ -36,6 +36,10 @@ import type {
 } from '../../../modules/students/ports.ts';
 import type { ErrorReportRepository } from '../../../modules/reports/ports.ts';
 import type {
+  SeatAlertRepository,
+  SeatReadingRepository,
+} from '../../../modules/seat-alerts/ports.ts';
+import type {
   IdeaRepository,
   IdeaVoteRepository,
   TrackedIssueRepository,
@@ -70,6 +74,10 @@ import {
   createPortalPushDeviceRepository,
   createReturnAlertRepository,
 } from './portalRepository.ts';
+import {
+  createSeatAlertRepository,
+  createSeatReadingRepository,
+} from './seatAlertRepository.ts';
 import { createSingleUseRepository } from './singleUseRepository.ts';
 import {
   createStudentRepository,
@@ -104,6 +112,8 @@ export type Repositories = {
   campusPushDevices: CampusPushDeviceRepository;
   portalReturnAlerts: ReturnAlertRepository;
   portalPushDevices: PortalPushDeviceRepository;
+  seatAlerts: SeatAlertRepository;
+  seatReadings: SeatReadingRepository;
   otaEntries: OtaEntryRepository;
   ideas: IdeaRepository;
   ideaVotes: IdeaVoteRepository;
@@ -142,6 +152,8 @@ export function createMongoRepositories(models: Models): Repositories {
     portalPushDevices: createPortalPushDeviceRepository(
       models.portalPushDevices,
     ),
+    seatAlerts: createSeatAlertRepository(models.seatAlerts),
+    seatReadings: createSeatReadingRepository(models.seatReadings),
     otaEntries: createOtaEntryRepository(models.otaEntries),
     ideas: createIdeaRepository(models.ideas),
     ideaVotes: createIdeaVoteRepository(models.ideaVotes),

@@ -10,6 +10,7 @@ import type { Ideas } from '../../../../modules/ideas/ports.ts';
 import type { Mural } from '../../../../modules/mural/ports.ts';
 import type { PortalAlerts } from '../../../../modules/portal/ports.ts';
 import type { ErrorReports } from '../../../../modules/reports/ports.ts';
+import type { SeatAlerts } from '../../../../modules/seat-alerts/ports.ts';
 import type { StudentIdentity } from '../../../../modules/students/ports.ts';
 import type { TeacherDirectory } from '../../../../modules/teachers/ports.ts';
 import type { DatabaseHealth } from '../aouerj/status.ts';
@@ -23,6 +24,7 @@ import { companionRoutes } from './companion.ts';
 import { companionWatchRoutes } from './companionWatch.ts';
 import { ideaRoutes } from './ideas.ts';
 import { portalRoutes } from './portal.ts';
+import { seatAlertRoutes } from './seatAlerts.ts';
 import { requireStudent } from './studentAuth.ts';
 import {
   actorOf,
@@ -47,6 +49,7 @@ export function createV2Router({
   companion,
   campusNow,
   portalAlerts,
+  seatAlerts,
   ideas,
   students,
   mural,
@@ -67,6 +70,8 @@ export function createV2Router({
   campusNow: CampusNow;
   /** Os avisos do portal no iPhone (o "Avisar quando voltar" e o cutucão). */
   portalAlerts: PortalAlerts;
+  /** O aviso de vaga nas turmas lotadas, só com a sessão. */
+  seatAlerts: SeatAlerts;
   /** As sugestões do app ("Sugerir uma ideia"), só com a sessão. */
   ideas: Ideas;
   students: StudentIdentity;
@@ -205,6 +210,18 @@ export function createV2Router({
   routes.use(
     portalRoutes({
       portalAlerts,
+      withDatabase,
+      session: requireStudentSession,
+      studentLimit: perKeyLimit(companionLimits.perMember, (req: Request) =>
+        req.res ? actorOf(req.res)?.studentId : undefined,
+      ),
+    }),
+  );
+
+  // o aviso de vaga: só com a sessão, contado por aluno
+  routes.use(
+    seatAlertRoutes({
+      seatAlerts,
       withDatabase,
       session: requireStudentSession,
       studentLimit: perKeyLimit(companionLimits.perMember, (req: Request) =>
