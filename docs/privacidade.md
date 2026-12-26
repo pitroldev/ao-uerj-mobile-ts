@@ -1,6 +1,6 @@
 # Política de privacidade do AO UERJ
 
-**Última atualização:** 19 de novembro de 2026
+**Última atualização:** 26 de dezembro de 2026
 
 O AO UERJ é um app não oficial e de código aberto para alunos da UERJ. Ele não tem vínculo com a universidade e usa a sua conta do Aluno Online. Esta política explica o que fica no seu celular, o que vai para o servidor do app, quem vê cada coisa e por quanto tempo. Ela vale para o app no Android, distribuído pela Google Play, e no iPhone, distribuído pela App Store.
 
@@ -84,10 +84,13 @@ No Android, o próprio celular faz isso, e nada vai ao servidor.
 Quando você avisa algo sobre o campus (por exemplo, "elevadores parados no hall do bloco C"), o app manda o tipo, a situação e o lugar, escolhidos de listas prontas, sem texto livre. Também vão as suas respostas "Continua" e "Acabou", os "Valeu", os "Não é verdade" e quais avisos você viu, para contar quantos alunos viram cada um.
 
 - Os outros alunos veem o aviso sem saber quem avisou. A moderação vê quem foi.
+- **"Pedir atualização" e "Me avise":** o servidor guarda o pedido ligado à sua conta, com a hora e o prazo (15 minutos para a atualização, 30 para o "Me avise"), para levar a resposta até você. Os outros alunos veem só quantas pessoas pediram uma atualização. O pedido some quando você cancela ou até 30 minutos depois do prazo.
+- **Tempo na fila do bandejão:** quando você toca em "Entrei na fila" e em "Fui atendido", o servidor guarda os dois horários com um código calculado a partir da sua conta, do dia e do turno, sem o seu nome nem a sua matrícula. Esse código evita contar a mesma pessoa duas vezes. Os outros alunos veem só o tempo estimado, quando há pelo menos três medições. Você pode cancelar a medição ou removê-la logo depois de terminar. A que não termina some em cerca de 1 hora e meia, e a terminada fica 30 dias, para mostrar o tempo de espera de cada horário.
 - O app não usa a sua localização: o "no seu caminho" sai da sua grade, no celular, e a grade não vai para o servidor.
-- **Avisos com o app fechado, no iPhone:** com os avisos do Agora no campus ligados, o app manda ao servidor o código de notificação deste iPhone, criado pela Apple, ligado à sua conta. O servidor usa esse código para avisar quando o seu aviso é confirmado, quantos agradeceram quando ele acaba e quando o seu nível sobe, e para acordar o app de vez em quando enquanto há aviso confirmado no campus. Quem decide se pergunta "ainda está lá?" é o seu celular, com a sua grade. O código sai do servidor quando você desliga esses avisos ou sai da conta, e some sozinho depois de 30 dias sem o app abrir. No Android, o próprio celular olha a lista, e nada disso vai ao servidor.
+- **Avisos com o app fechado, no iPhone:** com os avisos do Agora no campus ligados, o app manda ao servidor o código de notificação deste iPhone, criado pela Apple, ligado à sua conta. O servidor usa esse código para avisar quando o seu aviso é confirmado, quantos agradeceram quando ele acaba, quando chega a resposta do que você pediu e quando o seu nível sobe, e para acordar o app de vez em quando enquanto há aviso confirmado no campus. Quem decide se pergunta "ainda está lá?" é o seu celular, com a sua grade. O código sai do servidor quando você desliga esses avisos ou sai da conta, e some sozinho depois de 30 dias sem o app abrir. No Android, o próprio celular olha a lista, sem esse código.
 - Os seus pontos e o seu nível ficam na sua conta, no servidor, e ninguém mais os vê.
-- Os avisos ficam 70 dias, para o resumo do mês anterior. As respostas, os "Valeu", as denúncias e o que você viu somem cerca de 2 dias depois do fim do aviso. As contagens do dia de cada aluno somem em 3 dias. Os pontos ficam enquanto a conta existir.
+- Para saber se essas funções ajudam, contamos por dia quantos pedidos, "Me avise" e medições houve e quantos tiveram resposta, sem nome nem matrícula nessas contagens.
+- Os avisos ficam 70 dias, para o resumo do mês anterior. As respostas, os "Valeu", as denúncias e o que você viu somem cerca de 2 dias depois do fim do aviso. As contagens do dia de cada aluno somem em 3 dias. Os pontos ficam enquanto a conta existir. No celular, a última lista de avisos fica até 30 minutos, para abrir sem internet.
 
 ### Relato de erro
 
@@ -153,6 +156,9 @@ O servidor do app registra cada pedido sem o IP, sem o User-Agent e sem o conte�
 | "Avisar quando voltar" no iPhone                     | servidor           | até avisar, você cancelar ou sair, ou 3 dias                    |
 | Avisos do Agora no campus                            | servidor           | 70 dias                                                         |
 | Respostas, "Valeu", denúncias e o que você viu       | servidor           | cerca de 2 dias depois do fim do aviso                          |
+| "Pedir atualização" e "Me avise"                     | servidor           | até você cancelar, ou até 30 minutos depois do prazo            |
+| Tempo na fila do bandejão, sem terminar              | servidor           | cerca de 1 hora e meia, ou até você cancelar                    |
+| Tempo na fila do bandejão, terminado                 | servidor           | 30 dias                                                         |
 | Pontos e nível do Agora no campus                    | servidor           | enquanto a conta existir                                        |
 | Sugestões e pedidos somados                          | servidor           | enquanto a conta existir, ou até você pedir a exclusão          |
 | Sugestão publicada (sem identificação)               | GitHub, público    | enquanto o repositório existir                                  |

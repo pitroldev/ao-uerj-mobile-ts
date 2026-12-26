@@ -25,6 +25,7 @@ O cache acadêmico persistido tem dono explícito (a conta), e a interface conse
 | ----------------------------------------------------------------------------------------------------------- | ----------------- |
 | Grade, notas, histórico, currículo, Síntese da Formação, disciplinas universais e atividades complementares | 180 dias          |
 | RID e detalhes de disciplinas                                                                               | 7 dias            |
+| A última lista do Agora no campus, sem os pedidos, os alertas e a medição do aluno                          | 30 minutos        |
 
 - A cópia antiga, sem cifra, é lida uma vez na atualização e apagada na primeira gravação.
 - Sem o cofre (módulo nativo ausente), o cache segue no AsyncStorage, sem criptografia, com validade de sete dias para tudo.
@@ -95,7 +96,10 @@ O backend é o [`server/`](../server/README.md), em `pitrol.dev`. O que ele guar
   - Uma espera sem grupo fica até 40 minutos depois do horário e um grupo formado até duas horas depois. As denúncias ficam por 30 dias e as contagens diárias, por 183 dias. Um bloqueio guarda o par de contas sem prazo automático.
   - O horário sugerido é calculado no aparelho. O pedido não leva a grade, trajeto por GPS ou texto livre. O app mantém a consulta detalhada apenas em memória.
 - **Agora no campus:** o tipo, a situação e o lugar, de listas prontas, sem texto livre, mais as respostas, os "Valeu", os "Não é verdade" e os avisos vistos. O "no seu caminho" sai da grade, no aparelho; a grade não vai para o servidor.
-- **Avisos no aparelho:** os avisos são opt-in e montados no aparelho. Os do portal consultam só o portal. No Android, a Companhia consulta o próprio pedido e o Agora no campus lê os avisos, ambos com a sessão de aluno. No iPhone, a Companhia vincula o token de push ao pedido se o aluno pedir o aviso de formação. O servidor descarta o token após avisar, cancelar ou vencer o pedido. Os avisos do Agora no campus registram o token enquanto estão ligados (30 dias sem renovação, ou até desligar ou sair da conta); o filtro do "ainda está lá?" segue no aparelho, e a grade não vai ao servidor.
+  - Um pedido de atualização (15 minutos) ou "Me avise" (30 minutos) fica ligado ao aluno e some ao cancelar ou até 30 minutos depois do prazo. Os outros alunos veem só quantos pediram.
+  - A medição de fila guarda o início e o fim com um hash do aluno, do dia e do turno. É um pseudônimo, não um dado anônimo. A incompleta some em 91 minutos e a concluída, em 30 dias.
+  - As contagens de uso por dia não têm aluno e ficam 183 dias.
+- **Avisos no aparelho:** os avisos são opt-in e montados no aparelho. Os do portal consultam só o portal. No Android, a Companhia consulta o próprio pedido e o Agora no campus lê os avisos, ambos com a sessão de aluno. No iPhone, a Companhia vincula o token de push ao pedido se o aluno pedir o aviso de formação. O servidor descarta o token após avisar, cancelar ou vencer o pedido. Os avisos do Agora no campus registram o token enquanto estão ligados (30 dias sem renovação, ou até desligar ou sair da conta), e a resposta de um pedido ou alerta chega por ele; o filtro do "ainda está lá?" segue no aparelho, e a grade não vai ao servidor.
 
 ### Identificação do aluno
 
