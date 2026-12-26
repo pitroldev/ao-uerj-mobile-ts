@@ -92,6 +92,7 @@ const NOTICE_TITLE: Record<
     stopped: 'Elevadores: todos parados',
   },
   ru: {
+    no_queue: 'Bandejão sem fila',
     short_queue: 'Fila pequena no bandejão',
     long_queue: 'Fila grande no bandejão',
     closed: 'Bandejão fechado',

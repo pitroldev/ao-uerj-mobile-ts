@@ -80,9 +80,11 @@ test('the connection opens on the old collections, with the indexes the queries 
     [
       'campusanswers',
       'campusdays',
+      'campusmeasurements',
       'campusnotices',
       'campuspeople',
       'campuspushdevices',
+      'campussubscriptions',
       'companionblocks',
       'companioncalls',
       'companioncallwatches',
@@ -132,6 +134,23 @@ test('the connection opens on the old collections, with the indexes the queries 
     { createdAt: -1 },
   ]);
   assert.deepEqual(await indexesOf(models.campusAnswers), [{ purgeAt: 1 }]);
+  assert.deepEqual(await indexesOf(models.campusSubscriptions), [
+    { student: 1, expiresAt: 1 },
+    { channel: 1, answeredAt: 1, expiresAt: 1 },
+    { eventId: 1 },
+    { purgeAt: 1 },
+  ]);
+  assert.deepEqual(await indexesOf(models.campusMeasurements), [
+    { finishedAt: 1 },
+    { purgeAt: 1 },
+  ]);
+  for (const model of [models.campusSubscriptions, models.campusMeasurements]) {
+    const indexes = await model.collection.indexes();
+    assert.equal(
+      indexes.find(index => 'purgeAt' in index.key)?.expireAfterSeconds,
+      0,
+    );
+  }
   assert.deepEqual(await indexesOf(models.campusPeople), []);
   assert.deepEqual(await indexesOf(models.campusDays), [
     { purgeAt: 1 },

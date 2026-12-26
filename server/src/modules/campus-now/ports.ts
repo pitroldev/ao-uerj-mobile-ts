@@ -1,3 +1,4 @@
+import type { CampusLive, WaitCommand, WaitSummary } from './activity.ts';
 import type { PushDevice } from '../../shared/push.ts';
 import type { StudentActor } from '../students/ports.ts';
 import type { CampusPushDevice } from './push.ts';
@@ -97,6 +98,13 @@ export type Moderation = {
 /** Porta de entrada: Agora no campus. Toda ação vem de um aluno identificado. */
 export interface CampusNow {
   list(actor: StudentActor): Promise<NowList>;
+  live(actor: StudentActor): Promise<CampusLive>;
+  watch(
+    source: string,
+    enabled: boolean,
+    actor: StudentActor,
+  ): Promise<CampusLive>;
+  wait(actor: StudentActor, command?: WaitCommand): Promise<WaitSummary>;
   /**
    * Avisa. Igual a um que já vale, vira a confirmação dele; outra situação
    * no mesmo lugar encerra a anterior.
@@ -187,7 +195,11 @@ export interface NoticeRepository {
   /** Os criados entre `from` e `to` (o resumo do campus). */
   listCreated(from: Date, to: Date): Promise<Notice[]>;
   /** Mais um "Continua", empurrando o fim para `expiresAt` (nunca para trás). */
-  addConfirmation(id: string, expiresAt: Date): Promise<Notice | null>;
+  addConfirmation(
+    id: string,
+    expiresAt: Date,
+    now: Date,
+  ): Promise<Notice | null>;
   /** Marca a primeira confirmação; `false` se já tinha. */
   markFirstConfirmed(id: string, now: Date): Promise<boolean>;
   addEnd(id: string): Promise<Notice | null>;

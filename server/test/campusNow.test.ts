@@ -1,3 +1,4 @@
+import { memoryCampusActivity } from './memoryCampusActivity.ts';
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { after, test } from 'node:test';
@@ -259,6 +260,7 @@ function campus(start = MONDAY) {
   const clock = manualClock(start);
   const memory = memoryCampusNow();
   const service = createCampusNow({
+    activity: memoryCampusActivity(),
     notices: memory.noticeRepository,
     answers: memory.answerRepository,
     contributors: memory.contributorRepository,
@@ -441,7 +443,7 @@ test('three "Não é verdade" take the notice down and the reporter loses points
   assert.equal(await service.removeByModerator('nope'), 'gone');
 
   // os pontos nunca ficam negativos
-  const fresh = await service.report(floor('power', 'no_ac'), lucas);
+  const fresh = await service.report(floor('power', 'no_power'), lucas);
   await memory.contributorRepository.add('lucas', { points: -100 });
   await service.removeByModerator(fresh.notice.id);
   assert.equal(memory.people.get('lucas')?.points, 0);
@@ -493,7 +495,10 @@ test('only the first notices and answers of the day give points, and the day has
     answered.push(
       (await service.answer(notice.id, 'confirm', lucas)).you.earned,
     );
-  const posted = await service.report(floor('power', 'no_ac', 'B', '1'), ana);
+  const posted = await service.report(
+    floor('power', 'no_power', 'B', '1'),
+    ana,
+  );
   answered.push(
     (await service.answer(posted.notice.id, 'confirm', lucas)).you.earned,
   );
@@ -559,7 +564,7 @@ test('the student sees the points, the week and the notices of today', async () 
   await service.thank(posted.notice.id, lucas);
   await service.seen([posted.notice.id], lucas);
   clock.advance(MINUTE);
-  const removed = await service.report(floor('power', 'no_ac'), marina);
+  const removed = await service.report(floor('power', 'no_power'), marina);
   await service.removeByModerator(removed.notice.id);
   const you = await service.you(marina);
   assert.equal(you.counts.notices, 3);
@@ -769,9 +774,9 @@ test('two students post, confirm, thank, see and read their week over HTTP', asy
   const posted = await call('POST', `${BASE}/notices`, {
     headers: marinaIn.headers,
     json: {
-      kind: 'access',
-      status: 'room_locked',
-      place: { type: 'room', block: 'B', floor: '6', room: '6019' },
+      kind: 'power',
+      status: 'no_power',
+      place: { type: 'floor', block: 'B', floor: '6' },
     },
   });
   assert.equal(posted.status, 201);
@@ -805,10 +810,9 @@ test('two students post, confirm, thank, see and read their week over HTTP', asy
   assert.equal(seenByLucas.views, null);
   assert.equal(seenByLucas.thanks, null);
   assert.deepEqual(seenByLucas.place, {
-    type: 'room',
+    type: 'floor',
     block: 'B',
     floor: '6',
-    room: '6019',
   });
   assert.equal(typeof seenByLucas.createdAt, 'string');
 
@@ -869,7 +873,7 @@ test('two students post, confirm, thank, see and read their week over HTTP', asy
   });
   assert.equal(community.status, 200);
   assert.match(community.body.week.from, /^\d{4}-\d{2}-\d{2}$/);
-  assert.equal(community.body.month.problems[0].kind, 'access');
+  assert.equal(community.body.month.problems[0].kind, 'power');
   assert.equal(community.body.month.problems[0].block, 'B');
 
   // "Já resolveu"
@@ -966,4 +970,178 @@ test('the admin tab lists the flagged notices with the reporter and takes them d
     form: { csrf, prazo: '7', motivo: 'Avisos falsos' },
   });
   assert.equal(memory.data.campusNotices.get(id)?.removedBy, 'ban');
+});
+
+const meal = (status: NoticeRequest['status']): NoticeRequest => ({
+  kind: 'ru',
+  status,
+  place: { type: 'ru' },
+});
+test('temporary requests are grouped anonymously and resolve once, only on independent confirmation', async () => {
+  const { clock, service } = campus();
+  const initial = await service.watch('ru', true, ana);
+  clock.advance(MINUTE);
+  const duplicate = await service.watch('ru', true, ana);
+  assert.deepEqual(initial, duplicate);
+  assert.equal((await service.watch('ru', true, bia)).requesters, 2);
+  assert.deepEqual(await service.live(marina), { requesters: 2, watches: [] });
+  assert.equal('student' in initial.watches[0], false);
+  await service.watch('ru', false, bia);
+  const first = await service.report(meal('long_queue'), marina);
+  assert.equal((await service.live(ana)).watches[0].answeredAt, null);
+  const { notice } = await service.answer(first.notice.id, 'confirm', lucas);
+  assert.equal(notice.lastConfirmedAt?.getTime(), MONDAY + MINUTE);
+  const response = await service.live(ana);
+  assert.equal(response.requesters, 0);
+  assert.equal(response.watches[0].noticeId, notice.id);
+  assert.equal((await service.live(bia)).watches.length, 0);
+  assert.equal(await code(service.watch('ru', true, bia)), 'already_updated');
+  clock.advance(MINUTE);
+  await service.answer(first.notice.id, 'confirm', bia);
+  assert.deepEqual(await service.live(ana), response);
+});
+test('a pending queue change keeps the confirmed report. Closing, expiry and a single vote are not improvements', async () => {
+  const { clock, service } = campus();
+  const first = await service.report(meal('long_queue'), marina);
+  await service.answer(first.notice.id, 'confirm', lucas);
+  await service.watch(first.notice.id, true, ana);
+  clock.advance(MINUTE);
+  const next = await service.report(meal('no_queue'), bia);
+  assert.equal(next.replaced, null);
+  assert.equal((await service.list(ana)).notices.length, 2);
+  assert.equal((await service.live(ana)).watches[0].answeredAt, null);
+  const second = await service.report(meal('no_queue'), lucas);
+  assert.equal(second.replaced, first.notice.id);
+  assert.deepEqual(
+    (await service.list(ana)).notices.map(n => n.status),
+    ['no_queue'],
+  );
+  assert.match((await service.live(ana)).watches[0].message!, /sem fila/i);
+  clock.advance(16 * MINUTE);
+  await service.watch('ru', true, marina);
+  clock.advance(15 * MINUTE);
+  await service.report(meal('closed'), lucas);
+  await service.report(meal('closed'), bia);
+  assert.equal((await service.live(marina)).watches[0].answeredAt, null);
+});
+test('gate, power and lift recovery need three independent ends. Restroom problems coexist', async () => {
+  const { service } = campus();
+  const gate: NoticeRequest = {
+    kind: 'access',
+    status: 'gate_closed',
+    place: { type: 'gate', gate: 'portao-metro' },
+  };
+  for (const [i, r] of [
+    gate,
+    lift('stopped'),
+    floor('power', 'no_power'),
+  ].entries()) {
+    const { notice } = await service.report(r, marina);
+    await service.answer(notice.id, 'confirm', lucas);
+    await service.watch(notice.id, true, ana);
+    await service.answer(notice.id, 'end', lucas);
+    await service.answer(notice.id, 'end', bia);
+    assert.equal(
+      (await service.live(ana)).watches.filter(w => w.message).length,
+      i,
+    );
+    await service.answer(notice.id, 'end', { studentId: 'outra' });
+    assert.equal(
+      (await service.live(ana)).watches.filter(w => w.message).length,
+      i + 1,
+    );
+  }
+  const water = await service.report(floor('restroom', 'no_water'), lucas);
+  const closed = await service.report(floor('restroom', 'closed'), ana);
+  assert.equal(closed.replaced, null);
+  await service.answer(closed.notice.id, 'end', ana);
+  assert.deepEqual(
+    (await service.list(ana)).notices.map(n => n.id),
+    [water.notice.id],
+  );
+  for (const [kind, status] of [
+    ['power', 'no_ac'],
+    ['power', 'no_outlets'],
+    ['internet', 'wifi_slow'],
+    ['access', 'ramp_closed'],
+    ['restroom', 'no_paper'],
+  ] as const)
+    assert.equal(
+      await code(service.report(floor(kind, status), marina)),
+      'invalid_request',
+    );
+});
+test('server clock bounds the wait, aggregates at three, ignores retries and supports withdrawal', async () => {
+  const { service, clock } = campus();
+  for (const actor of [ana, bia, lucas]) await service.wait(actor, 'start');
+  assert.equal(await code(service.wait(ana, 'finish')), 'wait_short');
+  clock.advance(5 * MINUTE);
+  await service.wait(ana, 'finish');
+  clock.advance(MINUTE);
+  assert.equal(
+    (await service.wait(ana, 'finish')).finishedAt,
+    MONDAY + 5 * MINUTE,
+  );
+  assert.equal((await service.wait(bia, 'finish')).estimate, null);
+  clock.advance(MINUTE);
+  const summary = await service.wait(lucas, 'finish');
+  assert.deepEqual(summary.estimate, { low: 5, high: 7, samples: 3 });
+  assert.equal((await service.wait(marina)).startedAt, null);
+  await service.wait(marina, 'start');
+  assert.equal((await service.wait(marina, 'cancel')).startedAt, null);
+  clock.advance(DAY);
+  assert.deepEqual((await service.wait(marina)).history, [
+    { weekday: 1, minute: 14 * 60, minutes: 6, samples: 3 },
+  ]);
+  await service.wait(marina, 'start');
+  clock.advance(2 * MINUTE);
+  await service.wait(marina, 'finish');
+  assert.equal((await service.wait(marina, 'withdraw')).startedAt, null);
+});
+test('legacy lists never receive no_queue, current lists include watches and timestamps', async () => {
+  const { call, signIn } = await serve();
+  const { headers } = await signIn('201810012345', 'MARINA COSTA');
+  const peer = await signIn('201910054321', 'LUCAS SOUZA');
+  assert.equal(
+    (
+      await call('POST', BASE + '/watch', {
+        headers,
+        json: { source: 'ru', enabled: true },
+      })
+    ).body.requesters,
+    1,
+  );
+  assert.equal(
+    (
+      await call('POST', BASE + '/watch', {
+        headers,
+        json: { source: 'bogus', enabled: true },
+      })
+    ).status,
+    400,
+  );
+  assert.equal(
+    (
+      await call('POST', BASE + '/wait', {
+        headers,
+        json: { command: 'start' },
+      })
+    ).status,
+    200,
+  );
+  assert.equal(
+    typeof (await call('GET', BASE + '/wait', { headers })).body.startedAt,
+    'number',
+  );
+  await call('POST', BASE + '/notices', { headers, json: meal('no_queue') });
+  await call('POST', BASE + '/notices', {
+    headers: peer.headers,
+    json: meal('no_queue'),
+  });
+  assert.equal((await call('GET', BASE, { headers })).body.notices.length, 0);
+  const list = (await call('GET', BASE + '?live=1', { headers })).body;
+  assert.equal(list.notices[0].status, 'no_queue');
+  assert.equal(typeof list.notices[0].lastConfirmedAt, 'string');
+  assert.equal(list.live.requesters, 0);
+  assert.equal(list.live.watches[0].noticeId, list.notices[0].id);
 });

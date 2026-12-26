@@ -71,6 +71,7 @@ function toNotice(doc: NoticeDoc): Notice {
     createdAt: doc.createdAt,
     expiresAt: doc.expiresAt,
     firstConfirmedAt: doc.firstConfirmedAt ?? null,
+    lastConfirmedAt: doc.lastConfirmedAt ?? doc.firstConfirmedAt ?? null,
     endedAt: doc.endedAt ?? null,
     endedBy: doc.endedBy ?? null,
     removedAt: doc.removedAt ?? null,
@@ -175,13 +176,16 @@ export function createNoticeRepository(
             .exec(),
         ),
       ),
-    addConfirmation: (id, expiresAt) =>
+    addConfirmation: (id, expiresAt, now) =>
       guarded(async () =>
         one(
           await model
             .findOneAndUpdate(
-              { _id: id },
-              { $inc: { confirmations: 1 }, $max: { expiresAt } },
+              { _id: id, ...active(now) },
+              {
+                $inc: { confirmations: 1 },
+                $max: { expiresAt, lastConfirmedAt: now },
+              },
               AFTER,
             )
             .lean<NoticeDoc>(),

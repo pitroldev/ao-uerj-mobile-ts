@@ -12,6 +12,7 @@ import {
   NOTICE_KINDS,
   SEEN_LIMIT,
   STATUS_IDS,
+  retired,
   type NoticeView,
 } from '../../../../modules/campus-now/domain.ts';
 import type {
@@ -27,6 +28,8 @@ import type {
   CampusNoticeResponse,
   CampusNoticeResultResponse,
   CampusNowResponse,
+  CampusLive,
+  WaitSummary,
   CampusPushStatusResponse,
   CampusYouResponse,
   OkResponse,
@@ -76,6 +79,14 @@ const noticeSchema = body({
   place: placeSchema,
 });
 
+const watchSchema = body({
+  source: z.union([z.literal('ru'), z.string().regex(NOTICE_ID)]),
+  enabled: z.boolean(),
+});
+const waitSchema = body({
+  command: z.enum(['start', 'finish', 'cancel', 'withdraw']),
+});
+
 const answerSchema = body({
   answer: enumField('answer', ['confirm', 'end'] as const),
 });
@@ -115,6 +126,7 @@ function toCampusNotice(view: NoticeView): CampusNotice {
     status: view.status,
     place: view.place,
     createdAt: iso(view.createdAt),
+    lastConfirmedAt: view.lastConfirmedAt ? iso(view.lastConfirmedAt) : null,
     expiresAt: iso(view.expiresAt),
     state: view.state,
     confirmations: view.confirmations,
@@ -174,14 +186,55 @@ export function campusNowRoutes({
   const routes = express.Router();
 
   routes.get('/campus-now', session, withDatabase, async (req, res) => {
-    const list = await campusNow.list(actor(res));
+    // As versões anteriores rejeitam a lista inteira ao ler uma situação desconhecida.
+    const current = req.query.live === '1';
+    const [list, live] = await Promise.all([
+      campusNow.list(actor(res)),
+      current ? campusNow.live(actor(res)) : undefined,
+    ]);
     noStore(res).json({
-      notices: list.notices.map(toCampusNotice),
+      live,
+      notices: list.notices
+        .filter(n =>
+          current ? !retired.has(n.status) : n.status !== 'no_queue',
+        )
+        .map(toCampusNotice),
       helpersToday: list.helpersToday,
       you: list.you,
     } satisfies CampusNowResponse);
   });
 
+  routes.post(
+    '/campus-now/watch',
+    session,
+    studentLimit,
+    withDatabase,
+    async (req, res) => {
+      const { source, enabled } = parse(watchSchema, req.body);
+      noStore(res).json(
+        (await campusNow.watch(
+          source,
+          enabled,
+          actor(res),
+        )) satisfies CampusLive,
+      );
+    },
+  );
+  routes.get('/campus-now/wait', session, withDatabase, async (_req, res) => {
+    noStore(res).json((await campusNow.wait(actor(res))) satisfies WaitSummary);
+  });
+  routes.post(
+    '/campus-now/wait',
+    session,
+    studentLimit,
+    withDatabase,
+    async (req, res) => {
+      const { command } = parse(waitSchema, req.body);
+      noStore(res).json(
+        (await campusNow.wait(actor(res), command)) satisfies WaitSummary,
+      );
+    },
+  );
   routes.post(
     '/campus-now/notices',
     session,
@@ -265,7 +318,9 @@ export function campusNowRoutes({
       you: summary.you,
       counts: summary.counts,
       week: summary.week,
-      today: summary.today.map(toCampusNotice),
+      today: summary.today
+        .filter(n => req.query.live === '1' || n.status !== 'no_queue')
+        .map(toCampusNotice),
     } satisfies CampusYouResponse);
   });
 

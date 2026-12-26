@@ -90,11 +90,13 @@ test('the place goes flat into the database and comes back, and the states chang
   // o fim só vai para a frente
   const pushed = new Date(now.getTime() + 3 * 60 * MINUTE);
   assert.equal(
-    (await notices.addConfirmation(notice.id, pushed))?.expiresAt.getTime(),
+    (
+      await notices.addConfirmation(notice.id, pushed, now)
+    )?.expiresAt.getTime(),
     pushed.getTime(),
   );
   assert.equal(
-    (await notices.addConfirmation(notice.id, now))?.expiresAt.getTime(),
+    (await notices.addConfirmation(notice.id, now, now))?.expiresAt.getTime(),
     pushed.getTime(),
   );
   assert.equal(await notices.markFirstConfirmed(notice.id, now), true);
@@ -254,12 +256,16 @@ test('the list, the student, the summary, the flagged and the day are read by in
 test('two answers of the same student at once count once, through the use cases', async () => {
   const { repositories } = await open();
   const service = createCampusNow({
+    activity: repositories.campusActivity,
     notices: repositories.campusNotices,
     answers: repositories.campusAnswers,
     contributors: repositories.campusPeople,
     days: repositories.campusDays,
   });
-  const posted = await service.report(room, { studentId: 'marina' });
+  const posted = await service.report(
+    { kind: 'ru', status: 'short_queue', place: { type: 'ru' } },
+    { studentId: 'marina' },
+  );
   const results = await Promise.allSettled([
     service.answer(posted.notice.id, 'confirm', { studentId: 'lucas' }),
     service.answer(posted.notice.id, 'confirm', { studentId: 'lucas' }),
@@ -383,4 +389,55 @@ test('the notices that ended with thanks in the window, until the reporter is to
     (await notices.listThanksPending(since, now)).map(item => item.id),
     [expired.id],
   );
+});
+
+test('temporary watches and anonymous wait samples survive a service restart without duplicate claims', async () => {
+  const { repositories } = await open();
+  const repo = repositories.campusActivity;
+  const now = Date.now();
+  const interest = {
+    id: 'first',
+    reason: 'request',
+    source: 'ru',
+    channel: 'request',
+    student: 'user',
+    label: 'Bandejão',
+    startedAt: now,
+    expiresAt: now + 60000,
+    answeredAt: null,
+    message: null,
+    noticeId: null,
+  } as const;
+  await Promise.all([
+    repo.subscribe(interest),
+    repo.subscribe({ ...interest, id: 'second' }),
+  ]);
+  assert.equal(await repo.requests(now), 1);
+  const event = {
+    channels: ['request'],
+    noticeId: 'meal',
+    answeredAt: now + 1,
+    message: 'Sem fila',
+  };
+  await Promise.all(
+    ['one', 'two'].map(eventId => repo.resolve({ ...event, eventId })),
+  );
+  assert.equal(
+    (await repo.recipients('one')).length +
+      (await repo.recipients('two')).length,
+    1,
+  );
+  assert.equal((await repo.mine('user', now))[0].message, 'Sem fila');
+  await repo.cancel('user', 'ru');
+  assert.deepEqual(await repo.mine('user', now), []);
+  const timer = { key: 'k', startedAt: now, finishedAt: null };
+  await Promise.all([repo.start(timer), repo.start(timer)]);
+  assert.deepEqual(await repo.measurement(['k']), timer);
+  assert.equal(await repo.finish('k', now, now + 60000), true);
+  assert.equal(await repo.finish('k', now, now + 65000), false);
+  const samples = await repo.samples(now);
+  assert.equal(samples.length, 1);
+  assert.equal('key' in samples[0], false);
+  await repo.forget('k', now, now + 60000);
+  assert.deepEqual(await repo.samples(now), []);
 });

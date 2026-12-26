@@ -1,3 +1,4 @@
+import { memoryCampusActivity } from './memoryCampusActivity.ts';
 import assert from 'node:assert/strict';
 import { generateKeyPairSync, randomBytes } from 'node:crypto';
 import http2, {
@@ -109,6 +110,7 @@ function campusAt(start = MONDAY, push: PushSender | null = null) {
   const memory = memoryCampusNow();
   const errors: unknown[] = [];
   const campus = createCampusNow({
+    activity: memoryCampusActivity(),
     notices: memory.noticeRepository,
     answers: memory.answerRepository,
     contributors: memory.contributorRepository,
@@ -635,4 +637,28 @@ test('the routes without the APNs key: available false and 503 to register', asy
   });
   assert.equal(refused.status, 503);
   assert.equal(refused.body.error, 'push_unavailable');
+});
+
+test('a confirmed answer sends one alert to the requester and respects its original expiration', async () => {
+  const push = fakePush();
+  const { campus, clock } = campusAt(MONDAY, push.sender);
+  await campus.registerPush(DEVICE, ana);
+  const { watches } = await campus.watch('ru', true, ana);
+  const posted = await campus.report(
+    { kind: 'ru', status: 'long_queue', place: { type: 'ru' } },
+    marina,
+  );
+  await settle();
+  assert.equal(push.alerts.length, 0);
+  clock.advance(MINUTE);
+  await campus.answer(posted.notice.id, 'confirm', lucas);
+  await campus.answer(posted.notice.id, 'confirm', { studentId: 'rafaela' });
+  await settle();
+  assert.equal(push.alerts.length, 1);
+  const update = push.alerts[0];
+  assert.equal(update.message.title, 'Responderam ao seu pedido');
+  assert.equal(update.message.collapseId, `campus-once-${watches[0].id}`);
+  assert.equal(update.message.expiresAt.getTime(), MONDAY + 15 * MINUTE);
+  assert.equal(update.message.target, 'campus');
+  assert.equal(update.device.token, TOKEN);
 });

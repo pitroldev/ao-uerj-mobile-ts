@@ -40,6 +40,7 @@ export const STATUSES = {
     stopped: { place: 'elevators', minutes: 180 },
   },
   ru: {
+    no_queue: { place: 'ru', minutes: 15 },
     short_queue: { place: 'ru', minutes: 30 },
     long_queue: { place: 'ru', minutes: 30 },
     closed: { place: 'ru', minutes: 120 },
@@ -186,6 +187,7 @@ export type Notice = {
   createdAt: Date;
   expiresAt: Date;
   firstConfirmedAt: Date | null;
+  lastConfirmedAt?: Date | null;
   endedAt: Date | null;
   endedBy: EndedBy | null;
   removedAt: Date | null;
@@ -400,6 +402,7 @@ export function planNotice(
       ),
     ),
     firstConfirmedAt: null,
+    lastConfirmedAt: null,
     endedAt: null,
     endedBy: null,
     removedAt: null,
@@ -410,6 +413,20 @@ export function planNotice(
     purgeAt: new Date(created + NOTICE_RETENTION_MS),
   };
 }
+
+/** Só alternativas da mesma fila ou da rede se excluem. Uma interdição
+ * do banheiro, por exemplo, não resolve um aviso de falta de água. */
+export const exclusive = (kind: NoticeKind) =>
+  kind === 'ru' || kind === 'elevators' || kind === 'internet';
+
+export const retired = new Set<NoticeStatus>([
+  'no_ac',
+  'no_outlets',
+  'wifi_slow',
+  'no_paper',
+  'ramp_closed',
+  'room_locked',
+]);
 
 /** A ordem de quem chegou primeiro: a hora e, no empate, o id. */
 export const earlier = (a: Notice, b: Notice) =>
@@ -423,6 +440,7 @@ export type NoticeView = {
   place: Place;
   createdAt: Date;
   expiresAt: Date;
+  lastConfirmedAt: Date | null;
   state: NoticeState;
   confirmations: number;
   ends: number;
@@ -450,6 +468,7 @@ export function noticeView(
     place: notice.place,
     createdAt: notice.createdAt,
     expiresAt: notice.expiresAt,
+    lastConfirmedAt: notice.lastConfirmedAt ?? notice.firstConfirmedAt ?? null,
     state: noticeState(notice, now),
     confirmations: notice.confirmations,
     ends: notice.ends,
@@ -618,7 +637,8 @@ function areaOf(place: Place): { block: Block | null; gate: Gate | null } {
  */
 export function monthSummary(notices: readonly Notice[]) {
   const counted = notices.filter(
-    notice => !notice.removedAt && isConfirmed(notice),
+    notice =>
+      !notice.removedAt && isConfirmed(notice) && notice.status !== 'no_queue',
   );
   const groups = new Map<
     string,

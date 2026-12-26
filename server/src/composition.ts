@@ -328,6 +328,7 @@ export function createServer(
     onPushError: err => logger.warn({ err }, 'companion delivery failed'),
   });
   const campusNow = createCampusNow({
+    activity: repositories.campusActivity,
     notices: repositories.campusNotices,
     answers: repositories.campusAnswers,
     contributors: repositories.campusPeople,

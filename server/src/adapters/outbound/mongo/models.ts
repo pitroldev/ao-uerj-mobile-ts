@@ -404,6 +404,7 @@ const campusNoticeSchema = new mongoose.Schema(
     createdAt: { required: true, type: Date },
     expiresAt: { required: true, type: Date },
     firstConfirmedAt: { default: null, type: Date },
+    lastConfirmedAt: { default: null, type: Date },
     endedAt: { default: null, type: Date },
     endedBy: { default: null, type: String },
     removedAt: { default: null, type: Date },
@@ -476,6 +477,41 @@ const campusDaySchema = new mongoose.Schema(
 );
 campusDaySchema.index({ purgeAt: 1 }, { expireAfterSeconds: 0 });
 campusDaySchema.index({ day: 1 });
+
+const campusSubscriptionSchema = new mongoose.Schema(
+  {
+    _id: { type: String, required: true },
+    id: String,
+    student: String,
+    source: String,
+    channel: String,
+    reason: String,
+    label: String,
+    startedAt: Number,
+    expiresAt: Number,
+    answeredAt: Number,
+    noticeId: String,
+    message: String,
+    eventId: String,
+    purgeAt: Date,
+  },
+  { versionKey: false, bufferCommands: false },
+);
+campusSubscriptionSchema.index({ student: 1, expiresAt: 1 });
+campusSubscriptionSchema.index({ channel: 1, answeredAt: 1, expiresAt: 1 });
+campusSubscriptionSchema.index({ eventId: 1 });
+campusSubscriptionSchema.index({ purgeAt: 1 }, { expireAfterSeconds: 0 });
+const campusMeasurementSchema = new mongoose.Schema(
+  {
+    _id: { type: String, required: true },
+    startedAt: Number,
+    finishedAt: Number,
+    purgeAt: Date,
+  },
+  { versionKey: false, bufferCommands: false },
+);
+campusMeasurementSchema.index({ finishedAt: 1 });
+campusMeasurementSchema.index({ purgeAt: 1 }, { expireAfterSeconds: 0 });
 
 /**
  * O iPhone de cada aluno (o `_id`), para os avisos do Agora no campus: o
@@ -677,6 +713,16 @@ export function defineModels(connection: Connection) {
       'CampusNotices',
       campusNoticeSchema,
       'campusnotices',
+    ),
+    campusSubscriptions: connection.model(
+      'CampusSubscriptions',
+      campusSubscriptionSchema,
+      'campussubscriptions',
+    ),
+    campusMeasurements: connection.model(
+      'CampusMeasurements',
+      campusMeasurementSchema,
+      'campusmeasurements',
     ),
     campusAnswers: connection.model(
       'CampusAnswers',

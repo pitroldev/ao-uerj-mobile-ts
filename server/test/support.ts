@@ -1,3 +1,4 @@
+import { memoryCampusActivity } from './memoryCampusActivity.ts';
 import { pino } from 'pino';
 
 import { loadConfig, type Config } from '../src/config.ts';
@@ -292,6 +293,7 @@ export function memoryRepositories(clock = manualClock()) {
       companionStats: companion.statsRepository,
       companionWatchers: companion.watcherRepository,
       companionCallWatches: companion.callWatchRepository,
+      campusActivity: memoryCampusActivity(),
       campusNotices: campus.noticeRepository,
       campusAnswers: campus.answerRepository,
       campusPeople: campus.contributorRepository,
@@ -632,9 +634,10 @@ export function memoryCampusNow() {
         .filter(notice => notice.createdAt >= from && notice.createdAt < to)
         .map(copy);
     },
-    async addConfirmation(id, expiresAt) {
+    async addConfirmation(id, expiresAt, now) {
       return update(id, notice => {
         notice.confirmations += 1;
+        notice.lastConfirmedAt = now;
         if (expiresAt > notice.expiresAt) notice.expiresAt = expiresAt;
       });
     },

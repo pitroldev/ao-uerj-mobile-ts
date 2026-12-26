@@ -1,3 +1,8 @@
+import {
+  createActivity,
+  resultTitle,
+  type ActivityRepository,
+} from './activity.ts';
 import { systemClock, type Clock } from '../../shared/clock.ts';
 import type { PushDevice, PushResult, PushSender } from '../../shared/push.ts';
 import {
@@ -16,6 +21,8 @@ import {
   DAILY_NOTICE_LIMIT,
   DAY_RETENTION_MS,
   earlier,
+  exclusive,
+  retired,
   emptyContributor,
   ENDS_TO_CLOSE,
   extendedExpiry,
@@ -142,6 +149,7 @@ const earnedOf = (contributor: Contributor | null, earned: number): Earned => ({
  * para `onPushError`.
  */
 export function createCampusNow({
+  activity,
   notices,
   answers,
   contributors,
@@ -154,6 +162,7 @@ export function createCampusNow({
   helpersCacheMs = HELPERS_CACHE_MS,
   communityCacheMs = COMMUNITY_CACHE_MS,
 }: {
+  activity: ActivityRepository;
   notices: NoticeRepository;
   answers: AnswerRepository;
   contributors: ContributorRepository;
@@ -175,6 +184,27 @@ export function createCampusNow({
   const later = (task: () => Promise<unknown>) => {
     if (alerts) void task().catch(onPushError);
   };
+
+  const extra = createActivity(activity, notices, eventId => {
+    later(async () => {
+      const recipients = await activity.recipients(eventId);
+      for (let i = 0; i < recipients.length; i += WAKE_BATCH) {
+        await Promise.all(
+          recipients.slice(i, i + WAKE_BATCH).map(async item => {
+            const time = at();
+            if (!item.message || item.expiresAt <= time.getTime()) return;
+            await alert(
+              item.student,
+              { title: resultTitle(item), body: item.message },
+              `campus-once-${item.id}`,
+              item.expiresAt - time.getTime(),
+              time,
+            ).catch(onPushError);
+          }),
+        );
+      }
+    });
+  });
 
   /** O que a Apple disse: o token que não recebe mais vai embora. */
   async function settle(entry: CampusPushDevice, result: PushResult) {
@@ -380,11 +410,21 @@ export function createCampusNow({
       purgeOf(notice),
     );
     if (!recorded) return null;
-    let updated =
-      (await notices.addConfirmation(
-        notice.id,
-        extendedExpiry(notice, time),
-      )) ?? notice;
+    let updated = await notices.addConfirmation(
+      notice.id,
+      extendedExpiry(notice, time),
+      time,
+    );
+    if (!updated) throw notFound();
+    changed();
+    const replaced = exclusive(notice.kind)
+      ? await supersede(
+          updated,
+          await notices.listActiveAt(notice.kind, notice.placeKey, time),
+          time,
+        )
+      : null;
+    await extra.resolve(updated, time).catch(onPushError);
     if (
       !updated.firstConfirmedAt &&
       (await notices.markFirstConfirmed(notice.id, time))
@@ -410,7 +450,24 @@ export function createCampusNow({
     }
     const you = await answerPoints(student, time);
     changed();
-    return { notice: updated, you };
+    return { notice: updated, you, replaced };
+  }
+
+  /** Uma alteração só substitui a situação confirmada depois de uma
+   * confirmação independente. Avisos compatíveis seguem separados. */
+  async function supersede(notice: Notice, others: Notice[], time: Date) {
+    if (!exclusive(notice.kind)) return null;
+    let replaced: string | null = null;
+    for (const other of others.sort((a, b) => earlier(b, a))) {
+      if (other.status === notice.status || earlier(other, notice) >= 0)
+        continue;
+      if (isConfirmed(other) && !notice.confirmations) continue;
+      if (await notices.end(other.id, time, 'replaced')) {
+        replaced ??= other.id;
+        later(() => tellThanks(other.id, time));
+      }
+    }
+    return replaced;
   }
 
   /** O pedido igual a um aviso que já vale vira a confirmação dele. */
@@ -431,7 +488,7 @@ export function createCampusNow({
         time,
       ),
       merged: true,
-      replaced: null,
+      replaced: confirmed?.replaced ?? null,
       you,
     };
   }
@@ -476,6 +533,10 @@ export function createCampusNow({
   }
 
   return {
+    live: ({ studentId }) => extra.live(studentId, now()),
+    watch: (source, enabled, { studentId }) =>
+      extra.watch(studentId, source, enabled, at()),
+    wait: ({ studentId }, command) => extra.wait(studentId, now(), command),
     async list({ studentId }: StudentActor) {
       const time = at();
       const [all, contributor, helped] = await Promise.all([
@@ -505,6 +566,8 @@ export function createCampusNow({
     async report(request, { studentId }) {
       const time = at();
       const checked = checkNotice(request);
+      if (retired.has(checked.status))
+        throw new InvalidInputError('This notice is no longer available');
       const key = placeKey(checked.place);
       const same = await notices.listActiveAt(checked.kind, key, time);
       const identical = same
@@ -532,6 +595,8 @@ export function createCampusNow({
         level: standing(before?.points ?? 0).level,
         now: time,
       });
+      if (exclusive(notice.kind) && same.some(isConfirmed))
+        notice.trusted = false;
       await notices.create(notice);
       changed();
 
@@ -551,22 +616,8 @@ export function createCampusNow({
         return mergeInto(twin, studentId, time);
       }
 
-      // outra situação no mesmo lugar (a fila que cresceu): a anterior
-      // acabou. Só as de antes deste, para dois pedidos juntos não se
-      // encerrarem um ao outro
-      let replaced: string | null = null;
-      const older = same
-        .filter(
-          other =>
-            other.status !== checked.status && earlier(other, notice) < 0,
-        )
-        .sort((a, b) => earlier(b, a));
-      for (const other of older)
-        if (await notices.end(other.id, time, 'replaced')) {
-          replaced ??= other.id;
-          // o anterior acabou: quem o avisou fica sabendo quantos agradeceram
-          later(() => tellThanks(other.id, time));
-        }
+      const replaced = await supersede(notice, same, time);
+      changed();
 
       const earned =
         counts.notices <= POINTS_NOTICES_PER_DAY ? POINTS.notice : 0;
@@ -631,6 +682,7 @@ export function createCampusNow({
         (await notices.end(id, time, 'answers'))
       ) {
         updated = { ...updated, endedAt: time, endedBy: 'answers' };
+        await extra.resolve(updated, time).catch(onPushError);
         later(() => tellThanks(id, time));
       }
       changed();
@@ -758,6 +810,7 @@ export function createCampusNow({
       const time = at();
       // o banido não recebe mais os avisos no iPhone
       await pushDevices?.remove(studentId);
+      await extra.drop(studentId);
       for (const notice of await notices.listActiveBy(studentId, time))
         await notices.remove(notice.id, time, 'ban');
       changed();

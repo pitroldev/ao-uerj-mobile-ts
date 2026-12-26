@@ -532,6 +532,7 @@ export type CampusNoticeKind =
  * no_paper; `access` gate_closed, ramp_closed, room_locked.
  */
 export type CampusNoticeStatus =
+  | 'no_queue'
   | 'short_queue'
   | 'long_queue'
   | 'stopped'
@@ -582,6 +583,7 @@ export type CampusNotice = {
   status: CampusNoticeStatus;
   place: CampusPlace;
   createdAt: string;
+  lastConfirmedAt?: string | null;
   /** Quando some sozinho (cada "Continua" empurra). */
   expiresAt: string;
   state: CampusNoticeState;
@@ -624,10 +626,39 @@ export type CampusEarned = CampusStanding & { earned: number };
  * (dia de São Paulo); e os pontos de quem pergunta.
  */
 export type CampusNowResponse = {
+  live?: CampusLive;
   notices: CampusNotice[];
   helpersToday: number;
   you: CampusStanding;
 };
+
+/** Datas destes recursos temporários são milissegundos Unix. */
+export type CampusInterest = {
+  id: string;
+  source: string;
+  reason: 'request' | 'queue' | 'elevators' | 'power' | 'gate';
+  label: string;
+  startedAt: number;
+  expiresAt: number;
+  answeredAt: number | null;
+  message: string | null;
+  noticeId: string | null;
+};
+export type CampusLive = { requesters: number; watches: CampusInterest[] };
+export type WaitCommand = 'start' | 'finish' | 'cancel' | 'withdraw';
+export type WaitSummary = {
+  startedAt: number | null;
+  finishedAt: number | null;
+  estimate: { low: number; high: number; samples: number } | null;
+  history: Array<{
+    weekday: number;
+    minute: number;
+    minutes: number;
+    samples: number;
+  }>;
+};
+export type CampusWatchRequest = { source: string; enabled: boolean };
+export type CampusWaitRequest = { command: WaitCommand };
 
 /** `POST /aouerj/v2/campus-now/notices`. */
 export type CampusNoticeRequest = {

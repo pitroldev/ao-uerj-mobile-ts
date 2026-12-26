@@ -651,30 +651,47 @@ O banimento apaga o pedido do aluno.
 
 ### Agora no campus
 
-Avisos curtos dos próprios alunos sobre o campus, que somem sozinhos (o
-módulo `modules/campus-now`): a fila dos elevadores, o bandejão, a luz e o
-ar, a internet, os banheiros e o acesso (portão, rampa, sala trancada). Só
-com a sessão de aluno: o servidor sabe quem avisou e quem respondeu, para os
-pontos, os limites e a moderação; os outros alunos nunca veem.
+O módulo `modules/campus-now` reúne relatos temporários de alunos autenticados.
+O servidor conhece a autoria para moderação, pontos e limites. Os colegas
+veem as situações e as contagens, sem nome, matrícula ou localização pessoal.
 
-- **Sem texto livre.** O tipo (`kind`), a situação (`status`) e o lugar vêm
-  de listas fechadas, e cada situação pede um tipo de lugar: o hall dos
-  elevadores (no bloco C), o bandejão, um portão do atlas do Mapa, um andar
-  de um bloco (o subsolo só no F) ou uma sala (o código da grade). O resto é
-  422 `invalid_place`; uma situação de outro tipo, 400.
-- **Novo até alguém confirmar.** O aviso vale para todos (`confirmed`) com o
-  primeiro "Continua" de outro aluno ou, direto, se quem avisou tem nível 3
-  ou mais (o selo `level`). A primeira confirmação dá 5 pontos a quem avisou.
-- **Some sozinho:** cada situação vale um tempo desde a criação ou o último
-  "Continua" (fila do bandejão, 30 minutos; filas dos elevadores, 45 e 60;
-  elevadores parados, 3 horas; luz, internet e banheiros, 2 horas, interditado
-  3; portão e rampa, 6 horas; sala trancada, 1 hora), nunca mais de 12 horas
-  depois da criação. Três "Acabou" de alunos diferentes encerram antes, e o
-  "Acabou" de quem avisou ("Já resolveu") encerra na hora.
-- **Repetido vira confirmação.** Avisar o mesmo tipo, situação e lugar de um
-  aviso que vale é o "Continua" dele (`merged`). Outra situação no mesmo
-  lugar (a fila que cresceu) encerra a anterior (`replaced`). Dois alunos
-  avisando o mesmo ao mesmo tempo ficam com um aviso só.
+- **Avisos rápidos.** No bandejão, as opções são sem fila, fila pequena,
+  fila grande e fechado. Os elevadores do bloco C têm duas faixas de espera
+  e a opção de elevadores parados. Há também falta de luz, Wi-Fi fora,
+  banheiro sem água ou interditado e portão fechado. A combinação de
+  `kind`, `status` e lugar é validada no servidor. A leitura de avisos
+  históricos continua compatível com as situações retiradas.
+- **Confirmação.** O primeiro "Continua" de outro aluno confirma o relato
+  e dá 5 pontos ao autor. A partir do nível 3 um relato pode sair confirmado,
+  exceto ao mudar uma situação já confirmada. A última confirmação
+  (`lastConfirmedAt`) e a publicação têm horários separados.
+- **Validade.** Cada confirmação estende a validade, limitada a 12 horas
+  desde a criação. No bandejão, sem fila vale 15 minutos, fila pequena ou
+  grande vale 30 minutos e fechado vale 2 horas. As filas dos
+  elevadores 45 ou 60 minutos e elevadores parados 3 horas. Luz, internet
+  e falta de água valem 2 horas, banheiro interditado 3 e portão fechado 6.
+  Três alunos diferentes podem encerrar com "Acabou". O autor pode
+  encerrar com "Já resolveu".
+- **Atualizações simultâneas.** Repetir o mesmo relato conta como confirmação
+  (`merged`). No bandejão e nos elevadores, uma mudança mantém o último
+  estado confirmado até um colega confirmar a nova situação (`replaced`).
+  Problemas distintos no mesmo banheiro têm confirmação e encerramento
+  independentes.
+- **Pedidos e alertas.** Em `/watch`, `source: "ru"` pede uma atualização
+  quando não há confirmação nos últimos 10 minutos. O pedido vale 15 minutos.
+  Um id de aviso acompanha a diminuição da fila ou a volta da luz, do portão
+  ou dos elevadores por 30 minutos. `enabled: false` cancela. Um novo toque
+  no mesmo pedido ativo preserva seu prazo. O servidor resolve cada alerta
+  uma vez após confirmação independente. Expiração e retirada pelo autor
+  não avisam que a situação melhorou.
+- **Tempo de espera.** Em `/wait`, `command` aceita `start`, `cancel`,
+  `finish` ou `withdraw`. O relógio do servidor valida intervalos de 1 a 90
+  minutos. Uma chave por aluno, dia e turno limita as medições. A faixa
+  atual usa os quartis das esperas concluídas nos últimos 30 minutos. O
+  histórico agrupa as quatro semanas anteriores por dia da semana e
+  início da espera em intervalos de 15 minutos. Cada faixa ou mediana
+  exige três medições. A resposta individual inclui só os tempos do
+  próprio aluno e os agregados.
 - **Uma vez por aluno.** Cada aluno responde um aviso uma vez (de "Continua"
   ainda pode ir a "Acabou"; o resto é 409 `already_answered`), agradece uma
   vez e denuncia uma vez; o próprio aviso não se confirma, agradece nem
@@ -717,6 +734,10 @@ pontos, os limites e a moderação; os outros alunos nunca veem.
 | Rota                                                | O que faz                                                                |
 | --------------------------------------------------- | ------------------------------------------------------------------------ |
 | `GET /aouerj/v2/campus-now`                         | Os avisos que valem, o que o aluno respondeu, `helpersToday` e os pontos |
+| `GET /aouerj/v2/campus-now?live=1`                  | Lista atual com "Sem fila", pedidos agrupados e alertas do aluno         |
+| `POST /aouerj/v2/campus-now/watch`                  | Ativa ou cancela um pedido ou alerta                                     |
+| `GET /aouerj/v2/campus-now/wait`                    | Tempo próprio, estimativa e histórico da espera                          |
+| `POST /aouerj/v2/campus-now/wait`                   | Inicia, cancela, conclui ou retira uma medição                           |
 | `POST /aouerj/v2/campus-now/notices`                | Avisa (201): o aviso, `merged`, `replaced` e os pontos                   |
 | `POST /aouerj/v2/campus-now/notices/:id/answer`     | "Continua" (`confirm`) ou "Acabou" (`end`)                               |
 | `POST /aouerj/v2/campus-now/notices/:id/thanks`     | "Valeu"                                                                  |
@@ -1090,11 +1111,16 @@ O que mudou de propósito:
   "Valeu", a denúncia e se viu) até 2 dias depois do fim mais longe possível
   do aviso; as contagens do dia de cada aluno, por 3 dias; e os pontos e as
   contagens de sempre de cada aluno, sem prazo. Tudo pelo índice TTL, menos
-  os pontos. Sem texto livre, sem IP e sem localização. Para os avisos no
+  os pontos. Os pedidos e alertas (`campussubscriptions`) ficam por até
+  30 minutos após o fim do prazo. As medições (`campusmeasurements`) usam
+  uma chave derivada por aluno, dia e turno. As incompletas expiram em
+  91 minutos e as concluídas em 30 dias. Sem texto livre, sem IP e sem
+  localização. Para os avisos no
   iPhone, o id do aluno com o token do APNs do aparelho e a hora do último
   push silencioso, por 30 dias desde o último registro (o cancelamento, o
   banimento e o token recusado pela Apple apagam antes). O push leva só o
-  tipo, a situação, o lugar, a hora e os números do aviso do próprio aluno,
+  tipo, a situação, o lugar, a hora, os números do aviso do próprio aluno ou
+  a atualização solicitada,
   nunca quem confirmou ou agradeceu; o silencioso não leva nada do aviso.
 - **O que fica guardado dos avisos do portal no iPhone:** o id do aluno com
   o token do APNs do aparelho e a hora do pedido de "Avisar quando voltar",

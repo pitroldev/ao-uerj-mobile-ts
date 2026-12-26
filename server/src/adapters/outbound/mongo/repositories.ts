@@ -1,3 +1,5 @@
+import type { ActivityRepository } from '../../../modules/campus-now/activity.ts';
+import { createActivityRepository } from './campusActivityRepository.ts';
 import type { DepartureRepository } from '../../../modules/companion/departures.ts';
 import { createDepartureRepository } from './departureRepository.ts';
 import type {
@@ -89,6 +91,7 @@ export type Repositories = {
   companionCallWatches: CallWatchRepository;
   students: StudentRepository;
   studentSessions: StudentSessionRepository;
+  campusActivity: ActivityRepository;
   campusNotices: NoticeRepository;
   campusAnswers: AnswerRepository;
   campusPeople: ContributorRepository;
@@ -121,6 +124,7 @@ export function createMongoRepositories(models: Models): Repositories {
     ),
     students: createStudentRepository(models.students),
     studentSessions: createStudentSessionRepository(models.studentSessions),
+    campusActivity: createActivityRepository(models),
     campusNotices: createNoticeRepository(models.campusNotices),
     campusAnswers: createAnswerRepository(models.campusAnswers),
     campusPeople: createContributorRepository(models.campusPeople),
