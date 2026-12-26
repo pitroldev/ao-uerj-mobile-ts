@@ -1,8 +1,11 @@
 import type { AttendedClassesSchedule } from '@root/modules/academics/domain/models';
 import {
+  classProgress,
   dateLabel,
   duration,
   findNextClass,
+  findNextClassToday,
+  leftVerb,
   locationLabel,
   locationText,
   meetingSummary,
@@ -89,6 +92,46 @@ it('finds the same weekday next week when it is the only class day', () => {
     inMinutes: null,
   });
   expect(findNextClass([], at(15, 0))).toBeNull();
+});
+
+it('finds what comes after the class in progress, only while it is today', () => {
+  // terça às 9:55, durante a de 8:50: a das 12:20
+  const next = findNextClassToday(schedule, at(9, 55));
+  expect(next?.item.subject_id).toBe('OTIM');
+  expect(next).toMatchObject({ dayOffset: 0, inMinutes: 145, ongoing: false });
+  // durante a última do dia: nem ela mesma, nem a de quinta
+  expect(findNextClassToday(schedule, at(13, 0))).toBeNull();
+  // na hora em que começa ela já é a atual
+  expect(findNextClassToday(schedule, at(12, 20))).toBeNull();
+  // quarta de madrugada: a única do dia foi cancelada
+  expect(findNextClassToday(schedule, at(6, 0, 14))).toBeNull();
+});
+
+it('measures how much of the class has passed and how long is left', () => {
+  const [compilers] = schedule; // 8:50 às 10:30
+  expect(classProgress(compilers, at(8, 50))).toEqual({
+    elapsed: 0,
+    minutesLeft: 100,
+  });
+  expect(classProgress(compilers, at(9, 55))).toEqual({
+    elapsed: 0.65,
+    minutesLeft: 35,
+  });
+  // no último minuto ainda falta 1, nunca 0
+  expect(classProgress(compilers, at(10, 29)).minutesLeft).toBe(1);
+});
+
+it('agrees the verb with the time left', () => {
+  const text = (min: number) => `${leftVerb(min)} ${duration(min)}`;
+  expect([1, 2, 35, 60, 65, 120, 145].map(text)).toEqual([
+    'Falta 1 min',
+    'Faltam 2 min',
+    'Faltam 35 min',
+    'Falta 1h',
+    'Falta 1h05',
+    'Faltam 2h',
+    'Faltam 2h25',
+  ]);
 });
 
 it('formats slots, durations, dates and the week', () => {

@@ -7,6 +7,7 @@ Como cada funcionalidade se comporta, com as regras que o código segue. Serve p
 | Sem internet ou com o portal fora do ar        | [Abaixo](#sem-internet-ou-com-o-portal-fora-do-ar)                                                        |
 | Notas, PF e faltas                             | [Abaixo](#notas-pf-e-faltas)                                                                              |
 | Provas e trabalhos                             | [Abaixo](#provas-e-trabalhos)                                                                             |
+| Próxima aula e aula atual                      | [Abaixo](#próxima-aula-e-aula-atual)                                                                      |
 | Início do seu jeito                            | [Abaixo](#início-do-seu-jeito)                                                                            |
 | Plano até a formatura                          | [Abaixo](#plano-até-a-formatura)                                                                          |
 | Atividades complementares                      | [Abaixo](#atividades-complementares)                                                                      |
@@ -80,6 +81,16 @@ O aluno anota as datas de P1, P2, PF, trabalhos, seminários e outras avaliaçõ
   - Como os lembretes chegam no Android e no iPhone está em [Notificações](notificacoes-e-widget.md#notificações).
 - **A nota manda:** quando a P1, a P2 ou a PF sai no portal, a data some da célula e a avaliação deixa o Início, a semana e os lembretes. A PF anotada sai também quando as notas a dispensam (média 7 ou mais), tiram o direito a ela (abaixo de 4) ou a média final é publicada.
 - **"Já fiz":** os avisos de trabalhos, seminários e outras trazem o botão. Ele para os lembretes que faltam sem abrir o app, e a avaliação sai das próximas na volta ao app. Na folha, "Desfazer" traz de volta.
+
+## Próxima aula e aula atual
+
+O cartão do topo do Início sai da grade salva. Ele se atualiza na virada de cada minuto e quando o app volta à tela. O código está em `src/features/AttendedClassesSchedule/NextClassCard`.
+
+- **Antes da aula:** "Próxima aula", com quanto falta para começar ("Hoje · em 22 min") ou o dia da semana.
+- **Durante a aula:** "Aula atual", com quanto falta para acabar ("Faltam 35 min"). A barra no topo do cartão mostra quanto da aula já passou.
+- **Depois dela:** se outra aula ainda começa no mesmo dia, uma segunda linha diz qual é, a hora, em quanto tempo e a sala. Na última do dia, essa linha não aparece.
+- **Toques:** cada aula abre "Disciplinas em Curso" com a própria disciplina realçada. Com duas aulas no cartão, o botão do mapa vira "Ver sala atual no mapa".
+- Tempos seguidos da mesma disciplina contam como uma aula só. Aulas canceladas ou sem horário conhecido ficam de fora.
 
 ## Início do seu jeito
 
