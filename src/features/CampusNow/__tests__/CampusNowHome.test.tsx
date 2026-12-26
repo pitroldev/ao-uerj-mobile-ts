@@ -223,6 +223,34 @@ it('says what it is for away from the campus, without asking the server', async 
   expect(mockNavigate).toHaveBeenCalledWith('Agora no campus');
 });
 
+it.each([
+  ['FFP', 'FFP · Sala 12', ''],
+  ['AVA', '', 'SALA12IMECOMP'],
+])(
+  'leaves the bandejão out at lunch when the only class of the day is at %s',
+  async (_place, uerjLocation, avaLocation) => {
+    const now = new Date(2026, 10, 23, 12, 30);
+    const item = lesson(860, 960);
+    const away = [
+      { ...item, class: { ...item.class, uerjLocation, avaLocation } },
+    ];
+    await setup(now, [notice(now)], {
+      content: <CampusNowHome schedule={away} now={now} />,
+    });
+    expect(await screen.findByText('Avisos sobre o campus')).toBeOnTheScreen();
+    expect(screen.queryByText('Bandejão')).toBeNull();
+    expect(mockServer.list).not.toHaveBeenCalled();
+  },
+);
+
+it('shows the bandejão at lunch before a class at the Maracanã', async () => {
+  const now = new Date(2026, 10, 23, 13, 30);
+  await setup(now, [], {
+    content: <CampusNowHome schedule={SCHEDULE} now={now} />,
+  });
+  expect(await screen.findByText('Bandejão')).toBeOnTheScreen();
+});
+
 it('distinguishes missing information from a quiet campus, and reports in one tap', async () => {
   const user = userEvent.setup();
   const monday = new Date(2026, 10, 23, 15, 0);

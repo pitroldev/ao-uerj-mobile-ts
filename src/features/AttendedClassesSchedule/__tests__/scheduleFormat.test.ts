@@ -152,6 +152,8 @@ it('lists every place the portal gives for a class, with what they share', () =>
     room: 'Sala 213 · Sala 201',
     place: 'Fora do Maracanã · Prédio da FEBF - Caxias',
   });
+  // o Centro Cultural fica no Maracanã
+  expect(locationText('Sala 12 (CCOT)')).toBe('Sala 12 (CCOT)');
   // fora do formato do portal, o texto segue como veio
   expect(locationText('Pav. João Lyra Filho · 6º andar · Sala 6019 B')).toBe(
     'Pav. João Lyra Filho · 6º andar · Sala 6019 B',

@@ -74,7 +74,6 @@ describe('portal room notation', () => {
   it.each([
     ['FFP · sala 6019 B', 'FFP (São Gonçalo)'],
     ['FEBF 4010', 'FEBF (Caxias)'],
-    ['CCOT 6019', 'CCOT'],
     ['UERJ Resende 6019 B', 'Resende'],
     ['Sala 107 (Prédio da FEBF - Caxias)', 'Prédio da FEBF - Caxias'],
     ['Sala 911FT (Ed. Fonseca Teles)', 'Ed. Fonseca Teles'],
@@ -82,6 +81,12 @@ describe('portal room notation', () => {
   ])('does not misplace %s in the pavilion', (input, where) => {
     expect(parseLocation(input)).toEqual({ kind: 'elsewhere', where });
   });
+  it.each(['CCOT 6019', 'Centro Cultural Reitor Oscar Tenório · Sala 12'])(
+    'keeps %s on the Maracanã campus, without a room in the pavilion',
+    input => {
+      expect(parseLocation(input)).toEqual({ kind: 'unknown' });
+    },
+  );
   it('does not invent a room for an unreadable number', () => {
     expect(parseLocation('999999 B').kind).toBe('unknown');
   });

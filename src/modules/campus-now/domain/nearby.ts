@@ -1,5 +1,8 @@
 import type { AttendedClassesSchedule } from '@root/modules/academics/domain/models';
-import { parseLocation } from '@root/modules/campus-map/domain/parseLocation';
+import {
+  parseClassLocations,
+  parseLocation,
+} from '@root/modules/campus-map/domain/parseLocation';
 import {
   isLive,
   placeTypeOf,
@@ -241,8 +244,21 @@ export function suggestedPlace(
 }
 
 /**
- * O aluno deve estar no campus agora, pela grade: de 1 h antes da primeira
- * aula do dia até 30 min depois da última. O Início só busca os avisos aí.
+ * A aula pode ser no Maracanã. Ficam de fora só as de outro campus e as
+ * virtuais (como no lembrete: sem sala informada e com a sala do AVA). Sem
+ * sala, ou com um texto que o app não entende, a aula ainda pode ser aqui.
+ */
+function maybeOnCampus({ class: lesson }: AttendedClassesSchedule): boolean {
+  const kinds = parseClassLocations(lesson?.uerjLocation)
+    .map(({ result }) => result.kind)
+    .filter(kind => kind !== 'empty');
+  if (!kinds.length) return !lesson?.avaLocation;
+  return kinds.some(kind => kind !== 'elsewhere' && kind !== 'virtual');
+}
+
+/**
+ * O aluno deve estar no Maracanã agora, pela grade: de 1 h antes da primeira
+ * aula do dia lá até 30 min depois da última. O Início só busca os avisos aí.
  */
 export function onCampusToday(
   schedule: readonly AttendedClassesSchedule[],
@@ -252,7 +268,8 @@ export function onCampusToday(
   const weekday = now.getDay();
   const minute = now.getHours() * 60 + now.getMinutes();
   const today = schedule.filter(
-    item => item.dayNumber % 7 === weekday && timed(item),
+    item =>
+      item.dayNumber % 7 === weekday && timed(item) && maybeOnCampus(item),
   );
   if (!today.length) return false;
   const first = Math.min(...today.map(item => item.start_time_in_minutes));

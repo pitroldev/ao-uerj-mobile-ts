@@ -20,9 +20,10 @@ function lesson(
   start: number,
   end: number,
   status = 'ACTIVE',
+  avaLocation?: string,
 ): AttendedClassesSchedule {
   return {
-    class: { name, uerjLocation: location, status } as never,
+    class: { name, uerjLocation: location, avaLocation, status } as never,
     dayAlias: '',
     dayNumber,
     subject_id: name,
@@ -126,12 +127,58 @@ describe('as salas da grade', () => {
   });
 
   it('está no campus de 1 h antes da primeira aula até 30 min depois da última', () => {
-    expect(onCampusToday(SCHEDULE, new Date(2026, 10, 23, 7, 0))).toBe(true);
-    expect(onCampusToday(SCHEDULE, new Date(2026, 10, 23, 6, 30))).toBe(false);
+    // a aula virtual das 8:00 não leva ninguém ao campus: conta a das 10:00
+    expect(onCampusToday(SCHEDULE, new Date(2026, 10, 23, 9, 0))).toBe(true);
+    expect(onCampusToday(SCHEDULE, new Date(2026, 10, 23, 8, 50))).toBe(false);
     expect(onCampusToday(SCHEDULE, new Date(2026, 10, 23, 18, 20))).toBe(true);
     expect(onCampusToday(SCHEDULE, new Date(2026, 10, 23, 18, 30))).toBe(false);
     // domingo, sem aula
     expect(onCampusToday(SCHEDULE, new Date(2026, 10, 22, 14, 0))).toBe(false);
+  });
+
+  const only = (location: string, avaLocation?: string) =>
+    onCampusToday(
+      [lesson('Única', location, 1, 860, 960, 'ACTIVE', avaLocation)],
+      MONDAY,
+    );
+
+  it.each([
+    'Sala 12 (Faculdade de Formação de Professores - São Gonçalo)',
+    'FFP · Sala 12',
+    'Sala 107 (Prédio da FEBF - Caxias)',
+    'Sala 3 (Campus Regional de Resende)',
+    'Sala 911FT (Ed. Fonseca Teles)',
+    'AVA',
+    'EAD',
+  ])('não está no Maracanã quem só tem aula em "%s"', location => {
+    expect(only(location)).toBe(false);
+  });
+
+  it.each([
+    '',
+    'Não informado',
+    'Sala 3',
+    'Haroldinho 310',
+    // o Centro Cultural, onde fica o próprio bandejão
+    'CCOT · Sala 12',
+    'COART 3 (Prédio não definido)',
+    'Sala 5.098/F (Pav. João Lira Filho) / Sala 911FT (Ed. Fonseca Teles)',
+  ])('pode estar no Maracanã quem tem aula em "%s"', location => {
+    expect(only(location)).toBe(true);
+  });
+
+  it('a sala do AVA só torna a aula virtual quando não há outra sala', () => {
+    expect(only('', 'SALA12IMECOMP')).toBe(false);
+    expect(only('Sala 6019 B', 'SALA12IMECOMP')).toBe(true);
+  });
+
+  it('num dia em dois campi, conta só o horário das aulas no Maracanã', () => {
+    const day = [
+      lesson('Didática', 'FFP · Sala 12', 1, 8 * 60, 10 * 60),
+      lesson('Cálculo II', 'Sala 6019 - Bloco B', 1, 14 * 60 + 20, 16 * 60),
+    ];
+    expect(onCampusToday(day, new Date(2026, 10, 23, 9, 0))).toBe(false);
+    expect(onCampusToday(day, new Date(2026, 10, 23, 13, 20))).toBe(true);
   });
 });
 

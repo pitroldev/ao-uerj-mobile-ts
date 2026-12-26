@@ -11,7 +11,7 @@ export function normalizeLocation(value: string) {
     .trim();
 }
 
-/** Campi e prédios fora do mapa do Maracanã, com o nome que o app mostra. */
+/** Campi e prédios fora do Maracanã, com o nome que o app mostra. */
 const AWAY: readonly [RegExp, string][] = [
   [/\bfebf\b|caxias/, 'FEBF (Caxias)'],
   [/\bffp\b|sao goncalo/, 'FFP (São Gonçalo)'],
@@ -19,7 +19,6 @@ const AWAY: readonly [RegExp, string][] = [
   [/friburgo|\biprj\b/, 'Nova Friburgo'],
   [/fonseca teles|\d\s*ft\b/, 'Fonseca Teles'],
   [/colegio de aplicacao|\bcap\b/, 'Colégio de Aplicação'],
-  [/\bccot\b/, 'CCOT'],
 ];
 
 /**
@@ -49,7 +48,7 @@ export function parseLocation(
     return { kind: 'empty' };
   if (/\b(ava|ead|online|remot[oa])\b|sala virtual|a distancia/.test(text))
     return { kind: 'virtual' };
-  // Outro campus ou prédio fora do mapa do Maracanã: nunca vira sala daqui.
+  // Outro campus ou prédio fora do Maracanã: nunca vira sala daqui.
   const away = elsewhere(text, input ?? '');
   if (away) return away;
   // O Laboratório de Diagnóstico por DNA: térreo do Haroldinho (Guia de
@@ -88,8 +87,10 @@ export function parseLocation(
       building: 'ccot',
       floor: '2',
     };
-  // No campus, mas fora do pavilhão e sem planta: o mapa não inventa a sala.
-  if (/centro cultural|oscar tenorio/.test(text)) return { kind: 'unknown' };
+  // O Centro Cultural (CCOT): no campus, mas fora do pavilhão e sem planta. O
+  // mapa não inventa a sala.
+  if (/\bccot\b|centro cultural|oscar tenorio/.test(text))
+    return { kind: 'unknown' };
   // As salas do Direito usadas pelo Instituto de Letras ("DIR01" a "DIR06"):
   // o 7º andar do F, mas nenhuma fonte diz qual DIR é qual sala
   const law = /^dir\s*0*(\d{1,2})\b/.exec(text);
