@@ -60,6 +60,7 @@ import { createScheduleGenerator } from './modules/schedules/application.ts';
 import { createStudentIdentity } from './modules/students/application.ts';
 import { STUDENT_CHALLENGE_TTL_MS } from './modules/students/domain.ts';
 import type { ScheduleSolver } from './modules/schedules/ports.ts';
+import { createSeatAlerts } from './modules/seat-alerts/application.ts';
 import { createSuggestions } from './modules/suggestions/application.ts';
 import { createIdeas } from './modules/ideas/application.ts';
 import type { IssueTracker } from './modules/ideas/ports.ts';
@@ -94,7 +95,7 @@ export type Overrides = {
   appAttest?: AppAttestVerifier | null;
   /**
    * O push para o iPhone; `null` desliga o "Me avise se abrirem", os avisos
-   * do Agora no campus e os do portal.
+   * do Agora no campus, os do portal e o de vaga.
    */
   push?: PushSender | null;
   /**
@@ -131,6 +132,12 @@ const CAMPUS_PUSH_INTERVAL_MS = 60 * 1000;
  * cutucar (cada aparelho, no máximo a cada 4 horas).
  */
 const PORTAL_WAKE_ROUND_MS = 60 * 1000;
+
+/**
+ * De quanto em quanto tempo o aviso de vaga olha as leituras novas: os
+ * iPhones que esperam uma vaga aberta e os que precisam acordar para ler.
+ */
+const SEAT_ROUND_MS = 60 * 1000;
 
 /** O banco e os repositórios: os de teste ou os do MongoDB. */
 function storageFor(
@@ -346,6 +353,14 @@ export function createServer(
     monitoring: portalMonitor,
     onPushError: err => logger.warn({ err }, 'portal push failed'),
   });
+  const seatAlerts = createSeatAlerts({
+    alerts: repositories.seatAlerts,
+    readings: repositories.seatReadings,
+    push,
+    // com o portal fora, mandar os celulares lerem só pesa mais nele
+    portalDown: () => portal.snapshot().state === 'down',
+    onPushError: err => logger.warn({ err }, 'seat alert push failed'),
+  });
   const ideas = createIdeas({
     ideas: repositories.ideas,
     votes: repositories.ideaVotes,
@@ -392,6 +407,7 @@ export function createServer(
     companion,
     campusNow,
     portalAlerts,
+    seatAlerts,
     students: createStudentIdentity({
       students: repositories.students,
       sessions: repositories.studentSessions,
@@ -410,11 +426,12 @@ export function createServer(
       dataKey: config.students.dataKey,
       // o banido sai das mesas na hora, sem esperar ninguém denunciar de
       // novo, os avisos dele que valem saem do ar, e o iPhone dele deixa de
-      // receber os avisos do portal
+      // receber os avisos do portal e os de vaga
       onBan: async studentId => {
         await companion.dropStudent(studentId);
         await campusNow.dropStudent(studentId);
         await portalAlerts.dropStudent(studentId);
+        await seatAlerts.dropStudent(studentId);
       },
     }),
     ota: otaFor(config, logger, repositories, overrides.ota),
@@ -463,6 +480,14 @@ export function createServer(
     err => logger.warn({ err }, 'portal push failed'),
   );
 
+  const seatRounds = repeatEvery(
+    SEAT_ROUND_MS,
+    async () => {
+      if (database.isReady()) await seatAlerts.deliver();
+    },
+    err => logger.warn({ err }, 'seat alert push failed'),
+  );
+
   // o estado dos issues das sugestões (planejada, feita…), para o app
   const ideaSyncs = ideas.publishing()
     ? repeatEvery(
@@ -499,6 +524,7 @@ export function createServer(
       if (push) {
         campusPushes.start();
         portalWakes.start();
+        seatRounds.start();
       }
       return address;
     },
@@ -514,6 +540,7 @@ export function createServer(
       watchDeliveries.stop();
       campusPushes.stop();
       portalWakes.stop();
+      seatRounds.stop();
       ideaSyncs?.stop();
       const forceClose = setTimeout(
         () => server.closeAllConnections(),

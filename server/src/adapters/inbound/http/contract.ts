@@ -844,6 +844,112 @@ export type RegisterPortalPushRequest = {
   token: string;
 };
 
+/* ----------------------------------------------- aviso de vaga (v2, sessão) */
+
+/*
+ * O aviso de vaga (`/aouerj/v2/seat-alerts`), só com a sessão de aluno: quem
+ * espera uma turma lotada sabe quando abre uma vaga. O servidor não entra no
+ * Aluno Online: os celulares leem a página da disciplina e mandam os números.
+ *
+ * - `GET /aouerj/v2/seat-alerts` → `SeatAlertsResponse`. O app lê ao abrir
+ *   uma disciplina, para saber se alguém a espera (`watched`).
+ * - `POST /aouerj/v2/seat-alerts` com `SeatAlertRequest` →
+ *   `SeatAlertsResponse`: liga (ou renova) o aviso de uma turma por 14 dias.
+ * - `POST /aouerj/v2/seat-alerts/cancel` com `CancelSeatAlertRequest` →
+ *   `SeatAlertsResponse` (sem o aviso também).
+ * - `POST /aouerj/v2/seat-alerts/leave` com `{}` → 204: a saída da conta apaga
+ *   todos os do aluno.
+ * - `POST /aouerj/v2/seat-alerts/device` com `SeatAlertDeviceRequest` → 204:
+ *   o token do iPhone de quem já tem avisos (o app manda a cada abertura).
+ * - `POST /aouerj/v2/seat-alerts/readings` com `SeatReadingRequest` →
+ *   `SeatAlertsResponse`: as vagas que o app acabou de ler. Só conta para uma
+ *   disciplina de `watched`, e não fica guardado quem leu.
+ * - `POST /aouerj/v2/seat-alerts/turn` com `SeatTurnRequest` →
+ *   `SeatTurnResponse`: a rodada em segundo plano de quem espera. Com `read`,
+ *   o servidor diz quais disciplinas é a vez deste celular ler (até 3), uma
+ *   vez a cada 10 minutos por disciplina e nenhuma com o portal fora do ar.
+ *
+ * No Android, o celular pergunta e monta o aviso. No iPhone, o servidor manda
+ * por push, nas palavras do app, com `"target": "subject:<código>"` fora do
+ * `aps`; sem ninguém ler há meia hora, acorda um dos que esperam com o
+ * silencioso `{"aps":{"content-available":1},"portal":"wake"}`. Das 22h às 7h,
+ * nada. Cada vaga avisa uma vez; se lotar e abrir de novo, avisa de novo.
+ *
+ * Erros: 400 `invalid_request` (o corpo fora do formato), 409
+ * `seat_alert_limit` (10 avisos ligados), 429 `rate_limited` e 503
+ * `push_unavailable` (um iPhone sem a chave do APNs no servidor).
+ */
+
+/** As vagas de uma turma, como estão na página da disciplina. */
+export type ClassSeats = {
+  class: number;
+  /** Oferecidas. */
+  available: number;
+  /** Ocupadas. */
+  taken: number;
+};
+
+export type SeatAlert = {
+  /** O código do AO sem a unidade ("1388"). */
+  subject: string;
+  name: string;
+  class: number;
+  /** ISO 8601. */
+  expiresAt: string;
+  /** A última leitura da turma; `null`: ninguém leu ainda. */
+  seats: {
+    available: number;
+    taken: number;
+    /** ISO 8601. */
+    readAt: string;
+    /**
+     * Desde quando há vaga (ISO 8601), a mesma hora enquanto ela durar.
+     * `null`: lotada, ou lida há mais de uma hora.
+     */
+    openedAt: string | null;
+  } | null;
+};
+
+export type SeatAlertsResponse = {
+  /** Os deste aluno, do mais novo ao mais antigo. */
+  alerts: SeatAlert[];
+  /** As disciplinas que alguém espera; o app só manda a leitura destas. */
+  watched: string[];
+};
+
+export type SeatAlertDeviceRequest = {
+  platform: 'ios';
+  /** O token do APNs do aparelho, em hex (de 64 a 200 dígitos). */
+  token: string;
+};
+
+export type SeatAlertRequest = {
+  subject: string;
+  /** O nome da disciplina, para o texto do aviso (até 120 caracteres). */
+  name: string;
+  class: number;
+  /** Só no iPhone, que recebe por push. */
+  device?: SeatAlertDeviceRequest;
+};
+
+export type CancelSeatAlertRequest = { subject: string; class: number };
+
+export type SeatReadingRequest = {
+  subject: string;
+  /** Todas as turmas da página (até 200). */
+  classes: ClassSeats[];
+  /** Lida com o app na tela: a vaga que o aluno já viu não vira aviso. */
+  seen: boolean;
+};
+
+/** `read`: este celular pode entrar no portal agora. */
+export type SeatTurnRequest = { read: boolean };
+
+export type SeatTurnResponse = SeatAlertsResponse & {
+  /** As disciplinas que este celular lê agora, em até 3 minutos. */
+  read: string[];
+};
+
 /* --------------------------------------------- identificação do aluno (v2) */
 
 /** `GET /aouerj/v2/students/challenge`: o desafio de entrada (uso único, 5 min). */

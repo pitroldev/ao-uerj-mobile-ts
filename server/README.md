@@ -7,7 +7,8 @@ O backend próprio do app, servido em `https://pitrol.dev`:
   vista do servidor. Veio da parte da UERJ do `server-pitroldev`; as rotas de
   rede (`/api/vpn`, `/api/isPortReachable`) e o site do pitrol.dev ficaram lá;
 - em `/aouerj/v2`, a [identificação do aluno](#identificação-do-aluno-v2), a
-  [Companhia agora](#companhia-agora) e o [Agora no campus](#agora-no-campus);
+  [Companhia agora](#companhia-agora), o [Agora no campus](#agora-no-campus)
+  e o [aviso de vaga](#aviso-de-vaga);
 - em `/aouerj/ota`, as [atualizações pelo ar](#atualizações-pelo-ar-ota): o
   JavaScript novo que o `expo-updates` do app baixa sem passar pela loja;
 - em `/schedules`, o gerador de grades, que veio do `class-schedule-generator`.
@@ -96,21 +97,23 @@ O Oxlint guarda as fronteiras:
 
 Os testes:
 
-| Arquivo                   | O que cobre                                                                      |
-| ------------------------- | -------------------------------------------------------------------------------- |
-| `schedules.test.ts`       | O domínio do gerador, comparado com um porte do gerador antigo                   |
-| `application.test.ts`     | Os casos de uso, com os repositórios em memória (`test/support.ts`)              |
-| `http.test.ts`            | As rotas, os status e os corpos que os apps publicados esperam                   |
-| `mongo.test.ts`           | Os repositórios, os índices e a queda do banco, num mongod de verdade            |
-| `adapters.test.ts`        | Anexos, a reconexão do banco, a fila e o pool de threads (heap estourado, saída) |
-| `portal.test.ts`          | A situação do Aluno Online e a sonda, contra um portal local                     |
-| `config.test.ts`          | O ambiente e os erros de configuração                                            |
-| `main.test.ts`            | O processo de verdade: a partida, o log e o SIGTERM (este, fora do Windows)      |
-| `smoke.test.ts`           | O `deploy/server/smoke.mjs` contra o servidor, como o deploy o roda              |
-| `campusNow.test.ts`       | Agora no campus: as regras, os casos de uso, as rotas e a aba do admin           |
-| `campusNow.mongo.test.ts` | Agora no campus num mongod: o lugar guardado e as gravações de uma vez só        |
-| `ota.test.ts`             | Atualizações pelo ar: o protocolo, os arquivos, as recusas e a limpeza           |
-| `ota.mongo.test.ts`       | Atualizações pelo ar num mongod: a ordem, os índices únicos e o que fica         |
+| Arquivo                    | O que cobre                                                                      |
+| -------------------------- | -------------------------------------------------------------------------------- |
+| `schedules.test.ts`        | O domínio do gerador, comparado com um porte do gerador antigo                   |
+| `application.test.ts`      | Os casos de uso, com os repositórios em memória (`test/support.ts`)              |
+| `http.test.ts`             | As rotas, os status e os corpos que os apps publicados esperam                   |
+| `mongo.test.ts`            | Os repositórios, os índices e a queda do banco, num mongod de verdade            |
+| `adapters.test.ts`         | Anexos, a reconexão do banco, a fila e o pool de threads (heap estourado, saída) |
+| `portal.test.ts`           | A situação do Aluno Online e a sonda, contra um portal local                     |
+| `config.test.ts`           | O ambiente e os erros de configuração                                            |
+| `main.test.ts`             | O processo de verdade: a partida, o log e o SIGTERM (este, fora do Windows)      |
+| `smoke.test.ts`            | O `deploy/server/smoke.mjs` contra o servidor, como o deploy o roda              |
+| `campusNow.test.ts`        | Agora no campus: as regras, os casos de uso, as rotas e a aba do admin           |
+| `campusNow.mongo.test.ts`  | Agora no campus num mongod: o lugar guardado e as gravações de uma vez só        |
+| `seatAlerts.test.ts`       | Aviso de vaga: as regras, a vez de ler, os avisos ao iPhone e as rotas           |
+| `seatAlerts.mongo.test.ts` | Aviso de vaga num mongod: um por turma, a vez de um celular só e o que vence     |
+| `ota.test.ts`              | Atualizações pelo ar: o protocolo, os arquivos, as recusas e a limpeza           |
+| `ota.mongo.test.ts`        | Atualizações pelo ar num mongod: a ordem, os índices únicos e o que fica         |
 
 O mongod vem do `mongodb-memory-server`, na versão de produção
 (`test/mongo.ts`). A primeira execução baixa o binário para
@@ -802,6 +805,60 @@ então o servidor entra em dois papéis (`modules/campus-now/push.ts`):
   `push_unavailable`. O registro e o cancelamento contam no limite por aluno
   (`COMPANION_MEMBER_LIMIT_PER_MINUTE`); a leitura, não.
 
+### Aviso de vaga
+
+O módulo `modules/seat-alerts` avisa o aluno quando abre vaga na turma
+lotada que ele espera. O servidor não entra no Aluno Online nem tem a senha
+de ninguém: os celulares leem a página da disciplina, cada um com a própria
+conta, e mandam só os números.
+
+- **O pedido** (`seatalerts`, `_id` `<aluno>:<disciplina>:<turma>`): a
+  disciplina, o nome dela para o texto do aviso, a turma e, no iPhone, o
+  token do APNs. Vale 14 dias (índice TTL), e pedir de novo renova. São até
+  10 por aluno (409 `seat_alert_limit`), e cada token tem um dono só.
+- **A leitura** (`seatreadings`, o código da disciplina no `_id`): as vagas
+  e as ocupadas de cada turma, a hora e desde quando há vaga (`openedAt`),
+  sem dizer quem leu. Só fica guardada a disciplina que alguém espera, até
+  15 dias depois da última leitura. `seen: true` diz que a disciplina estava
+  na tela: o aluno já viu a vaga, e o aviso dele não sai.
+- **A vez de ler** (`/turn`): em segundo plano, o celular de quem espera
+  pergunta o que há de novo e recebe em `read` até 3 disciplinas dele que
+  ninguém leu nos últimos 10 minutos. A vez é de um celular só e dura 3
+  minutos. Assim, mais gente esperando não pesa mais no portal. Com o portal
+  fora do ar no teste do servidor, `read` vem vazio.
+- **Quem avisa:** no Android, o próprio celular, com a resposta do `/turn`.
+  No iPhone, uma rodada a cada minuto manda "Abriu vaga em Cálculo III" /
+  "Turma 2 · 39 de 40 ocupadas. Toque para conferir." (o `seatMessage` do
+  app), com `thread-id` `seats`, `"target": "subject:<código>"` fora do
+  `aps`, `apns-collapse-id` `seat-<disciplina>-<turma>` e vencimento em 1
+  hora.
+- **Uma vez por vaga:** o aviso sai quando a vaga abriu depois do último
+  aviso (`toldAt`, marcado numa gravação só: as duas cores do azul/verde não
+  avisam duas vezes), com pelo menos 10 minutos entre dois da mesma turma. A
+  leitura de mais de 1 hora não avisa. O envio que falha volta na rodada
+  seguinte.
+- **Acordar para ler:** quando ninguém lê uma disciplina há 30 minutos, a
+  rodada manda a um iPhone de quem espera o push silencioso do cutucão
+  (`"portal": "wake"`, vence em 15 minutos), e a outro se em 5 minutos a
+  leitura não vier. Cada iPhone acorda no máximo a cada 30 minutos.
+- **Das 22h às 7h** (São Paulo), nada sai. A saída da conta e o banimento
+  apagam os pedidos do aluno.
+
+| Rota                                   | O que faz                                                                        |
+| -------------------------------------- | -------------------------------------------------------------------------------- |
+| `GET /aouerj/v2/seat-alerts`           | Os avisos do aluno, com a última leitura, e as disciplinas esperadas (`watched`) |
+| `POST /aouerj/v2/seat-alerts`          | Liga ou renova o aviso de uma turma                                              |
+| `POST /aouerj/v2/seat-alerts/cancel`   | Desliga o de uma turma                                                           |
+| `POST /aouerj/v2/seat-alerts/leave`    | Desliga todos (a saída da conta), 204                                            |
+| `POST /aouerj/v2/seat-alerts/device`   | Troca o token do iPhone nos avisos do aluno, 204                                 |
+| `POST /aouerj/v2/seat-alerts/readings` | As vagas de uma disciplina, lidas agora num celular                              |
+| `POST /aouerj/v2/seat-alerts/turn`     | A rodada sem tela: os avisos e, com `read: true`, as disciplinas da vez          |
+
+Sem a sessão, 401. Os `POST` contam no limite por aluno
+(`COMPANION_MEMBER_LIMIT_PER_MINUTE`, num contador próprio); a leitura da
+lista, não. Sem a chave do APNs, o pedido de um iPhone recebe 503
+`push_unavailable`, e o Android segue igual.
+
 ### Sugestões do app (v2)
 
 O "Sugerir uma ideia" do app (`modules/ideas`). O aluno identificado manda a
@@ -1140,6 +1197,13 @@ O que mudou de propósito:
   último registro. O banimento e o token recusado pela Apple apagam antes.
   Nada do portal: o servidor não tem a senha do aluno, e o aviso de volta e
   o silencioso não levam nada dele.
+- **O que fica guardado do aviso de vaga:** o id do aluno com a disciplina, a
+  turma, as horas do pedido, do último aviso e do último push silencioso e,
+  no iPhone, o token do APNs, por 14 dias (desligar, sair da conta e o
+  banimento apagam antes). As vagas ficam por disciplina, sem o aluno que as
+  leu, até 15 dias depois da última leitura. Os outros alunos recebem só os
+  códigos das disciplinas esperadas, sem quem nem quantos. O push leva o
+  nome da disciplina, a turma e os números.
 - **O que fica guardado dos alunos identificados:** a matrícula e o nome do
   portal, cifrados, o HMAC da matrícula, os HMACs das instalações e as datas
   de entrada, sem prazo de remoção; as sessões, pelo hash, até vencerem; o id

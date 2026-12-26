@@ -12,6 +12,7 @@ import type { Companion } from '../../../modules/companion/ports.ts';
 import type { OtaUpdates } from '../../../modules/ota/ports.ts';
 import type { PortalAlerts } from '../../../modules/portal/ports.ts';
 import type { ScheduleGenerator } from '../../../modules/schedules/ports.ts';
+import type { SeatAlerts } from '../../../modules/seat-alerts/ports.ts';
 import type { StudentIdentity } from '../../../modules/students/ports.ts';
 import { createAoUerjRouter, type AoUerjServices } from './aouerj/router.ts';
 import type { DatabaseHealth, Release } from './aouerj/status.ts';
@@ -35,6 +36,8 @@ export type Services = AoUerjServices & {
   campusNow: CampusNow;
   /** Os avisos do portal no iPhone, na v2. */
   portalAlerts: PortalAlerts;
+  /** O aviso de vaga nas turmas lotadas, na v2. */
+  seatAlerts: SeatAlerts;
   /** A identificação do aluno (v2) e a moderação dos alunos. */
   students: StudentIdentity;
   /** As atualizações pelo ar (expo-updates). */
@@ -132,6 +135,7 @@ export function createHttpApp({
       companion: services.companion,
       campusNow: services.campusNow,
       portalAlerts: services.portalAlerts,
+      seatAlerts: services.seatAlerts,
       ideas: services.ideas,
       students: services.students,
       mural: services.mural,

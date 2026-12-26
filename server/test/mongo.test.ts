@@ -102,6 +102,8 @@ test('the connection opens on the old collections, with the indexes the queries 
       'otaentries',
       'portalpushdevices',
       'portalreturnalerts',
+      'seatalerts',
+      'seatreadings',
       'spenttokens',
       'students',
       'studentsessions',
@@ -159,6 +161,21 @@ test('the connection opens on the old collections, with the indexes the queries 
     { purgeAt: 1 },
     { day: 1 },
   ]);
+  // o aviso de vaga: os do aluno e o dono de cada token; o aviso e a leitura
+  // vencem na data gravada
+  assert.deepEqual(await indexesOf(models.seatAlerts), [
+    { expiresAt: 1 },
+    { student: 1 },
+    { token: 1 },
+  ]);
+  assert.deepEqual(await indexesOf(models.seatReadings), [{ expiresAt: 1 }]);
+  for (const model of [models.seatAlerts, models.seatReadings]) {
+    const indexes = await model.collection.indexes();
+    assert.equal(
+      indexes.find(index => 'expiresAt' in index.key)?.expireAfterSeconds,
+      0,
+    );
+  }
   // as atualizações pelo ar: a mais recente de cada runtime, o mesmo texto e o
   // mesmo update uma vez só, e o bundle de cada plataforma
   assert.deepEqual(await indexesOf(models.otaEntries), [
