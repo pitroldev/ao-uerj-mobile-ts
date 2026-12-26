@@ -9,6 +9,7 @@ O AO UERJ é um app não oficial e de código aberto para alunos da UERJ. Ele n�
 - A sua senha do Aluno Online só vai para o portal da UERJ e fica guardada, cifrada, no seu celular.
 - As suas notas, o histórico, a grade e os documentos ficam no seu celular. Eles não vão para o servidor do app.
 - O app manda ao servidor do AO UERJ a sua **matrícula** e o seu **nome**, para confirmar que você é aluno e moderar o mural, a Companhia agora e o Agora no campus.
+- Se você ligar um **aviso de vaga**, o servidor passa a saber qual turma você espera. Os outros alunos não ficam sabendo.
 - O app não tem anúncios, não usa ferramentas de análise ou de rastreamento e não vende dados.
 - O app não usa a sua localização, a câmera, o microfone nem os contatos.
 - Você pode pedir acesso, correção ou exclusão dos seus dados pelo e-mail **contato@pitrol.dev**.
@@ -27,7 +28,7 @@ O app entra no Aluno Online direto do seu celular, como um navegador faria. Tudo
 - **Dados do portal:** grade, notas, histórico, currículo, Síntese da Formação, RID e disciplinas ficam num cofre cifrado (no Android, AES-256-GCM com a chave no Android Keystore; no iPhone, com uma chave P-256 no Keychain, só deste aparelho), fora do backup do celular, para o app abrir sem internet ou com o portal fora do ar. Essa cópia vale até 180 dias (o RID e os detalhes de disciplinas, 7 dias).
 - **Documentos:** os PDFs que você escolhe guardar ficam no mesmo cofre, no máximo 5 por conta.
 - **O que você anota:** faltas, provas e trabalhos, o Plano até a formatura e as escolhas dos lembretes e dos avisos.
-- **Lembretes e avisos:** os lembretes de aula e os avisos de nota nova, do RID e da inscrição são montados no celular. Para os avisos, o app consulta o portal em segundo plano, do próprio celular. No iPhone, o servidor do AO UERJ só manda um sinal sem conteúdo, a cada 4 horas, para o celular fazer essa consulta; a consulta e as notas continuam no celular (ver "Avisos com o app fechado, no iPhone", abaixo).
+- **Lembretes e avisos:** os lembretes de aula e os avisos de nota nova, do RID e da inscrição são montados no celular. Para os avisos, o app consulta o portal em segundo plano, do próprio celular. No iPhone, o servidor do AO UERJ só manda um sinal sem conteúdo, a cada 4 horas, para o celular fazer essa consulta; a consulta e as notas continuam no celular (ver "Avisos com o app fechado, no iPhone", abaixo). O aviso de vaga é a exceção: o pedido vai para o servidor (ver "Aviso de vaga", abaixo).
 - **Widget "Próxima aula":** guarda a disciplina, o horário e a sala das suas aulas, para aparecer com o app fechado.
 - **Preferências do app:** o tema, os avisos que você dispensou e o histórico de uso que decide quando o app pede uma avaliação na loja.
 
@@ -39,14 +40,14 @@ O servidor do app fica em `pitrol.dev`. Toda a comunicação usa HTTPS.
 
 ### Identificação do aluno
 
-Para usar o mural, a busca de docentes, a Companhia agora, o Agora no campus, o relato de erro e o gerador de grades, o app confirma que você é aluno da UERJ. Logo depois do login no Aluno Online, ele manda ao servidor a sua **matrícula** e o seu **nome**, como aparecem no portal, um código desta instalação do app e uma verificação de que o app é o original: no Android, a do Google Play (Play Integrity), de que ele veio da Play Store; no iPhone, a da Apple (App Attest), de que ele é o app do AO UERJ, num iPhone de verdade.
+Para usar o mural, a busca de docentes, a Companhia agora, o Agora no campus, o aviso de vaga, o relato de erro e o gerador de grades, o app confirma que você é aluno da UERJ. Logo depois do login no Aluno Online, ele manda ao servidor a sua **matrícula** e o seu **nome**, como aparecem no portal, um código desta instalação do app e uma verificação de que o app é o original: no Android, a do Google Play (Play Integrity), de que ele veio da Play Store; no iPhone, a da Apple (App Attest), de que ele é o app do AO UERJ, num iPhone de verdade.
 
-- **Para que usamos:** para saber quem escreveu cada mensagem do mural, quem mandou cada relato, quem participou de um grupo da Companhia agora e quem mandou cada aviso do Agora no campus. Também para moderar: impedir que a mesma pessoa entre duas vezes e suspender quem for denunciado por assédio, spam ou outro abuso.
+- **Para que usamos:** para saber quem escreveu cada mensagem do mural, quem mandou cada relato, quem participou de um grupo da Companhia agora, quem mandou cada aviso do Agora no campus e quem pediu cada aviso de vaga. Também para moderar: impedir que a mesma pessoa entre duas vezes e suspender quem for denunciado por assédio, spam ou outro abuso.
 - **Quem vê:** os outros alunos veem só o primeiro nome que você escolher, ou o nome que você assina no mural. A matrícula e o nome completo só aparecem para a moderação do app.
 - **Como guardamos:** a matrícula e o nome ficam cifrados no banco (AES-256-GCM). A busca pela matrícula usa um código derivado dela (HMAC), e não a matrícula em si. Do celular, guardamos só um código derivado do id da instalação.
 - **Sessão:** o app recebe uma sessão, que vence depois de 30 dias sem uso e fica no cofre do celular, fora do backup. Sair da conta encerra a sessão no servidor.
 - **Suspensão:** se a sua conta for suspensa, o app mostra até quando e por quê. A suspensão vale em qualquer aparelho.
-- **Sem essa verificação** (em aparelhos Android sem os serviços do Google, ou num iPhone que não tenha o App Attest), o app não faz essa identificação, e as funções entre alunos (o mural, a Companhia agora e o Agora no campus) não abrem. O relato de erro ainda chega, sem dizer quem mandou.
+- **Sem essa verificação** (em aparelhos Android sem os serviços do Google, ou num iPhone que não tenha o App Attest), o app não faz essa identificação: as funções entre alunos (o mural, a Companhia agora e o Agora no campus) não abrem, e o aviso de vaga não aparece. O relato de erro ainda chega, sem dizer quem mandou.
 
 ### Mural de mensagens
 
@@ -59,6 +60,16 @@ O app só lê a lista de docentes e das turmas de cada um. O que você procura n
 ### Gerador de grades
 
 Quando você pede para gerar, o app manda as turmas e as preferências escolhidas. O servidor calcula as grades, responde e não guarda nada. A sua identificação, quando existe, só serve para limitar quantos pedidos cada aluno faz por minuto.
+
+### Aviso de vaga
+
+Quando você liga **Avisar se abrir vaga** numa turma lotada, o servidor guarda, ligados à sua conta, a disciplina, a turma, a hora do pedido e a do último aviso. O pedido vale por 14 dias.
+
+- **Ninguém vê que você espera.** O app dos outros alunos recebe só a lista das disciplinas em que alguém espera vaga, sem dizer quem nem quantos.
+- **Os números de vagas vêm dos celulares.** O servidor não entra no Aluno Online. Quando você abre uma disciplina em que alguém espera vaga, o seu app manda ao servidor quantas vagas cada turma tem e quantas estão ocupadas, mesmo que você não tenha nenhum aviso ligado. O servidor guarda só esses números, sem dizer quem leu.
+- **Com o app fechado:** se você espera uma vaga, o seu celular também lê a página dessa disciplina no Aluno Online, com o seu login, das 7h às 22h e no máximo a cada 25 minutos. A sua senha não passa pelo servidor do app.
+- **No iPhone:** o código de notificação da Apple vai junto com o pedido. O servidor usa esse código para avisar que abriu vaga e para acordar o app quando ninguém lê a disciplina há meia hora. O aviso passa pela Apple com o nome da disciplina e o número da turma. No Android, o próprio celular pergunta ao servidor e mostra o aviso, sem esse código.
+- O pedido sai do servidor quando você desliga o aviso, quando sai da conta ou depois dos 14 dias. Os números de vagas somem 15 dias depois da última leitura.
 
 ### Companhia agora
 
@@ -124,7 +135,7 @@ O servidor do app registra cada pedido sem o IP, sem o User-Agent e sem o conte�
 
 - **UERJ (Aluno Online):** o app conversa com o portal em seu nome, com o seu login.
 - **Google (Android):** a Play Integrity confirma que o app é o original. O Google vê que o app pediu a verificação, mas não recebe a sua matrícula nem o seu nome, só um código calculado a partir deles. Atualizar e avaliar o app usam a própria Play Store, sem dados do AO UERJ. Esses serviços seguem a [política de privacidade do Google](https://policies.google.com/privacy).
-- **Apple (iPhone):** o App Attest confirma que o app é o original. O iPhone cria uma chave nova a cada entrada, e a Apple recebe essa chave e um código calculado a partir do pedido, nunca a sua matrícula nem o seu nome. Atualizar e avaliar o app usam a própria App Store, sem dados do AO UERJ. Para avisar de versão nova, o app lê a ficha pública dele na App Store, uma consulta que só leva o código do app, sem nada seu. Os avisos que o servidor manda ao iPhone (o aviso de formação do grupo, o Agora no campus, o "Avisar quando voltar" e o sinal dos avisos do portal) saem do servidor pelo serviço de notificações da Apple (APNs), com o código de notificação do iPhone e o texto do aviso, sem a sua matrícula nem o seu nome. Esses serviços seguem a [política de privacidade da Apple](https://www.apple.com/br/legal/privacy/).
+- **Apple (iPhone):** o App Attest confirma que o app é o original. O iPhone cria uma chave nova a cada entrada, e a Apple recebe essa chave e um código calculado a partir do pedido, nunca a sua matrícula nem o seu nome. Atualizar e avaliar o app usam a própria App Store, sem dados do AO UERJ. Para avisar de versão nova, o app lê a ficha pública dele na App Store, uma consulta que só leva o código do app, sem nada seu. Os avisos que o servidor manda ao iPhone (o aviso de formação do grupo, o Agora no campus, o aviso de vaga, o "Avisar quando voltar" e o sinal dos avisos do portal) saem do servidor pelo serviço de notificações da Apple (APNs), com o código de notificação do iPhone e o texto do aviso, sem a sua matrícula nem o seu nome. Esses serviços seguem a [política de privacidade da Apple](https://www.apple.com/br/legal/privacy/).
 - **GitHub (Microsoft):** o app baixa, no máximo a cada 15 minutos, um arquivo de avisos e de configuração deste repositório, em `raw.githubusercontent.com`. O pedido não leva dados seus, mas o GitHub vê o IP, o horário e o User-Agent. As sugestões publicadas viram issues públicos no repositório, abertos pelo servidor do AO UERJ, sem nada que diga quem mandou ([declaração de privacidade do GitHub](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement)).
 - **Oracle Cloud e MongoDB Atlas:** o servidor roda numa máquina da Oracle Cloud, e o banco de dados fica no MongoDB Atlas. Eles guardam os dados em nome do AO UERJ e não os usam para outra coisa. Esses serviços podem ficar fora do Brasil, inclusive nos Estados Unidos.
 - **Links e compartilhamento:** "Como chegar", no mapa, abre o Google Maps só com o destino. Os links do Sobre abrem o GitHub, o LinkedIn e a loja do app (a Play Store ou a App Store). Quando você compartilha a grade ou o convite do app, você escolhe o app de destino (o WhatsApp, por exemplo), e o que você manda segue as regras dele.
@@ -145,6 +156,8 @@ O servidor do app registra cada pedido sem o IP, sem o User-Agent e sem o conte�
 | Cadastro (matrícula, nome e aparelhos)               | servidor           | enquanto você usar o app, ou até você pedir a exclusão          |
 | Sessão                                               | servidor e celular | até 30 dias sem uso, ou até você sair da conta                  |
 | Mensagens do mural e relatos de erro                 | servidor           | sem prazo, até você pedir a exclusão                            |
+| Aviso de vaga (a disciplina e a turma)               | servidor           | até você desligar ou sair, ou 14 dias                           |
+| Vagas lidas pelos celulares, sem dizer quem leu      | servidor           | 15 dias depois da última leitura                                |
 | Pedido sem grupo na Companhia agora                  | servidor           | até 40 minutos depois do horário da saída                       |
 | Grupo da Companhia agora e resposta sobre o encontro | servidor           | até 2 horas depois da saída                                     |
 | Bloqueios entre participantes                        | servidor           | sem expiração automática                                        |
@@ -178,13 +191,13 @@ Pela LGPD (art. 18), você pode pedir:
 
 Para pedir, mande um e-mail para **contato@pitrol.dev** com a sua matrícula. Podemos pedir uma confirmação de que a conta é sua. A resposta chega em até 15 dias.
 
-Na exclusão, apagamos o seu cadastro, os aparelhos, as sessões e os pontos, e tiramos o vínculo com você das mensagens, dos relatos e dos avisos. Se preferir, apagamos também as mensagens e os relatos.
+Na exclusão, apagamos o seu cadastro, os aparelhos, as sessões, os avisos de vaga e os pontos, e tiramos o vínculo com você das mensagens, dos relatos e dos avisos. Se preferir, apagamos também as mensagens e os relatos.
 
 Você também pode reclamar à Autoridade Nacional de Proteção de Dados ([ANPD](https://www.gov.br/anpd)).
 
 ## Base legal
 
-- **Executar as funções que você usa** (LGPD, art. 7º, V): o login no portal, o mural, a Companhia agora, o Agora no campus, o gerador de grades e o relato de erro.
+- **Executar as funções que você usa** (LGPD, art. 7º, V): o login no portal, o mural, a Companhia agora, o Agora no campus, o aviso de vaga, o gerador de grades e o relato de erro.
 - **Legítimo interesse** (LGPD, art. 7º, IX): confirmar que você é aluno, manter o app seguro, evitar fraudes e moderar as funções entre alunos.
 
 ## Segurança
