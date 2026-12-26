@@ -1,5 +1,6 @@
 import React from 'react';
-import { screen, userEvent, waitFor } from '@testing-library/react-native';
+import { AppState } from 'react-native';
+import { act, screen, userEvent, waitFor } from '@testing-library/react-native';
 import type { QueryClient } from '@tanstack/react-query';
 
 import { snackbar } from '@components/ui';
@@ -17,6 +18,7 @@ import {
 import { SavedSeatAlerts } from '@root/modules/seat-alerts/application/SavedSeatAlerts';
 import { SeatAlerts } from '@root/modules/seat-alerts/application/SeatAlerts';
 import {
+  classSeats,
   SeatAlertLimitError,
   type SeatAlert,
 } from '@root/modules/seat-alerts/domain/seatAlerts';
@@ -136,7 +138,10 @@ beforeEach(() => {
   mockDisabled = [];
 });
 
-afterEach(() => client.clear());
+afterEach(() => {
+  jest.restoreAllMocks();
+  client.clear();
+});
 
 describe('the switch under a class', () => {
   it('turns the alert of a full class on and off', async () => {
@@ -173,6 +178,46 @@ describe('the switch under a class', () => {
     expect(await alertSwitch()).not.toBeChecked();
   });
 
+  it('reads an old page again for who waits for a seat in it', async () => {
+    client.setQueryData(PAGE_KEY, subject(), {
+      updatedAt: Date.now() - 6 * MINUTE,
+    });
+    await open({ alerts: [seatAlert()], page: subject(39) });
+    // a vaga abriu depois da última leitura desta página
+    expect(
+      await screen.findByText('Tem vaga agora: peça no Aluno Online.'),
+    ).toBeOnTheScreen();
+    expect(mockGetSubjectDetails).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps an old page for who waits for another subject', async () => {
+    client.setQueryData(PAGE_KEY, subject(), {
+      updatedAt: Date.now() - 6 * MINUTE,
+    });
+    await open({ alerts: [seatAlert({ subjectId: '10892' })] });
+    expect(await alertSwitch()).toBeOnTheScreen();
+    expect(mockGetSubjectDetails).not.toHaveBeenCalled();
+  });
+
+  it('reads the page again when the student comes back to the app', async () => {
+    const listen = jest.spyOn(AppState, 'addEventListener');
+    const readAt = Date.now();
+    client.setQueryData(PAGE_KEY, subject(), { updatedAt: readAt });
+    await open({ alerts: [seatAlert()], page: subject(39) });
+    const comeBack = (minutes: number) => {
+      jest.spyOn(Date, 'now').mockReturnValue(readAt + minutes * MINUTE);
+      return act(async () => listen.mock.lastCall?.[1]('active'));
+    };
+    await comeBack(4);
+    expect(await alertSwitch(`${LABEL}. ${NOTE}`)).toBeChecked();
+    expect(mockGetSubjectDetails).not.toHaveBeenCalled();
+    await comeBack(6);
+    expect(
+      await screen.findByText('Tem vaga agora: peça no Aluno Online.'),
+    ).toBeOnTheScreen();
+    expect(mockGetSubjectDetails).toHaveBeenCalledTimes(1);
+  });
+
   it('reads an old page again before trusting its seats', async () => {
     client.setQueryDefaults(PAGE_KEY, { staleTime: Infinity });
     client.setQueryData(PAGE_KEY, subject(), {
@@ -187,7 +232,10 @@ describe('the switch under a class', () => {
       await screen.findByText('Tem vaga agora: peça no Aluno Online.'),
     ).toBeOnTheScreen();
     expect(mockGetSubjectDetails).toHaveBeenCalledTimes(1);
-    expect(server.report).not.toHaveBeenCalled();
+    // os números de antes não vão para quem espera
+    expect(server.report).not.toHaveBeenCalledWith(
+      expect.objectContaining({ classes: classSeats(subject()) }),
+    );
   });
 
   it.each([
