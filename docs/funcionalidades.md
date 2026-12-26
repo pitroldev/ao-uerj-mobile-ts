@@ -154,6 +154,7 @@ Na página da disciplina, cada turma lotada tem a chave "Avisar se abrir vaga". 
 - **Onde desligar:** na própria turma, que mantém a chave mesmo com vaga, ou em "Avisos de vaga", na Pesquisa de Disciplinas, que mostra todos.
 - **Onde não aparece:** sem a sessão de aluno (Android sem a Play, iPhone sem o App Attest), não há chave nem lista.
 - **O que ele não faz:** o app não pede a vaga pelo aluno nem a guarda para ele. A inscrição e o SAID continuam no Aluno Online.
+- **Quando a UERJ fecha as consultas:** ninguém lê as vagas, e o aviso não sai. Na inscrição de novembro de 2026, quase todo o Aluno Online fechou, e a página da disciplina junto. O celular de quem espera tenta de novo a cada 2 horas. Falta ver se ela fica aberta durante o SAID.
 - Para desligar sem nova versão, inclua `seat-alerts` em `disabledFeatures` do [aviso remoto](aviso-remoto.md#disabledfeatures).
 
 Como o aviso chega em cada sistema está em [Notificações](notificacoes-e-widget.md#outros-avisos), e as regras do servidor, em [server/README.md](../server/README.md#aviso-de-vaga).
