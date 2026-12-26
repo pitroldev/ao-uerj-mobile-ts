@@ -98,7 +98,10 @@ export function createNativeNotifications(
       on && closesAt && typeof module.setDepartureWatch === 'function'
         ? module.setDepartureWatch(closesAt)
         : module.setCompanionWatch(on),
-    setCampusWatch: on => module.setCampusWatch(on),
+    setCampusWatch: (on, until) =>
+      on && until && typeof module.setCampusFollow === 'function'
+        ? module.setCampusFollow(until)
+        : module.setCampusWatch(on),
     notify: content => module.notify(content),
     clearPosted: () => module.clearNotifications(),
   };

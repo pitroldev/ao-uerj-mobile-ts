@@ -6,6 +6,9 @@ import {
   NOTICE_GATES,
   NOTICE_KINDS,
   NOTICE_STATUSES,
+  STATUSES_BY_KIND,
+  type CampusLive,
+  type WaitSummary,
   type CampusNotice,
   type CampusProblem,
   type CommunitySummary,
@@ -30,6 +33,8 @@ import type {
   CampusNoticeResponse,
   CampusNoticeResultResponse,
   CampusNowResponse,
+  CampusWaitRequest,
+  CampusWatchRequest,
   CampusPushStatusResponse,
   CampusSeenRequest,
   CampusYouResponse,
@@ -131,6 +136,7 @@ function notice(value: unknown): CampusNotice {
     status: oneOf(NOTICE_STATUSES, data.status),
     place: place(data.place),
     createdAt: time(data.createdAt),
+    lastConfirmedAt: nullable(data.lastConfirmedAt, time),
     expiresAt: time(data.expiresAt),
     state: oneOf(STATES, data.state),
     confirmations: count(data.confirmations),
@@ -143,6 +149,57 @@ function notice(value: unknown): CampusNotice {
     flagged: flag(data.flagged),
     views: nullable(data.views, count),
     thanks: nullable(data.thanks, count),
+  };
+}
+
+function live(value: unknown): CampusLive {
+  const data = object(value);
+  return {
+    requesters: count(data.requesters),
+    watches: list(data.watches).map(entry => {
+      const w = object(entry);
+      return {
+        id: text(w.id),
+        source: text(w.source),
+        label: text(w.label),
+        reason: oneOf(
+          ['request', 'queue', 'elevators', 'gate', 'power'] as const,
+          w.reason,
+        ),
+        startedAt: count(w.startedAt),
+        expiresAt: count(w.expiresAt),
+        answeredAt: nullable(w.answeredAt, count),
+        message: nullable(w.message, text),
+        noticeId: nullable(w.noticeId, text),
+      };
+    }),
+  };
+}
+function waitSummary(value: unknown): WaitSummary {
+  const data = object(value);
+  return {
+    startedAt: nullable(data.startedAt, count),
+    finishedAt: nullable(data.finishedAt, count),
+    estimate: nullable(data.estimate, raw => {
+      const item = object(raw);
+      return {
+        low: count(item.low),
+        high: count(item.high),
+        samples: count(item.samples),
+      };
+    }),
+    history: list(data.history).map(raw => {
+      const slot = object(raw);
+      const weekday = count(slot.weekday),
+        minute = count(slot.minute);
+      if (weekday > 6 || minute >= 1440) throw broken();
+      return {
+        weekday,
+        minute,
+        minutes: count(slot.minutes),
+        samples: count(slot.samples),
+      };
+    }),
   };
 }
 
@@ -190,6 +247,11 @@ function minutes(value: unknown): number {
 /** As recusas que o servidor documenta em contract.ts. */
 const REFUSALS: Record<string, NoticeRefusal> = {
   notice_not_found: 'gone',
+  notice_not_active: 'gone',
+  already_updated: 'recent',
+  watch_limit: 'watches',
+  wait_short: 'short',
+  wait_expired: 'expired',
   own_notice: 'own',
   already_answered: 'answered',
   invalid_place: 'place',
@@ -229,12 +291,37 @@ export function createCampusNowServer(
   client: PrivateApiHttpClient,
 ): CampusNowServerPort {
   return {
+    watch: (source, enabled) =>
+      request(async () =>
+        live(
+          (
+            await client.post(`${BASE}/watch`, {
+              source,
+              enabled,
+            } satisfies CampusWatchRequest)
+          ).data,
+        ),
+      ),
+    wait: (command, options) =>
+      request(async () =>
+        waitSummary(
+          (command
+            ? await client.post(`${BASE}/wait`, {
+                command,
+              } satisfies CampusWaitRequest)
+            : await client.get(`${BASE}/wait`, options)
+          ).data,
+        ),
+      ),
     list: options =>
       request(async () => {
-        const { data } = await client.get(BASE, options);
+        const { data } = await client.get(`${BASE}?live=1`, options);
         const body = object(data) as Partial<CampusNowResponse>;
         return {
-          notices: list(body.notices).map(notice),
+          notices: list(body.notices)
+            .map(notice)
+            .filter(item => STATUSES_BY_KIND[item.kind].includes(item.status)),
+          live: body.live ? live(body.live) : undefined,
           helpersToday: count(body.helpersToday),
           you: standing(body.you),
         };
@@ -281,7 +368,7 @@ export function createCampusNowServer(
       }),
     you: options =>
       request(async () => {
-        const { data } = await client.get(`${BASE}/you`, options);
+        const { data } = await client.get(`${BASE}/you?live=1`, options);
         const body = object(data) as Partial<CampusYouResponse>;
         const counts = object(body.counts);
         const week = object(body.week);

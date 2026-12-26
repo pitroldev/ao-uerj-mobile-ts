@@ -35,6 +35,8 @@ export type CampusState = {
   day: string;
   /** O aluno já abriu o Agora no campus: só então o celular pergunta. */
   visited: boolean;
+  trackingUntil: number;
+  delivered: string[];
   /** O aluno dispensou a apresentação do Início ("Agora não"). */
   introduced: boolean;
   classes: RoomClass[];
@@ -132,6 +134,11 @@ export function normalizeCampusState(raw: unknown, now: number): CampusState {
   return {
     day: today,
     visited: value.visited === true,
+    trackingUntil:
+      typeof value.trackingUntil === 'number' && value.trackingUntil > now
+        ? value.trackingUntil
+        : 0,
+    delivered: strings(value.delivered, 50),
     introduced: value.introduced === true,
     classes,
     skipped: sameDay ? strings(value.skipped, 100) : [],

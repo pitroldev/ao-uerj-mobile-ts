@@ -1,4 +1,11 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+import type { ScrollViewInstance, View as NativeView } from 'react-native';
 import {
   useFocusEffect,
   useIsFocused,
@@ -26,6 +33,10 @@ import { ScreenPanel } from '@templates/ScreenPanel';
 import { useHeaderBack } from '@templates/Header/headerStore';
 import { useBackHandler } from '@hooks/useBackHandler';
 import { useNow } from '@features/AttendedClassesSchedule/useNow';
+import { RestaurantCard, ElevatorCard } from '@features/CampusNow/QuickReport';
+import { WatchUpdate } from '@features/CampusNow/WatchButton';
+import { pendingInterest } from '@root/modules/campus-now/domain/live';
+import { useOnlineStatus } from '@root/modules/academics/presentation/useOnlineStatus';
 import { StillThereCard } from '@features/CampusNow/StillThereCard';
 import {
   HowItWorksSheet,
@@ -73,11 +84,14 @@ import {
   useCampusNowState,
 } from '@root/modules/campus-now/presentation/useCampusNow';
 import type { RootDrawerParamList } from '@root/routes';
+import { AlertsView } from './AlertsView';
+import { WaitView } from './WaitView';
 import { CommunityView } from './CommunityView';
 import { NoticeMap } from './NoticeMap';
 import { NoticeRow, type RowBusy } from './NoticeRow';
-import { NoticeSheet } from './NoticeSheet';
+import { NoticeSheet } from '@features/CampusNow/NoticeSheet';
 import { ReportSheet } from './ReportSheet';
+import { useManualRefresh } from './useManualRefresh';
 import { YouView } from './YouView';
 
 const Live = styled.View`
@@ -113,7 +127,7 @@ const Notes = styled.View`
   gap: ${({ theme }) => theme.spacing.sm}px;
 `;
 
-type View = 'live' | 'you' | 'community';
+type View = 'live' | 'you' | 'community' | 'alerts' | 'wait';
 
 /** O detalhe que sai do rodapé: abre por "Como funciona". */
 const HOW_IT_WORKS: readonly HowItWorksItem[] = [
@@ -136,6 +150,8 @@ const HOW_IT_WORKS: readonly HowItWorksItem[] = [
 const SELECTED_MS = 3000;
 
 const VIEW_TITLES: Record<Exclude<View, 'live'>, string> = {
+  alerts: 'Voltar para Agora no campus',
+  wait: 'Voltar para Agora no campus',
   you: 'Voltar para Agora no campus',
   community: 'Voltar para Agora no campus',
 };
@@ -150,7 +166,16 @@ export function CampusNowPage() {
   const route = useRoute<RouteProp<RootDrawerParamList, 'Agora no campus'>>();
   const navigation = useNavigation();
   const { campusNow } = useAppServices();
-  const [view, setView] = useState<View>('live');
+  const requestedView = route.params?.view;
+  const [view, setView] = useState<View>(requestedView ?? 'live');
+  const [handledView, setHandledView] = useState(requestedView);
+  if (requestedView !== handledView) {
+    setHandledView(requestedView);
+    if (requestedView) setView(requestedView);
+  }
+  useEffect(() => {
+    if (requestedView) navigation.setParams({ view: undefined });
+  }, [navigation, requestedView]);
   // o Início pediu para avisar: a folha abre uma vez por pedido
   const report = route.params?.report;
   const [reportKey, setReportKey] = useState(report ? 1 : 0);
@@ -183,6 +208,9 @@ export function CampusNowPage() {
   );
 
   const now = useNow();
+  if (view === 'wait') return <WaitView now={now} />;
+  if (view === 'alerts')
+    return <AlertsView now={now.getTime()} onBack={close} />;
   if (view === 'you') return <YouView now={now.getTime()} />;
   if (view === 'community') return <CommunityView now={now.getTime()} />;
   return <LiveView now={now} reportKey={reportKey} onOpen={setView} />;
@@ -212,6 +240,20 @@ function LiveView({
   }, [campusNow, classes, schedule]);
 
   const query = useCampusNotices({ poll: focused });
+  const refresh = useManualRefresh(query.refetch);
+  const online = useOnlineStatus();
+  const disabled = !online || query.isPaused || Boolean(query.error);
+  const live = query.data?.live;
+  const tracking =
+    live?.watches.filter(item => pendingInterest(item, nowMs)) ?? [];
+  const lastChange = live?.watches
+    .filter(
+      item =>
+        item.reason !== 'request' &&
+        item.reason !== 'queue' &&
+        item.answeredAt !== null,
+    )
+    .sort((a, b) => (b.answeredAt ?? 0) - (a.answeredAt ?? 0))[0];
   const state = useCampusNowState();
   const actions = useCampusActions();
   const { snapshot: alerts, settings } = useNotificationSettings();
@@ -222,13 +264,43 @@ function LiveView({
     if (reportKey) setReporting(true);
   }
   const [selected, setSelected] = useState<string | null>(null);
+  const scrollRef = useRef<ScrollViewInstance>(null);
+  const contentRef = useRef<React.ComponentRef<typeof NativeView>>(null);
+  const selectedRef = useRef<React.ComponentRef<typeof NativeView>>(null);
   // o aviso escolhido no mapa (ou o que acabou de sair) fica marcado por um momento
   useEffect(() => {
     if (!selected) return;
+    const frame = requestAnimationFrame(() => {
+      const contentView = contentRef.current;
+      if (!contentView) return;
+      selectedRef.current?.measureLayout(contentView, (_x, y) => {
+        scrollRef.current?.scrollTo({ y: Math.max(0, y - 42), animated: true });
+      });
+    });
     const timer = setTimeout(() => setSelected(null), SELECTED_MS);
-    return () => clearTimeout(timer);
+    return () => {
+      cancelAnimationFrame(frame);
+      clearTimeout(timer);
+    };
   }, [selected]);
   const [details, setDetails] = useState<CampusNotice | null>(null);
+  const route = useRoute<RouteProp<RootDrawerParamList, 'Agora no campus'>>();
+  const requestedId = route.params?.noticeId;
+  const closeDetails = () => {
+    setDetails(null);
+    if (requestedId) navigation.setParams({ noticeId: undefined });
+  };
+  useEffect(() => {
+    if (
+      requestedId &&
+      query.data &&
+      !query.isFetching &&
+      !query.data.notices.some(n => n.id === requestedId)
+    ) {
+      navigation.setParams({ noticeId: undefined });
+      snackbar.info('Esse aviso já saiu do ar.');
+    }
+  }, [requestedId, query.data, query.isFetching, navigation]);
   const [busy, setBusy] = useState<{ id: string; kind: RowBusy } | null>(null);
   // sem avisos, o convite: o Agora no campus depende de quem está lá
   const canInvite = useCanInvite();
@@ -337,7 +409,7 @@ function LiveView({
   };
 
   const openMap = (notice: CampusNotice) => {
-    setDetails(null);
+    closeDetails();
     navigation.navigate('Mapa', mapTarget(notice.place));
   };
 
@@ -410,16 +482,54 @@ function LiveView({
               </Text>
             )}
           </Helpers>
-          <Button
-            variant="text"
-            size="xs"
-            icon="verified"
-            label={`Nível ${data.you.level}`}
-            onPress={() => onOpen('you')}
-            accessibilityLabel={`${levelText(data.you.level)}, ${data.you.points} pontos. Ver o que você ajudou`}
-          />
+          {live ? (
+            <Button
+              variant="text"
+              size="xs"
+              icon="notifications"
+              label={
+                tracking.length ? `Alertas (${tracking.length})` : 'Alertas'
+              }
+              onPress={() => onOpen('alerts')}
+            />
+          ) : (
+            <Button
+              variant="text"
+              size="xs"
+              icon="verified"
+              label={`Nível ${data.you.level}`}
+              onPress={() => onOpen('you')}
+              accessibilityLabel={`${levelText(data.you.level)}, ${data.you.points} pontos. Ver o que você ajudou`}
+            />
+          )}
         </Live>
-        {ask ? (
+        {lastChange ? (
+          <>
+            <WatchUpdate item={lastChange} now={nowMs} disabled={disabled} />
+            <Gap />
+          </>
+        ) : null}
+        {live ? (
+          <>
+            <RestaurantCard
+              notices={notices}
+              live={live}
+              now={nowMs}
+              disabled={disabled}
+              onDetails={setDetails}
+              onWait={() => onOpen('wait')}
+            />
+            <Gap />
+            <ElevatorCard
+              notices={notices}
+              live={live}
+              now={nowMs}
+              disabled={disabled}
+            />
+            <Gap />
+          </>
+        ) : null}
+        {ask && !disabled ? (
           <>
             <StillThereCard
               notice={ask.notice}
@@ -445,7 +555,7 @@ function LiveView({
         ) : null}
         <Section
           title="Avisos agora"
-          first={!notices.length && !ask}
+          first={!notices.length && !ask && !live}
           note={notices.length ? String(notices.length) : undefined}
         >
           {ordered.length ? (
@@ -457,6 +567,8 @@ function LiveView({
                   now={nowMs}
                   near={near}
                   highlighted={notice.id === selected}
+                  rowRef={notice.id === selected ? selectedRef : undefined}
+                  disabled={disabled}
                   busy={busy?.id === notice.id ? busy.kind : null}
                   onAnswer={(item, value) => {
                     void answer(item, value);
@@ -471,9 +583,9 @@ function LiveView({
           ) : (
             <>
               <EmptyState
-                icon="task_alt"
-                title="Tudo tranquilo no campus agora"
-                text="Nenhum aviso valendo. Viu fila, falta de luz ou Wi-Fi fora? Avise em dois toques: quem vai passar por lá agradece."
+                icon="campaign"
+                title="Sem avisos recentes"
+                text="Ainda não temos informações suficientes sobre o campus. Está por lá? Conte o que viu."
               />
               {canInvite ? (
                 <InviteLine
@@ -545,15 +657,15 @@ function LiveView({
   return (
     <>
       <ScreenPanel
-        refreshing={query.isRefetching && !query.isLoading}
-        onRefresh={() => {
-          void query.refetch();
-        }}
+        scrollRef={scrollRef}
+        scrollProps={{ innerViewRef: contentRef }}
+        {...refresh}
         footer={
           data ? (
             <Button
               icon="campaign"
               label="Avisar"
+              disabled={disabled}
               onPress={() => setReporting(true)}
               accessibilityHint="Avisa os colegas sobre algo no campus, em dois toques"
             />
@@ -571,10 +683,11 @@ function LiveView({
         />
         {content}
       </ScreenPanel>
-      {reporting ? (
+      {reporting && data && !disabled ? (
         <ReportSheet
           key={`report-${servedReport}`}
           visible
+          live={Boolean(live)}
           onClose={() => setReporting(false)}
           spots={spots}
           notices={notices}
@@ -587,11 +700,14 @@ function LiveView({
         />
       ) : null}
       <NoticeSheet
-        notice={details}
+        notice={
+          notices.find(n => n.id === (details?.id ?? requestedId)) ?? null
+        }
+        live={live}
+        disabled={disabled}
         now={nowMs}
-        onClose={() => setDetails(null)}
+        onClose={closeDetails}
         onMap={openMap}
-        onFlag={notice => actions.flag(notice.id)}
       />
       <InviteSheet invite={invite} onClose={() => setInvite(null)} />
       <HowItWorksSheet

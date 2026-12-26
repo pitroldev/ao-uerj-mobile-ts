@@ -28,6 +28,7 @@ import { GraduationPlanPage } from '@root/pages/GraduationPlan';
 import { LoadingPage } from './pages/Loading';
 import { CampusMapPage } from './pages/CampusMap/CampusMap';
 import { DocumentsPage } from '@root/pages/Documents';
+import { CampusUpdates } from '@features/CampusNow/CampusUpdates';
 import { NotificationsPage } from '@root/pages/Notifications';
 import { CompanionPage } from '@root/pages/Companion';
 import { CampusNowPage } from '@root/pages/CampusNow';
@@ -44,7 +45,9 @@ export type RootDrawerParamList = {
   /** `callId` abre uma participação de volta guardada pela versão anterior. */
   'Companhia agora': { callId?: string } | undefined;
   /** `report`: abre a folha de avisar (o "Avisar" do Início). */
-  'Agora no campus': { report?: boolean } | undefined;
+  'Agora no campus':
+    | { report?: boolean; noticeId?: string; view?: 'alerts' | 'wait' }
+    | undefined;
   'Mural de Mensagens': undefined;
   'Disciplinas Realizadas': undefined;
   'Disciplinas do Currículo': undefined;
@@ -104,98 +107,109 @@ export const MainRoutes = () => {
   const isSignedIn = showsAccount({ status, account });
 
   return (
-    <Drawer.Navigator
-      drawerContent={renderDrawerContent}
-      screenLayout={renderScreenLayout}
-      initialRouteName={
-        showLoading ? 'Loading' : isSignedIn ? 'Início' : 'Login'
-      }
-      screenOptions={{
-        headerShown: false,
-        drawerType: 'back',
-        drawerStyle: {
-          width: theme.layout.drawerWidth,
-          backgroundColor: theme.colors.brand,
-        },
-        overlayColor: 'transparent',
-        swipeEnabled: isSignedIn,
-      }}
-    >
-      {showLoading && (
-        <Drawer.Group navigationKey="restoring">
-          <Drawer.Screen name="Loading" component={LoadingPage} />
-        </Drawer.Group>
-      )}
-      {!showLoading && isSignedIn && (
-        <Drawer.Group navigationKey={account!.scope}>
-          <Drawer.Screen name="Início" component={HomePage} />
-          <Drawer.Screen
-            name="Mapa"
-            component={CampusMapPage}
-            options={{ swipeEnabled: false }}
-          />
-          {campusSupported ? (
-            <Drawer.Screen name="Agora no campus" component={CampusNowPage} />
-          ) : null}
-          {companionSupported ? (
-            <Drawer.Screen name="Companhia agora" component={CompanionPage} />
-          ) : null}
-          <Drawer.Screen name="Meu Progresso" component={MyProgressPage} />
-          <Drawer.Screen
-            name="Plano até a formatura"
-            component={GraduationPlanPage}
-          />
-          <Drawer.Screen
-            name="Emissão de Documentos"
-            component={DocumentsPage}
-          />
-          <Drawer.Screen
-            name="Gerador de Grade"
-            component={ScheduleCreationPage}
-          />
-          {studentSupported ? (
-            <Drawer.Screen name="Mural de Mensagens" component={MessageBoard} />
-          ) : null}
-          <Drawer.Screen
-            name="Disciplinas Realizadas"
-            component={SubjectsTakenScreen}
-          />
-          <Drawer.Screen
-            name="Disciplinas do Currículo"
-            component={CurriculumSubjects}
-          />
-          <Drawer.Screen
-            name="Disciplinas Universais"
-            component={UniversalSubjects}
-          />
-          <Drawer.Screen
-            name="Pesquisa de Disciplinas"
-            component={SubjectDetailPage}
-          />
-          {/* <Drawer.Screen
+    <>
+      {isSignedIn && campusSupported ? (
+        <CampusUpdates key={account?.scope} />
+      ) : null}
+      <Drawer.Navigator
+        drawerContent={renderDrawerContent}
+        screenLayout={renderScreenLayout}
+        initialRouteName={
+          showLoading ? 'Loading' : isSignedIn ? 'Início' : 'Login'
+        }
+        screenOptions={{
+          headerShown: false,
+          drawerType: 'back',
+          drawerStyle: {
+            width: theme.layout.drawerWidth,
+            backgroundColor: theme.colors.brand,
+          },
+          overlayColor: 'transparent',
+          swipeEnabled: isSignedIn,
+        }}
+      >
+        {showLoading && (
+          <Drawer.Group navigationKey="restoring">
+            <Drawer.Screen name="Loading" component={LoadingPage} />
+          </Drawer.Group>
+        )}
+        {!showLoading && isSignedIn && (
+          <Drawer.Group navigationKey={account!.scope}>
+            <Drawer.Screen name="Início" component={HomePage} />
+            <Drawer.Screen
+              name="Mapa"
+              component={CampusMapPage}
+              options={{ swipeEnabled: false }}
+            />
+            {campusSupported ? (
+              <Drawer.Screen name="Agora no campus" component={CampusNowPage} />
+            ) : null}
+            {companionSupported ? (
+              <Drawer.Screen name="Companhia agora" component={CompanionPage} />
+            ) : null}
+            <Drawer.Screen name="Meu Progresso" component={MyProgressPage} />
+            <Drawer.Screen
+              name="Plano até a formatura"
+              component={GraduationPlanPage}
+            />
+            <Drawer.Screen
+              name="Emissão de Documentos"
+              component={DocumentsPage}
+            />
+            <Drawer.Screen
+              name="Gerador de Grade"
+              component={ScheduleCreationPage}
+            />
+            {studentSupported ? (
+              <Drawer.Screen
+                name="Mural de Mensagens"
+                component={MessageBoard}
+              />
+            ) : null}
+            <Drawer.Screen
+              name="Disciplinas Realizadas"
+              component={SubjectsTakenScreen}
+            />
+            <Drawer.Screen
+              name="Disciplinas do Currículo"
+              component={CurriculumSubjects}
+            />
+            <Drawer.Screen
+              name="Disciplinas Universais"
+              component={UniversalSubjects}
+            />
+            <Drawer.Screen
+              name="Pesquisa de Disciplinas"
+              component={SubjectDetailPage}
+            />
+            {/* <Drawer.Screen
             name="Pesquisa de Professores"
             component={TeacherSearch}
           /> */}
-          {notificationsSupported ? (
-            <Drawer.Screen name="Notificações" component={NotificationsPage} />
-          ) : null}
-          <Drawer.Screen name="Sobre" component={AboutPage} />
-          {ideasSupported ? (
-            <Drawer.Screen name="Minhas sugestões" component={MyIdeasPage} />
-          ) : null}
-        </Drawer.Group>
-      )}
-      {!showLoading && !isSignedIn && (
-        <Drawer.Group navigationKey="signed-out">
-          <Drawer.Screen name="Login" component={LoginPage} />
-          <Drawer.Screen
-            name="Mapa"
-            component={CampusMapPage}
-            options={{ swipeEnabled: false }}
-          />
-        </Drawer.Group>
-      )}
-    </Drawer.Navigator>
+            {notificationsSupported ? (
+              <Drawer.Screen
+                name="Notificações"
+                component={NotificationsPage}
+              />
+            ) : null}
+            <Drawer.Screen name="Sobre" component={AboutPage} />
+            {ideasSupported ? (
+              <Drawer.Screen name="Minhas sugestões" component={MyIdeasPage} />
+            ) : null}
+          </Drawer.Group>
+        )}
+        {!showLoading && !isSignedIn && (
+          <Drawer.Group navigationKey="signed-out">
+            <Drawer.Screen name="Login" component={LoginPage} />
+            <Drawer.Screen
+              name="Mapa"
+              component={CampusMapPage}
+              options={{ swipeEnabled: false }}
+            />
+          </Drawer.Group>
+        )}
+      </Drawer.Navigator>
+    </>
   );
 };
 

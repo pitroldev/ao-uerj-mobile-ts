@@ -1,6 +1,6 @@
 /*
  * Agora no campus: avisos curtos dos próprios alunos sobre o campus
- * (elevadores, fila do bandejão, luz e ar, internet, banheiros, acesso), que
+ * (elevadores, fila do bandejão, energia, internet, banheiros, portões), que
  * somem sozinhos. Quem está no lugar avisa em dois toques; quem passa por
  * ali confirma ("Continua") ou diz que acabou. Não há texto livre: o tipo, a
  * situação e o lugar vêm destas listas, as mesmas do servidor
@@ -12,6 +12,7 @@ export type NoticeKind =
   'elevators' | 'ru' | 'power' | 'internet' | 'restroom' | 'access';
 
 export type NoticeStatus =
+  | 'no_queue'
   | 'short_queue'
   | 'long_queue'
   | 'stopped'
@@ -47,7 +48,7 @@ export type NoticePlace =
 
 export type PlaceType = NoticePlace['type'];
 
-/** A ordem em que o app oferece os tipos (a grade de 2 por 3 da folha). */
+/** As categorias do servidor, com os dois atalhos primeiro. */
 export const NOTICE_KINDS: readonly NoticeKind[] = [
   'elevators',
   'ru',
@@ -62,15 +63,22 @@ export const STATUSES_BY_KIND: Readonly<
   Record<NoticeKind, readonly NoticeStatus[]>
 > = {
   elevators: ['short_queue', 'long_queue', 'stopped'],
-  ru: ['short_queue', 'long_queue', 'closed'],
-  power: ['no_power', 'no_ac', 'no_outlets'],
-  internet: ['wifi_down', 'wifi_slow'],
-  restroom: ['no_water', 'closed', 'no_paper'],
-  access: ['gate_closed', 'ramp_closed', 'room_locked'],
+  ru: ['no_queue', 'short_queue', 'long_queue', 'closed'],
+  power: ['no_power'],
+  internet: ['wifi_down'],
+  restroom: ['no_water', 'closed'],
+  access: ['gate_closed'],
 };
 
 export const NOTICE_STATUSES: readonly NoticeStatus[] = [
   ...new Set(NOTICE_KINDS.flatMap(kind => STATUSES_BY_KIND[kind])),
+  // Compatibilidade com o histórico e com servidores anteriores.
+  'no_ac',
+  'no_outlets',
+  'wifi_slow',
+  'no_paper',
+  'ramp_closed',
+  'room_locked',
 ];
 
 export const NOTICE_BLOCKS: readonly NoticeBlock[] = [
@@ -137,6 +145,7 @@ export type CampusNotice = {
   status: NoticeStatus;
   place: NoticePlace;
   createdAt: number;
+  lastConfirmedAt?: number | null;
   expiresAt: number;
   state: NoticeState;
   /** Quantos outros alunos disseram "Continua". */
@@ -167,7 +176,33 @@ export type Standing = {
 /** O que uma ação rendeu. */
 export type Earned = Standing & { earned: number };
 
+/** Datas destes recursos temporários são milissegundos Unix. */
+export type CampusInterest = {
+  id: string;
+  source: string;
+  reason: 'request' | 'queue' | 'elevators' | 'power' | 'gate';
+  label: string;
+  startedAt: number;
+  expiresAt: number;
+  answeredAt: number | null;
+  message: string | null;
+  noticeId: string | null;
+};
+export type CampusLive = { requesters: number; watches: CampusInterest[] };
+export type WaitCommand = 'start' | 'finish' | 'cancel' | 'withdraw';
+export type WaitSummary = {
+  startedAt: number | null;
+  finishedAt: number | null;
+  estimate: { low: number; high: number; samples: number } | null;
+  history: Array<{
+    weekday: number;
+    minute: number;
+    minutes: number;
+    samples: number;
+  }>;
+};
 export type NoticeList = {
+  live?: CampusLive;
   notices: CampusNotice[];
   helpersToday: number;
   you: Standing;
@@ -246,7 +281,16 @@ export function isLive(notice: CampusNotice, now: number): boolean {
  * (`place`), o teto do dia (`limit`) e o campus cheio de avisos (`full`).
  */
 export type NoticeRefusal =
-  'gone' | 'own' | 'answered' | 'place' | 'limit' | 'full';
+  | 'gone'
+  | 'own'
+  | 'answered'
+  | 'place'
+  | 'limit'
+  | 'full'
+  | 'recent'
+  | 'short'
+  | 'expired'
+  | 'watches';
 
 export class CampusNowError extends Error {
   constructor(readonly refusal: NoticeRefusal) {

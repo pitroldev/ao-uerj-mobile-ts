@@ -1,4 +1,5 @@
 import React from 'react';
+import { ClassNotice } from '@features/CampusNow/CampusContext';
 import { useNavigation } from '@react-navigation/native';
 import { hasMapLocation } from '@root/modules/campus-map/domain/parseLocation';
 import { useTheme } from 'styled-components/native';
@@ -151,6 +152,9 @@ export const NextClassCard = React.memo(function NextClassCard({
           </Chevron>
         </Row>
       </Card>
+      {next.dayOffset === 0 ? (
+        <ClassNotice mode="next" schedule={[item]} now={now} />
+      ) : null}
       {showMap && hasMapLocation(item.class.uerjLocation) ? (
         <Button
           label="Ver no mapa"

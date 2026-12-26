@@ -68,7 +68,17 @@ export type WatchResult = 'stopped' | 'idle' | 'waiting' | 'done';
 export class CampusWatch {
   constructor(private readonly dependencies: Dependencies) {}
 
-  async checkInBackground(): Promise<WatchResult> {
+  private checking: Promise<WatchResult> | null = null;
+  // O WorkManager pode liberar mais de uma tarefa ao recuperar a rede.
+  checkInBackground(temporary = false): Promise<WatchResult> {
+    if (this.checking) return this.checking;
+    this.checking = this.check(temporary).finally(() => {
+      this.checking = null;
+    });
+    return this.checking;
+  }
+
+  private async check(temporary: boolean): Promise<WatchResult> {
     const { store, savedScope, allowed, disabled, device, list, now } =
       this.dependencies;
     const scope = await savedScope().catch(() => null);
@@ -85,10 +95,16 @@ export class CampusWatch {
       await device.setCampusWatch(false).catch(() => undefined);
       return 'stopped';
     }
-    const spots = spotsAt(state.classes, new Date(at));
+    if (temporary && state.trackingUntil <= at) return 'idle';
+    const spots = temporary ? [] : spotsAt(state.classes, new Date(at));
     const ownAlerts = this.dependencies.ownAlerts ?? true;
     const open = ownAlerts ? state.own.filter(item => !item.done) : [];
-    if (!spots.length && !open.length) return 'idle';
+    if (
+      !spots.length &&
+      !open.length &&
+      (!ownAlerts || state.trackingUntil <= at)
+    )
+      return 'idle';
 
     let current: NoticeList;
     try {
@@ -97,7 +113,9 @@ export class CampusWatch {
       // sem rede ou sem a sessão agora: a próxima rodada tenta de novo
       return 'waiting';
     }
-    const next = await this.notify(state, current, spots, at);
+    if (scope !== (await savedScope().catch(() => null)) || disabled())
+      return 'stopped';
+    const next = await this.notify(state, current, spots, now());
     await store
       .write<CampusState>(scope, CAMPUS_STATE_KEY, next)
       .catch(() => undefined);
@@ -118,6 +136,31 @@ export class CampusWatch {
     if (!ownAlerts)
       return { ...state, asked: await this.ask(state, current, spots, at) };
 
+    const delivered = new Set(state.delivered);
+    for (const item of current.live?.watches ?? []) {
+      if (
+        !item.answeredAt ||
+        !item.message ||
+        item.expiresAt <= at ||
+        delivered.has(item.id)
+      )
+        continue;
+      await send({
+        id: `campus-once-${item.id}`,
+        channel: 'campus',
+        title:
+          item.reason === 'request'
+            ? 'Responderam ao seu pedido'
+            : item.reason === 'queue'
+              ? 'A fila diminuiu'
+              : 'Mudança confirmada',
+        body: item.message,
+        publicTitle: 'Agora no campus',
+        publicBody: 'Um aviso que você acompanha mudou.',
+        target: 'campus',
+      });
+      delivered.add(item.id);
+    }
     const own = await Promise.all(
       state.own.map(async item => {
         if (item.done) return item;
@@ -146,7 +189,21 @@ export class CampusWatch {
       await send(messages.level(current.you.level));
 
     const asked = await this.ask(state, current, spots, at);
-    return { ...state, own, asked, level: current.you.level };
+    return {
+      ...state,
+      own,
+      asked,
+      trackingUntil: current.live
+        ? Math.max(
+            0,
+            ...current.live.watches
+              .filter(item => item.answeredAt === null && item.expiresAt > at)
+              .map(item => item.expiresAt),
+          )
+        : state.trackingUntil,
+      delivered: [...delivered].slice(-50),
+      level: current.you.level,
+    };
   }
 
   /** O "ainda está lá?" do caminho da próxima aula; devolve os já perguntados. */

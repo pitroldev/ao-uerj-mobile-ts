@@ -56,11 +56,11 @@ export function CampusIntroCard({
         />
         <Body>
           <Text variant="body" weight="semibold" accessibilityRole="header">
-            Avisos sobre o campus
+            Antes de sair da sala
           </Text>
           <Text variant="meta" tone="muted">
-            Fila, elevador parado ou Wi-Fi fora: quem está lá avisa em dois
-            toques.
+            Confira a fila do bandejão, os elevadores e os portões. Já está lá?
+            Avise sem precisar escrever.
           </Text>
         </Body>
       </Top>

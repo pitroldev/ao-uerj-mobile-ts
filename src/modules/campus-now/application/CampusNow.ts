@@ -1,5 +1,8 @@
 import type {
   CommunitySummary,
+  WaitCommand,
+  WaitSummary,
+  CampusLive,
   NoticeAction,
   NoticeAnswer,
   NoticeList,
@@ -26,6 +29,8 @@ export type CampusNowSnapshot = {
   skipped: readonly string[];
   /** O aluno já abriu a tela (o celular só pergunta depois disso). */
   visited: boolean;
+  /** Mantém o pedido em vista ao sair do horário da grade. */
+  trackingUntil: number;
   /** O aluno dispensou a apresentação do Início ("Agora não"). */
   introduced: boolean;
   /** Os avisos de que o celular já perguntou hoje, do mais antigo ao mais novo. */
@@ -44,6 +49,7 @@ const EMPTY: CampusNowSnapshot = {
   scope: null,
   skipped: [],
   visited: false,
+  trackingUntil: 0,
   introduced: false,
   asked: [],
 };
@@ -88,6 +94,27 @@ export class CampusNow {
 
   list(options?: RequestOptions): Promise<NoticeList> {
     return this.server.list(options);
+  }
+
+  wait(command?: WaitCommand, options?: RequestOptions): Promise<WaitSummary> {
+    return this.server.wait(command, options);
+  }
+
+  async watch(source: string, enabled: boolean): Promise<CampusLive> {
+    const scope = this.dependencies.account()?.scope;
+    const live = await this.server.watch(source, enabled);
+    if (scope && this.dependencies.account()?.scope === scope) {
+      const trackingUntil = Math.max(
+        0,
+        ...live.watches.filter(w => !w.answeredAt).map(w => w.expiresAt),
+      );
+      await this.update(state => ({
+        ...state,
+        visited: true,
+        trackingUntil,
+      })).catch(() => undefined);
+    }
+    return live;
   }
 
   async report(request: NoticeRequest): Promise<NoticeResult> {
@@ -219,7 +246,32 @@ export class CampusNow {
         changed = true;
         return { ...item, confirmedTold, thanks, views };
       });
-      return changed ? { ...state, own, level: current.you.level } : state;
+      const delivered = new Set(state.delivered);
+      for (const item of current.live?.watches ?? [])
+        if (item.answeredAt) delivered.add(item.id);
+      const now = this.dependencies.now();
+      const trackingUntil = current.live
+        ? Math.max(
+            0,
+            ...current.live.watches
+              .filter(w => !w.answeredAt && w.expiresAt > now)
+              .map(w => w.expiresAt),
+          )
+        : state.trackingUntil;
+      if (
+        delivered.size !== state.delivered.length ||
+        trackingUntil !== state.trackingUntil
+      )
+        changed = true;
+      return changed
+        ? {
+            ...state,
+            own,
+            delivered: [...delivered].slice(-50),
+            trackingUntil,
+            level: current.you.level,
+          }
+        : state;
     });
     return thanked;
   }
@@ -264,12 +316,14 @@ export class CampusNow {
       scope,
       skipped: state.skipped,
       visited: state.visited,
+      trackingUntil: state.trackingUntil,
       introduced: state.introduced,
       asked: state.asked,
     };
     if (
       this.snapshot.scope === next.scope &&
       this.snapshot.visited === next.visited &&
+      this.snapshot.trackingUntil === next.trackingUntil &&
       this.snapshot.introduced === next.introduced &&
       JSON.stringify(this.snapshot.skipped) === JSON.stringify(next.skipped) &&
       JSON.stringify(this.snapshot.asked) === JSON.stringify(next.asked)

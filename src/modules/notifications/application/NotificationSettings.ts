@@ -94,6 +94,8 @@ type Dependencies = {
    * minutos fica desligada.
    */
   campusWatch?: () => Promise<boolean>;
+  /** Fim do último alerta temporário ativo no Android. */
+  campusFollowUntil?: () => number;
   /**
    * iPhone: o Agora no campus em segundo plano é o registro no servidor,
    * para o push, no lugar da tarefa do Android (`setCampusWatch`).
@@ -145,6 +147,7 @@ export class NotificationSettings {
   private appliedCompanion: string | null = null;
   private appliedPortal: boolean | null = null;
   private appliedCampus: boolean | null = null;
+  private appliedUntil = 0;
   /** iPhone: a conta cuja disponibilidade do push já foi perguntada. */
   private campusAsked: string | null = null;
   private appliedPortalPush: boolean | null = null;
@@ -570,15 +573,24 @@ export class NotificationSettings {
       const campus = this.dependencies.campusWatch
         ? await this.campusDesired(account ?? null)
         : null;
+      const until =
+        campus && !this.dependencies.campusBackground
+          ? (this.dependencies.campusFollowUntil?.() ?? 0)
+          : 0;
       if (
         campus !== null &&
-        campus !== this.appliedCampus &&
+        (campus !== this.appliedCampus || until !== this.appliedUntil) &&
         generation === this.generation
       ) {
         this.appliedCampus = campus;
+        this.appliedUntil = until;
         const background = this.dependencies.campusBackground;
         await (
-          background ? background.apply(campus) : device.setCampusWatch(campus)
+          background
+            ? background.apply(campus)
+            : until
+              ? device.setCampusWatch(campus, until)
+              : device.setCampusWatch(campus)
         ).catch(() => {
           this.appliedCampus = null;
         });

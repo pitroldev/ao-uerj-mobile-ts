@@ -52,10 +52,11 @@ const Skip = styled.View`
 
 /** "8 colegas avisaram, há 29 min." ou "Aviso novo, há 4 min." */
 function whoText(notice: CampusNotice, now: number): string {
-  const since = sinceText(notice.createdAt, now);
+  const since = sinceText(notice.lastConfirmedAt ?? notice.createdAt, now);
   if (!notice.confirmed)
     return `Aviso novo, ${since}: ninguém confirmou ainda.`;
   if (notice.confirmations === 0) return `Avisado ${since}.`;
+  if (notice.lastConfirmedAt) return `Última confirmação ${since}.`;
   return `${colleagues(notice.confirmations + 1)} avisaram, ${since}.`;
 }
 

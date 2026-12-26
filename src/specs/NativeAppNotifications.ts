@@ -105,6 +105,8 @@ export interface Spec extends TurboModule {
    * mesma tarefa sem tela, no modo `campus`). No iPhone, nada.
    */
   setCampusWatch(enabled: boolean): Promise<void>;
+  /** Android. Verificações adicionais só enquanto há um pedido ou alerta em aberto. */
+  setCampusFollow(until: number): Promise<void>;
   notify(notification: NativeNotification): Promise<void>;
   /**
    * Cancela os lembretes de aula, de avaliações e da Companhia agora, esquece os "Já fiz" não

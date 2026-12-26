@@ -13,7 +13,6 @@ import {
   Notice,
   Radio,
   Text,
-  TextField,
   snackbar,
 } from '@components/ui';
 import {
@@ -64,7 +63,7 @@ const Grid = styled.View`
 `;
 
 const Tile = styled(Pressable)`
-  flex-basis: 30%;
+  flex-basis: 46%;
   flex-grow: 1;
   min-height: 96px;
   align-items: center;
@@ -177,7 +176,7 @@ type Step =
   | {
       name: 'place';
       kind: NoticeKind;
-      /** A situação escolhida que esperava o lugar (o portão, a sala). */
+      /** A situação escolhida que esperava o lugar (o portão, o andar). */
       status: NoticeStatus | null;
       type: PlaceType;
     }
@@ -188,17 +187,8 @@ type Step =
       before: number | null;
     };
 
-/** Um andar escolhido à mão, ou o portão, ou a sala. */
+/** Um andar escolhido à mão, ou o portão. */
 type Chosen = Partial<Record<PlaceType, NoticePlace>>;
-
-const ROOM = /^\d{3,5}$/;
-
-/** O andar de uma sala pelo número (6019 → 6º; 12002 → 12º). */
-function floorOfRoom(code: string): string | null {
-  if (!ROOM.test(code)) return null;
-  const floor = Number(code.slice(0, -3));
-  return floor >= 1 && floor <= 12 ? String(floor) : null;
-}
 
 /** Por que o lugar veio assim. */
 function whyText(
@@ -217,6 +207,7 @@ function whyText(
 
 type Props = {
   visible: boolean;
+  live?: boolean;
   onClose: () => void;
   spots: readonly ClassSpot[];
   /** Os avisos de agora (o repetido vira confirmação). */
@@ -237,6 +228,7 @@ type Props = {
  */
 export function ReportSheet({
   visible,
+  live,
   onClose,
   spots,
   notices,
@@ -290,7 +282,9 @@ export function ReportSheet({
   const back = () => {
     if (step.name === 'place')
       setStep(
-        step.status ? { name: 'status', kind: step.kind } : { name: 'kind' },
+        step.status && step.kind !== 'access'
+          ? { name: 'status', kind: step.kind }
+          : { name: 'kind' },
       );
     else setStep({ name: 'kind' });
   };
@@ -312,10 +306,12 @@ export function ReportSheet({
             ? spot.live
               ? `Você está em aula na Sala ${spot.room} ${spot.block}: o lugar já vem daí.`
               : `Você deve estar a caminho da aula das ${minuteText(spot.start)}, na Sala ${spot.room} ${spot.block}: o lugar já vem daí.`
-            : 'Escolha o tipo; o lugar vem em seguida.'}
+            : 'Escolha o tipo. A seguir, confirme a situação e o local.'}
         </Lead>
         <Grid>
-          {NOTICE_KINDS.map(kind => (
+          {NOTICE_KINDS.filter(
+            kind => kind === 'ru' || kind === 'elevators',
+          ).map(kind => (
             <Tile
               key={kind}
               onPress={() => setStep({ name: 'status', kind })}
@@ -341,6 +337,34 @@ export function ReportSheet({
             </Tile>
           ))}
         </Grid>
+        <Gap />
+        <List>
+          {NOTICE_KINDS.filter(
+            kind => kind !== 'ru' && kind !== 'elevators',
+          ).map(kind => (
+            <ListRow
+              key={kind}
+              leadingIcon={KIND_TEXT[kind].icon}
+              title={KIND_TEXT[kind].label}
+              subtitle={STATUSES_BY_KIND[kind]
+                .map(status => optionText(kind, status))
+                .join(' · ')}
+              chevron
+              accessibilityRole="button"
+              accessibilityLabel={KIND_TEXT[kind].label}
+              onPress={() =>
+                kind === 'access'
+                  ? setStep({
+                      name: 'place',
+                      kind,
+                      status: 'gate_closed',
+                      type: 'gate',
+                    })
+                  : setStep({ name: 'status', kind })
+              }
+            />
+          ))}
+        </List>
         <Help variant="meta" tone="muted">
           Seu aviso aparece como novo até mais alguém confirmar. Do nível 3 em
           diante, vale direto.
@@ -350,7 +374,9 @@ export function ReportSheet({
     footer = <Button variant="outline" label="Cancelar" onPress={onClose} />;
   } else if (step.name === 'status') {
     const { kind } = step;
-    const statuses = STATUSES_BY_KIND[kind];
+    const statuses = STATUSES_BY_KIND[kind].filter(
+      status => live || status !== 'no_queue',
+    );
     const types = [
       ...new Set(statuses.map(status => placeTypeOf(kind, status))),
     ];
@@ -461,8 +487,7 @@ export function ReportSheet({
           </Where>
         ) : (
           <Help variant="meta" tone="muted">
-            O portão você escolhe em seguida. A rampa e a sala vêm da sua grade,
-            quando há aula por perto.
+            Escolha o local para enviar o aviso.
           </Help>
         )}
         <Help variant="meta" tone="muted">
@@ -601,7 +626,7 @@ export function ReportSheet({
   );
 }
 
-/** O lugar escolhido à mão: o portão, o bloco e o andar, ou a sala. */
+/** O lugar escolhido à mão: o portão, o bloco e o andar. */
 function PlacePicker({
   type,
   initial,
@@ -626,17 +651,10 @@ function PlacePicker({
   const [floor, setFloor] = useState<string | null>(
     initial && 'floor' in initial ? initial.floor : null,
   );
-  const [room, setRoom] = useState(
-    initial?.type === 'room' ? initial.room : '',
-  );
-
   let place: NoticePlace | null = null;
   if (type === 'gate' && gate) place = { type: 'gate', gate };
   if (type === 'floor' && block && floor && floorsOf(block).includes(floor))
     place = { type: 'floor', block, floor };
-  const roomFloor = floorOfRoom(room.trim());
-  if (type === 'room' && block && roomFloor)
-    place = { type: 'room', block, floor: roomFloor, room: room.trim() };
 
   return (
     <>
@@ -703,25 +721,7 @@ function PlacePicker({
                 ))}
               </ChipGroup>
             </>
-          ) : (
-            <>
-              <Gap />
-              <TextField
-                label="Número da sala"
-                placeholder="Ex.: 6019"
-                keyboardType="number-pad"
-                maxLength={5}
-                value={room}
-                onChangeText={value => setRoom(value.replace(/\D/g, ''))}
-                error={
-                  room.trim().length >= 4 && !roomFloor
-                    ? 'O Pavilhão tem salas do 1º ao 12º andar.'
-                    : undefined
-                }
-                helper="O número da sala diz o andar: 6019 fica no 6º."
-              />
-            </>
-          )}
+          ) : null}
         </>
       )}
       {!place ? (
@@ -733,9 +733,7 @@ function PlacePicker({
             text={
               type === 'gate'
                 ? 'Escolha o portão.'
-                : type === 'room'
-                  ? 'Escolha o bloco e digite o número da sala.'
-                  : 'Escolha o bloco e o andar.'
+                : 'Escolha o bloco e o andar.'
             }
           />
         </>

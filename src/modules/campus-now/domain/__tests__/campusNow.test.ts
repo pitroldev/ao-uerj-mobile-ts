@@ -24,7 +24,7 @@ describe('os tipos e os lugares', () => {
   it('as listas são as do servidor, sem repetir situação', () => {
     expect(NOTICE_KINDS).toHaveLength(6);
     expect(new Set(NOTICE_STATUSES).size).toBe(NOTICE_STATUSES.length);
-    expect(STATUSES_BY_KIND.internet).toEqual(['wifi_down', 'wifi_slow']);
+    expect(STATUSES_BY_KIND.internet).toEqual(['wifi_down']);
   });
 
   it('o semienterrado só existe no F', () => {

@@ -15,6 +15,8 @@ import { CampusNow } from '@root/modules/campus-now/application/CampusNow';
 import type { CampusNowServerPort } from '@root/modules/campus-now/application/ports';
 import type {
   CampusNotice,
+  CampusLive,
+  WaitSummary,
   NoticeRequest,
 } from '@root/modules/campus-now/domain/campusNow';
 import { AppError } from '@root/shared/errors/AppError';
@@ -124,6 +126,8 @@ function services() {
     return mockNotices.find(item => item.id === id)!;
   };
   mockServer = {
+    watch: jest.fn(),
+    wait: jest.fn(),
     list: jest.fn(async () => ({
       notices: mockNotices,
       helpersToday: 214,
@@ -131,7 +135,7 @@ function services() {
     })),
     report: jest.fn(async (request: NoticeRequest) => {
       const created = notice({
-        id: 'novo',
+        id: mockNotices.some(item => item.id === 'novo') ? 'outro' : 'novo',
         ...request,
         createdAt: NOW(),
         mine: true,
@@ -378,16 +382,16 @@ it('reports in two taps with the place from the schedule', async () => {
   await renderPage();
   await user.press(await screen.findByRole('button', { name: 'Avisar' }));
   expect(await screen.findByText('O que está acontecendo?')).toBeOnTheScreen();
-  await user.press(screen.getByRole('button', { name: 'Luz e ar' }));
+  await user.press(screen.getByRole('button', { name: 'Energia' }));
   expect(await screen.findByText('Bloco B, 6º andar')).toBeOnTheScreen();
   expect(
     screen.getByText('Pela sua grade: sua aula das 14:20, na Sala 6019 B.'),
   ).toBeOnTheScreen();
-  await user.press(screen.getByRole('button', { name: 'Sem ar-condicionado' }));
+  await user.press(screen.getByRole('button', { name: 'Sem luz' }));
   await waitFor(() =>
     expect(mockServer.report).toHaveBeenCalledWith({
       kind: 'power',
-      status: 'no_ac',
+      status: 'no_power',
       place: { type: 'floor', block: 'B', floor: '6' },
     }),
   );
@@ -404,10 +408,7 @@ it('picks the gate when the notice is about a gate, and another floor on request
   const user = userEvent.setup();
   await renderPage();
   await user.press(await screen.findByRole('button', { name: 'Avisar' }));
-  await user.press(await screen.findByRole('button', { name: 'Acesso' }));
-  await user.press(
-    await screen.findByRole('button', { name: 'Portão fechado' }),
-  );
+  await user.press(await screen.findByRole('button', { name: 'Portões' }));
   expect(await screen.findByText('Qual portão?')).toBeOnTheScreen();
   await user.press(screen.getByRole('radio', { name: /Portão 5/ }));
   await user.press(screen.getByRole('button', { name: 'Avisar aqui' }));
@@ -511,9 +512,7 @@ it('opens the map on the place of the notice', async () => {
 it('says all is calm when nothing is going on, with the way to report', async () => {
   mockNotices = [];
   await renderPage();
-  expect(
-    await screen.findByText('Tudo tranquilo no campus agora'),
-  ).toBeOnTheScreen();
+  expect(await screen.findByText('Sem avisos recentes')).toBeOnTheScreen();
   // um "Avisar" só (o do rodapé), e sem o mapa vazio
   expect(screen.getAllByRole('button', { name: 'Avisar' })).toHaveLength(1);
   expect(screen.queryByLabelText(/Mapa do campus/)).toBeNull();
@@ -648,5 +647,202 @@ it('shows the community summary and shares it as text', async () => {
   );
   await waitFor(() =>
     expect(screen.queryByText('Novembro, até hoje')).toBeNull(),
+  );
+});
+
+function withActivity() {
+  let live: CampusLive = { requesters: 0, watches: [] };
+  mockServer.list.mockImplementation(async () => ({
+    notices: mockNotices,
+    helpersToday: 214,
+    you: YOU,
+    live,
+  }));
+  mockServer.watch.mockImplementation(async (source, enabled) => {
+    const request = source === 'ru';
+    live = enabled
+      ? {
+          requesters: request ? 1 : 0,
+          watches: [
+            {
+              id: 'item',
+              source,
+              reason: request ? 'request' : 'queue',
+              label: 'Bandejão',
+              startedAt: NOW(),
+              expiresAt: NOW() + (request ? 15 : 30) * MINUTE,
+              answeredAt: null,
+              message: null,
+              noticeId: null,
+            },
+          ],
+        }
+      : { requesters: 0, watches: [] };
+    return live;
+  });
+}
+
+it('reports no queue in a single tap, preserves the previous confirmation and can undo', async () => {
+  withActivity();
+  mockNotices = [
+    notice({
+      id: 'recent',
+      kind: 'ru',
+      status: 'long_queue',
+      place: { type: 'ru' },
+      lastConfirmedAt: NOW() - 2 * MINUTE,
+    }),
+  ];
+  await renderPage();
+  const user = userEvent.setup();
+  await user.press(
+    await screen.findByRole('button', { name: 'Bandejão, Sem fila' }),
+  );
+  expect(mockServer.report).toHaveBeenCalledTimes(1);
+  expect(mockServer.report).toHaveBeenCalledWith({
+    kind: 'ru',
+    status: 'no_queue',
+    place: { type: 'ru' },
+  });
+  expect(await screen.findByText('Fila grande · há 2 min')).toBeOnTheScreen();
+  await user.press(screen.getByRole('button', { name: 'Desfazer' }));
+  await waitFor(() =>
+    expect(mockServer.answer).toHaveBeenCalledWith('novo', 'end'),
+  );
+  expect(await screen.findByText('Fila grande')).toBeOnTheScreen();
+});
+
+it('offers a 15 minute request only without a recent confirmation and accepts cancellation', async () => {
+  withActivity();
+  mockNotices = [];
+  await renderPage();
+  const user = userEvent.setup();
+  expect(await screen.findAllByText('Sem relato recente')).toHaveLength(2);
+  await user.press(screen.getByRole('button', { name: 'Pedir atualização' }));
+  expect(await screen.findByText('1 pessoa aguardando')).toBeOnTheScreen();
+  expect(screen.getByText('15 min restantes')).toBeOnTheScreen();
+  await user.press(screen.getByRole('button', { name: 'Cancelar pedido' }));
+  expect(await screen.findByText('Pedir atualização')).toBeOnTheScreen();
+  expect(mockServer.watch.mock.calls).toEqual([
+    ['ru', true],
+    ['ru', false],
+  ]);
+});
+
+it('follows a confirmed change and lists it among temporary alerts', async () => {
+  withActivity();
+  mockNotices = [
+    notice({
+      id: 'meal',
+      kind: 'ru',
+      status: 'long_queue',
+      place: { type: 'ru' },
+      lastConfirmedAt: NOW() - MINUTE,
+    }),
+  ];
+  const user = userEvent.setup();
+  await renderPage();
+  await user.press(
+    await screen.findByRole('button', { name: /Me avise se diminuir/ }),
+  );
+  expect(mockServer.watch).toHaveBeenCalledWith('meal', true);
+  expect(screen.queryByText('Pedir atualização')).toBeNull();
+  await user.press(await screen.findByRole('button', { name: 'Alertas (1)' }));
+  expect(await screen.findByText('30 min restantes')).toBeOnTheScreen();
+  await user.press(screen.getByText('Cancelar alerta'));
+  await waitFor(() =>
+    expect(mockServer.watch).toHaveBeenLastCalledWith('meal', false),
+  );
+});
+
+it('shows sparse history, starts the timer, finishes and withdraws without inventing a live estimate', async () => {
+  withActivity();
+  mockNotices = [];
+  const summary: WaitSummary = {
+    startedAt: null,
+    finishedAt: null,
+    estimate: null,
+    history: [
+      { weekday: 1, minute: 720, minutes: 11, samples: 4 },
+      { weekday: 1, minute: 735, minutes: 8, samples: 3 },
+    ],
+  };
+  mockServer.wait.mockImplementation(async command => {
+    if (command === 'start') summary.startedAt = NOW() - 3 * MINUTE;
+    if (command === 'finish') summary.finishedAt = NOW();
+    if (command === 'withdraw') summary.startedAt = summary.finishedAt = null;
+    return { ...summary };
+  });
+  const user = userEvent.setup();
+  await renderPage();
+  await user.press(await screen.findByRole('button', { name: 'Ver espera' }));
+  expect(await screen.findByText('Sem estimativa recente')).toBeOnTheScreen();
+  expect(screen.getByText('Menor às 12:15')).toBeOnTheScreen();
+  await user.press(screen.getByRole('button', { name: /12:00, 11 minutos/ }));
+  expect(screen.getByText('12:00 · 11 min')).toBeOnTheScreen();
+  await user.press(screen.getByText('Ter'));
+  expect(screen.getByText(/Ainda faltam medições/)).toBeOnTheScreen();
+  await user.press(screen.getByText('Entrei na fila'));
+  await user.press(await screen.findByText('Fui atendido'));
+  expect(await screen.findByText('3 min na fila')).toBeOnTheScreen();
+  await user.press(screen.getByText('Remover minha medição'));
+  expect(await screen.findByText('Entrei na fila')).toBeOnTheScreen();
+});
+
+it('keeps the six retired situations out of every submission path', async () => {
+  withActivity();
+  mockNotices = [];
+  const user = userEvent.setup();
+  await renderPage();
+  await user.press(await screen.findByRole('button', { name: 'Avisar' }));
+  for (const label of [
+    'Wi-Fi lento',
+    'Tomadas sem energia',
+    'Sem ar-condicionado',
+    'Sem papel',
+    'Rampa interditada',
+    'Sala trancada',
+  ]) {
+    expect(screen.queryByText(label)).toBeNull();
+  }
+  expect(screen.getByText('Wi-Fi fora')).toBeOnTheScreen();
+  expect(screen.getByText('Sem água · Interditado')).toBeOnTheScreen();
+});
+
+it('names the gate and separates the expiration of a report from reopening', async () => {
+  withActivity();
+  mockNotices = [
+    notice({
+      id: 'gate',
+      kind: 'access',
+      status: 'gate_closed',
+      place: { type: 'gate', gate: 'portao-metro' },
+      lastConfirmedAt: NOW() - 3 * MINUTE,
+    }),
+  ];
+  const user = userEvent.setup();
+  await renderPage();
+  await user.press(
+    await screen.findByRole('button', {
+      name: 'Mais sobre o aviso: Portão 1 fechado',
+    }),
+  );
+  expect(
+    await screen.findByText('Primeiro relato de fechamento'),
+  ).toBeOnTheScreen();
+  expect(screen.getAllByText('Radial Oeste, do metrô').length).toBeGreaterThan(
+    0,
+  );
+  expect(
+    screen.getByText(/Esse prazo não indica a hora da reabertura/),
+  ).toBeOnTheScreen();
+  expect(screen.getAllByText(/Confirmado há 3 min/).length).toBeGreaterThan(0);
+  await user.press(screen.getByRole('button', { name: /Me avise se reabrir/ }));
+  await waitFor(() =>
+    expect(mockServer.watch).toHaveBeenCalledWith('gate', true),
+  );
+  await user.press(screen.getByRole('button', { name: 'Já abriu' }));
+  await waitFor(() =>
+    expect(mockServer.answer).toHaveBeenCalledWith('gate', 'end'),
   );
 });

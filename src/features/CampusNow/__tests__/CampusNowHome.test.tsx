@@ -13,6 +13,8 @@ import {
   renderWithProviders,
 } from '@root/test-utils/render';
 import { CampusNowHome } from '../CampusNowHome';
+import { Text } from '@components/ui';
+import { CampusContext, GateNotice } from '../CampusContext';
 
 const MINUTE = 60_000;
 
@@ -73,16 +75,24 @@ function setup(
   {
     saved = { visited: true },
     offline = false,
-  }: { saved?: Record<string, unknown> | null; offline?: boolean } = {},
+    content,
+  }: {
+    saved?: Record<string, unknown> | null;
+    offline?: boolean;
+    content?: React.ReactElement;
+  } = {},
 ) {
   mockNotices = notices;
   mockSaved = saved;
   mockServer = {
+    watch: jest.fn(),
+    wait: jest.fn(),
     list: jest.fn(async () => {
       if (offline) throw new Error('offline');
       return {
         notices: mockNotices,
         helpersToday: 40,
+        live: content ? { requesters: 0, watches: [] } : undefined,
         you: { points: 10, level: 1, levelAt: 0, nextLevelAt: 100 },
       };
     }),
@@ -113,9 +123,12 @@ function setup(
       now: () => now.getTime(),
     }),
   };
-  return renderWithProviders(<CampusNowHome schedule={SCHEDULE} now={now} />, {
-    queryClient: createTestQueryClient(),
-  });
+  return renderWithProviders(
+    content ?? <CampusNowHome schedule={SCHEDULE} now={now} />,
+    {
+      queryClient: createTestQueryClient(),
+    },
+  );
 }
 
 jest.mock('@root/app/providers/AppServicesProvider', () => ({
@@ -131,6 +144,9 @@ jest.mock('@root/modules/delivery/presentation/DeliveryProvider', () => ({
   }),
   // o "Valeu" recebido vira momento bom (teste no CampusNow)
   usePositiveMoment: () => mockPositiveMoment,
+}));
+jest.mock('react-native-safe-area-context', () => ({
+  useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
 }));
 const mockPositiveMoment = jest.fn();
 const mockNavigate = jest.fn();
@@ -204,11 +220,11 @@ it('says what it is for away from the campus, without asking the server', async 
   expect(mockNavigate).toHaveBeenCalledWith('Agora no campus');
 });
 
-it('says nothing is on the way when there is no notice, and reports in one tap', async () => {
+it('distinguishes missing information from a quiet campus, and reports in one tap', async () => {
   const user = userEvent.setup();
   const monday = new Date(2026, 10, 23, 15, 0);
   await setup(monday, []);
-  expect(await screen.findByText('Nada no seu caminho')).toBeOnTheScreen();
+  expect(await screen.findByText('Sem avisos recentes')).toBeOnTheScreen();
   await user.press(screen.getByRole('button', { name: 'Avisar' }));
   expect(mockNavigate).toHaveBeenCalledWith('Agora no campus', {
     report: true,
@@ -219,7 +235,7 @@ it('does not promise calm without an answer from the server', async () => {
   const monday = new Date(2026, 10, 23, 15, 0);
   await setup(monday, [], { offline: true });
   expect(await screen.findByText('Avisos sobre o campus')).toBeOnTheScreen();
-  expect(screen.queryByText('Nada no seu caminho')).toBeNull();
+  expect(screen.queryByText('Sem avisos recentes')).toBeNull();
 });
 
 it('introduces itself once, until the student opens the screen or says "Agora não"', async () => {
@@ -227,11 +243,14 @@ it('introduces itself once, until the student opens the screen or says "Agora n�
   const monday = new Date(2026, 10, 23, 15, 0);
   await setup(monday, [], { saved: null });
   expect(await screen.findByText('Novo')).toBeOnTheScreen();
-  expect(screen.queryByText('Nada no seu caminho')).toBeNull();
+  expect(
+    screen.getByText(/Confira a fila do bandejão, os elevadores e os portões/),
+  ).toBeOnTheScreen();
+  expect(screen.queryByText('Sem avisos recentes')).toBeNull();
   await user.press(screen.getByRole('button', { name: 'Conhecer' }));
   expect(mockNavigate).toHaveBeenCalledWith('Agora no campus');
   await user.press(screen.getByRole('button', { name: 'Agora não' }));
-  expect(await screen.findByText('Nada no seu caminho')).toBeOnTheScreen();
+  expect(await screen.findByText('Sem avisos recentes')).toBeOnTheScreen();
   expect(mockSaved).toMatchObject({ introduced: true, visited: false });
   expect(screen.queryByText('Novo')).toBeNull();
 });
@@ -250,4 +269,74 @@ it('stays out when turned off remotely', async () => {
   const monday = new Date(2026, 10, 23, 15, 0);
   await setup(monday, [notice(monday)]);
   expect(screen.toJSON()).toBeNull();
+});
+
+it('preserves the meeting on the map and offers reopening only for a confirmed closure on this route', async () => {
+  const now = new Date();
+  const gate = notice(now, {
+    id: 'station-closed',
+    kind: 'access',
+    place: { type: 'gate', gate: 'portao-metro' },
+    status: 'gate_closed',
+  });
+  const other = notice(now, {
+    id: 'bus-pending',
+    kind: 'access',
+    place: { type: 'gate', gate: 'portao-sfx' },
+    status: 'gate_closed',
+    confirmed: false,
+    confirmations: 0,
+  });
+  await setup(now, [gate, other], {
+    content: (
+      <CampusContext>
+        <GateNotice gate="portao-metro">
+          <Text>Encontro no Portão 1 às 19:50</Text>
+        </GateNotice>
+        <GateNotice gate="portao-sfx">
+          <Text>Encontro no Portão 5 às 19:50</Text>
+        </GateNotice>
+      </CampusContext>
+    ),
+  });
+  const user = userEvent.setup();
+  expect(await screen.findByText('Portão 1 fechado')).toBeOnTheScreen();
+  expect(screen.queryByText('Portão 5 fechado')).toBeNull();
+  expect(screen.getByText('Encontro no Portão 1 às 19:50')).toBeOnTheScreen();
+  expect(screen.getByText('Encontro no Portão 5 às 19:50')).toBeOnTheScreen();
+  mockNavigate.mockClear();
+  await user.press(screen.getByText('Portão 1 fechado'));
+  expect(
+    await screen.findByText('Primeiro relato de fechamento'),
+  ).toBeOnTheScreen();
+  expect(mockNavigate).not.toHaveBeenCalled();
+  mockServer.watch.mockResolvedValue({ requesters: 0, watches: [] });
+  await user.press(screen.getByText('Me avise se reabrir'));
+  await waitFor(() =>
+    expect(mockServer.watch).toHaveBeenCalledWith(gate.id, true),
+  );
+  await user.press(screen.getByRole('button', { name: 'Segue fechado' }));
+  await waitFor(() =>
+    expect(mockServer.answer).toHaveBeenCalledWith(gate.id, 'confirm'),
+  );
+  await waitFor(() =>
+    expect(screen.queryByText('Primeiro relato de fechamento')).toBeNull(),
+  );
+  expect(screen.getByText('Encontro no Portão 1 às 19:50')).toBeOnTheScreen();
+  expect(mockNavigate).not.toHaveBeenCalled();
+});
+
+it('keeps the meeting visible without fetching campus data when the feature is off', async () => {
+  mockDisabled = ['campus'];
+  await setup(new Date(), [], {
+    content: (
+      <CampusContext>
+        <GateNotice gate="portao-metro">
+          <Text>Ponto de encontro</Text>
+        </GateNotice>
+      </CampusContext>
+    ),
+  });
+  expect(screen.getByText('Ponto de encontro')).toBeOnTheScreen();
+  expect(mockServer.list).not.toHaveBeenCalled();
 });

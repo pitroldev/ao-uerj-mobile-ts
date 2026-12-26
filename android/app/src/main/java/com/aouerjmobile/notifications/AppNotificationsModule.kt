@@ -163,6 +163,15 @@ class AppNotificationsModule(reactContext: ReactApplicationContext) :
     }
   }
 
+  override fun setCampusFollow(until: Double, promise: Promise) {
+    try {
+      PortalCheckWorker.scheduleCampusWatch(reactApplicationContext, true, until.toLong())
+      promise.resolve(null)
+    } catch (error: RuntimeException) {
+      promise.reject(E_PORTAL_CHECK, error.message, error)
+    }
+  }
+
   override fun setCampusWatch(enabled: Boolean, promise: Promise) {
     try {
       PortalCheckWorker.scheduleCampusWatch(reactApplicationContext, enabled)

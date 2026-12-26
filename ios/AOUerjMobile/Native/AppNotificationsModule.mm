@@ -774,6 +774,14 @@ static BOOL IsAuthorized(UNAuthorizationStatus status)
   resolve(nil);
 }
 
+/** No iPhone o servidor envia pelo APNs a resposta de um pedido e de um alerta do Agora no campus. */
+- (void)setCampusFollow:(double)until
+                resolve:(RCTPromiseResolveBlock)resolve
+                 reject:(RCTPromiseRejectBlock)reject
+{
+  resolve(nil);
+}
+
 /** Sem a leitura a cada 15 min no iPhone: o "ainda está lá?" do Agora no campus fica de fora (`frequentWatches`). */
 - (void)setCampusWatch:(BOOL)enabled
                resolve:(RCTPromiseResolveBlock)resolve

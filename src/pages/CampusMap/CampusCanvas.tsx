@@ -41,6 +41,7 @@ type Props = {
   destination?: RoomLocation;
   orientation?: MapOrientation;
   onSelect: (place: Place) => void;
+  alertPlaces?: readonly string[];
   /**
    * Muda com a seleção: a câmera volta ao enquadramento inicial, e o desenho
    * é atualizado no lugar (com `key`, cada toque desmontava e recriava
@@ -148,6 +149,7 @@ function CampusOverview({
   place,
   block,
   orientation,
+  alertPlaces,
   onSelect,
   resetKey = '',
 }: Props) {
@@ -208,6 +210,7 @@ function CampusOverview({
                 block={block}
                 orientation={orientation}
                 onSelect={onSelect}
+                alertPlaces={alertPlaces}
                 camera={camera}
                 width={size.width}
                 height={size.height}
@@ -387,7 +390,7 @@ const CampusGeometryLayer = React.memo(function CampusGeometryLayer({
 
 type DrawingProps = Pick<
   Props,
-  'atlas' | 'place' | 'block' | 'orientation' | 'onSelect'
+  'atlas' | 'place' | 'block' | 'orientation' | 'onSelect' | 'alertPlaces'
 > & {
   camera: Camera;
   width: number;
@@ -401,6 +404,7 @@ function CampusDrawing({
   place,
   block,
   orientation,
+  alertPlaces,
   onSelect,
   camera,
   width,
@@ -533,10 +537,17 @@ function CampusDrawing({
       });
     }
   }
+  // Reserve room for each badge before laying out adjacent place names.
+  for (const p of atlas.places) {
+    if (!alertPlaces?.includes(p.id)) continue;
+    const [x, y] = screenPoint(p.point);
+    occupied.push({ x: x + 1, y: y - 15, width: 14, height: 14 });
+  }
   const labels: Label[] = [];
   const labelPlaces = [
     ...essentialPlaces.map(id => atlas.places.find(p => p.id === id)!),
     ...(place && !place.block && place.id !== 'pjlf' ? [place] : []),
+    ...atlas.places.filter(p => !p.block && alertPlaces?.includes(p.id)),
     ...Object.keys(poiNames)
       .map(id => atlas.places.find(p => p.id === id)!)
       .filter(Boolean),
@@ -544,8 +555,12 @@ function CampusDrawing({
   for (const p of labelPlaces) {
     const anchor = screenPoint(p.point);
     if (!visible(anchor, 5)) continue;
-    let text = poiNames[p.id] ?? (p.busStop ? stopLabel(p.name) : [p.name]);
+    let text =
+      p.id === 'ru' && alertPlaces?.includes(p.id)
+        ? ['Bandejão']
+        : (poiNames[p.id] ?? (p.busStop ? stopLabel(p.name) : [p.name]));
     const pin =
+      alertPlaces?.includes(p.id) ||
       p.category === 'portoes' ||
       p.category === 'transporte' ||
       p.id === place?.id;
@@ -639,6 +654,13 @@ function CampusDrawing({
       width: Math.max(48, label.width),
     })),
   ].filter(t => visible(t.screen));
+  const alerts = atlas.places.filter(
+    p => alertPlaces?.includes(p.id) && visible(screenPoint(p.point), 6),
+  );
+  for (const p of alerts) {
+    if (!targets.some(t => t.p.id === p.id))
+      targets.push({ p, screen: screenPoint(p.point), width: 48 });
+  }
   const glyph = STOP_SIZE - 5;
 
   return (
@@ -814,6 +836,21 @@ function CampusDrawing({
           ))}
         </React.Fragment>
       ))}
+      {alerts.map(p => {
+        const [x, y] = screenPoint(p.point);
+        const tag = labels.find(label => label.id === p.id);
+        return (
+          <Circle
+            key={`live-${p.id}`}
+            cx={tag ? tag.x + tag.width - 1 : x + 8}
+            cy={tag ? tag.y + 1 : y - 8}
+            r={5.5}
+            fill={theme.status.bad.ink}
+            stroke={c.surface}
+            strokeWidth={2}
+          />
+        );
+      })}
     </MapLayer>
   );
 }

@@ -1,3 +1,4 @@
+import { CampusContext, GateNotice } from '@features/CampusNow/CampusContext';
 import React, { useState } from 'react';
 import { useWindowDimensions } from 'react-native';
 import styled, { useTheme } from 'styled-components/native';
@@ -181,11 +182,15 @@ export function DepartureGroup({ departure, controller, map }: Props) {
               >
                 {heading}
               </Text>
-              <Text tone="muted">
-                Encontro do lado de dentro. Vamos {info.direction}.
-              </Text>
+              <Text tone="muted">Do lado de dentro · {info.title}</Text>
             </Head>
-            {map}
+            <CampusContext>
+              <GateNotice
+                gate={route === 'station' ? 'portao-metro' : 'portao-sfx'}
+              >
+                {map}
+              </GateNotice>
+            </CampusContext>
             <SignalBar>
               <ListRow
                 title={signal}

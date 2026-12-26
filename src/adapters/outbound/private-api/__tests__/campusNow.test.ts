@@ -66,7 +66,7 @@ it('reads the notices, how many helped today and the points', async () => {
     },
   });
   const list = await server.list();
-  expect(client.get).toHaveBeenCalledWith('/v2/campus-now', undefined);
+  expect(client.get).toHaveBeenCalledWith('/v2/campus-now?live=1', undefined);
   expect(list.helpersToday).toBe(214);
   expect(list.you).toEqual(YOU);
   expect(list.notices[0]).toMatchObject({
@@ -75,11 +75,8 @@ it('reads the notices, how many helped today and the points', async () => {
     level: 4,
     answer: null,
   });
-  expect(list.notices[1]).toMatchObject({
-    place: { type: 'room', block: 'B', floor: '6', room: '6019' },
-    views: 12,
-    answer: 'confirm',
-  });
+  // Mesmo em servidores antigos, o tipo aposentado não volta à lista ativa.
+  expect(list.notices).toHaveLength(1);
 });
 
 it('refuses an answer it cannot read', async () => {
@@ -292,4 +289,87 @@ describe('the iPhone push registration', () => {
       new AppError('SERVICE_UNAVAILABLE'),
     );
   });
+});
+
+it('keeps the last confirmation separate from the report and reads temporary requests', async () => {
+  const { client, server } = setup();
+  const lastConfirmedAt = '2026-11-23T16:48:09.000Z';
+  const live = {
+    requesters: 2,
+    watches: [
+      {
+        id: 'watch',
+        source: 'ru',
+        reason: 'request',
+        label: 'Bandejão',
+        startedAt: 17000,
+        expiresAt: 917000,
+        answeredAt: null,
+        message: null,
+        noticeId: null,
+      },
+    ],
+  };
+  client.get.mockResolvedValueOnce({
+    data: {
+      live,
+      notices: [{ ...NOTICE, lastConfirmedAt }],
+      helpersToday: 4,
+      you: YOU,
+    },
+  });
+  const current = await server.list();
+  expect(current.live).toEqual(live);
+  expect(current.notices[0]?.lastConfirmedAt).toBe(Date.parse(lastConfirmedAt));
+  client.post.mockResolvedValueOnce({ data: live });
+  await expect(server.watch('ru', true)).resolves.toEqual(live);
+  expect(client.post).toHaveBeenCalledWith('/v2/campus-now/watch', {
+    source: 'ru',
+    enabled: true,
+  });
+  client.post.mockResolvedValueOnce({ data: { requesters: 1, watches: [] } });
+  await expect(server.watch('ru', false)).resolves.toEqual({
+    requesters: 1,
+    watches: [],
+  });
+  expect(client.post).toHaveBeenLastCalledWith('/v2/campus-now/watch', {
+    source: 'ru',
+    enabled: false,
+  });
+  client.get.mockResolvedValueOnce({
+    data: {
+      live: { ...live, requesters: -1 },
+      notices: [],
+      helpersToday: 4,
+      you: YOU,
+    },
+  });
+  await expect(server.list()).rejects.toEqual(
+    new AppError('SERVICE_UNAVAILABLE'),
+  );
+});
+
+it('reads wait estimates separately and only sends a command, without a client duration', async () => {
+  const { client, server } = setup();
+  const history = [{ weekday: 1, minute: 720, minutes: 9, samples: 5 }];
+  const data = {
+    startedAt: null,
+    finishedAt: null,
+    estimate: { low: 6, high: 12, samples: 7 },
+    history,
+  };
+  client.get.mockResolvedValueOnce({ data });
+  await expect(server.wait()).resolves.toEqual(data);
+  expect(client.get).toHaveBeenCalledWith('/v2/campus-now/wait', undefined);
+  client.post.mockResolvedValueOnce({ data: { ...data, startedAt: 32000 } });
+  expect((await server.wait('start')).startedAt).toBe(32000);
+  expect(client.post).toHaveBeenCalledWith('/v2/campus-now/wait', {
+    command: 'start',
+  });
+  client.get.mockResolvedValueOnce({
+    data: { ...data, history: [{ ...history[0], weekday: 7 }] },
+  });
+  await expect(server.wait()).rejects.toEqual(
+    new AppError('SERVICE_UNAVAILABLE'),
+  );
 });

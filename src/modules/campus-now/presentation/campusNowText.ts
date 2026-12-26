@@ -31,10 +31,10 @@ export const KIND_TEXT: Readonly<
 > = {
   elevators: { label: 'Elevadores', icon: 'elevator' },
   ru: { label: 'Bandejão', icon: 'restaurant' },
-  power: { label: 'Luz e ar', icon: 'bolt' },
+  power: { label: 'Energia', icon: 'bolt' },
   internet: { label: 'Internet', icon: 'wifi_off' },
   restroom: { label: 'Banheiros', icon: 'water_drop' },
-  access: { label: 'Acesso', icon: 'door_front' },
+  access: { label: 'Portões', icon: 'door_front' },
 };
 
 type StatusText = {
@@ -67,6 +67,11 @@ const STATUS_TEXT: Readonly<
     },
   },
   ru: {
+    no_queue: {
+      option: 'Sem fila',
+      title: 'Bandejão sem fila',
+      ask: 'O bandejão continua sem fila?',
+    },
     short_queue: {
       option: 'Fila pequena',
       title: 'Fila pequena no bandejão',
@@ -180,6 +185,13 @@ export const GATE_TEXT: Readonly<
   'portao-radial': { name: 'Portão 7', street: 'Radial Oeste' },
 };
 
+/** Identifica o acesso antes de o aluno abrir o aviso. */
+export function noticeHeading(notice: CampusNotice) {
+  return notice.status === 'gate_closed' && notice.place.type === 'gate'
+    ? `${GATE_TEXT[notice.place.gate].name} fechado`
+    : noticeTitle(notice);
+}
+
 /** "6º andar", "térreo", "semienterrado" (como o Mapa chama). */
 export function floorText(floor: NoticeFloor): string {
   const label = floorLabel(floor as Floor);
@@ -286,7 +298,7 @@ export function nearText(near: NearReason): string {
  * 12 valeus".
  */
 export function stateText(notice: CampusNotice, now: number): string {
-  const since = sinceText(notice.createdAt, now);
+  const since = sinceText(notice.lastConfirmedAt ?? notice.createdAt, now);
   const ends =
     notice.ends > 0
       ? ` · ${notice.ends} de ${ENDS_TO_CLOSE} disseram que acabou`
@@ -294,13 +306,19 @@ export function stateText(notice: CampusNotice, now: number): string {
   if (notice.mine) {
     const seen = plural(notice.views ?? 0, 'viu', 'viram');
     const thanks = plural(notice.thanks ?? 0, 'valeu', 'valeus');
-    const waiting = notice.confirmed ? '' : ' · esperando confirmação';
+    const waiting = !notice.confirmed
+      ? ' · esperando confirmação'
+      : notice.lastConfirmedAt
+        ? ` · confirmado ${since}`
+        : '';
     return `seu aviso · ${seen} · ${thanks}${waiting}${ends}`;
   }
   if (!notice.confirmed)
     return `novo · esperando confirmação · ${since}${ends}`;
   if (notice.confirmations === 0)
     return `vale pelo nível de quem avisou · ${since}${ends}`;
+  if (notice.lastConfirmedAt)
+    return `Confirmado ${since} · ${plural(notice.confirmations, 'confirmação', 'confirmações')}${ends}`;
   return `${plural(notice.confirmations, 'confirmou', 'confirmaram')} · ${since}${ends}`;
 }
 
@@ -373,6 +391,14 @@ export const BADGE_TEXT: Readonly<
 export function campusNowErrorMessage(error: unknown): string {
   if (error instanceof CampusNowError) {
     switch (error.refusal) {
+      case 'recent':
+        return 'A fila acabou de ser atualizada. Confira o aviso.';
+      case 'short':
+        return 'Aguarde pelo menos um minuto para registrar a espera.';
+      case 'expired':
+        return 'A medição expirou. Inicie outra ao entrar na fila.';
+      case 'watches':
+        return 'Cancele um alerta antes de acompanhar outro.';
       case 'gone':
         return 'Esse aviso já acabou ou saiu do ar.';
       case 'own':

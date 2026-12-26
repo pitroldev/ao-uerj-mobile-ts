@@ -258,3 +258,36 @@ it('keeps what changes little for the period with the encrypted cache', async ()
     longLivedCacheAge(['academics', 'a', '2026.2', 'subject-details', '1']),
   ).toBe(MAX_CACHE_AGE);
 });
+
+it('restores only the same account’s campus list briefly, excluding personal alerts and measurements', async () => {
+  const first = setup();
+  const list = ['campus-now', 'a', 'list'];
+  await first.cache.lifecycle.activate('a');
+  first.client.setQueryData(list, {
+    notices: ['info'],
+    live: { watches: ['temporary'] },
+  });
+  first.client.setQueryData(['campus-now', 'a', 'wait'], {
+    startedAt: 'timer',
+  });
+  first.client.setQueryData(['campus-now', 'b', 'list'], {
+    notices: ['other'],
+  });
+  await first.cache.flush();
+  const raw = first.records.get('ao:v2:academic-cache:a')!;
+  expect(raw).not.toMatch(/temporary|timer|other/);
+  const second = setup(first.records);
+  await second.cache.lifecycle.activate('a');
+  expect(second.client.getQueryData(list)).toEqual({ notices: ['info'] });
+  first.client.setQueryData(
+    list,
+    { notices: ['stale'] },
+    { updatedAt: Date.now() - 31 * 60_000 },
+  );
+  await first.cache.flush();
+  expect(first.records.get('ao:v2:academic-cache:a')).not.toContain('stale');
+  for (const entry of [first, second]) {
+    entry.cache.dispose();
+    entry.client.clear();
+  }
+});

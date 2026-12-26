@@ -34,17 +34,17 @@ export const DEMO_NOTICE_SEEDS: readonly DemoNoticeSeed[] = [
   },
   {
     kind: 'power',
-    status: 'no_ac',
-    place: { type: 'floor', block: 'F', floor: '9' },
+    status: 'no_power',
+    place: { type: 'floor', block: 'F', floor: '6' },
     minutesAgo: 25,
     confirmations: 2,
     level: 2,
   },
-  // Portão 7, na Radial Oeste
+  // A saída para a estação.
   {
     kind: 'access',
     status: 'gate_closed',
-    place: { type: 'gate', gate: 'portao-radial' },
+    place: { type: 'gate', gate: 'portao-metro' },
     minutesAgo: 50,
     confirmations: 1,
     level: 3,
@@ -107,7 +107,7 @@ export const DEMO_PROBLEMS: Readonly<
     },
     {
       kind: 'power',
-      status: 'no_ac',
+      status: 'no_power',
       block: 'F',
       gate: null,
       share: 0.45,
@@ -117,7 +117,7 @@ export const DEMO_PROBLEMS: Readonly<
     },
     {
       kind: 'internet',
-      status: 'wifi_slow',
+      status: 'wifi_down',
       block: 'B',
       gate: null,
       share: 0.3,
@@ -127,7 +127,7 @@ export const DEMO_PROBLEMS: Readonly<
     },
     {
       kind: 'restroom',
-      status: 'no_paper',
+      status: 'no_water',
       block: 'D',
       gate: null,
       share: 0.2,

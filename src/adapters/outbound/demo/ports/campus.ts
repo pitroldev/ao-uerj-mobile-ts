@@ -11,6 +11,8 @@ import {
   previousMonth,
   STATUSES_BY_KIND,
   type CampusNotice,
+  type CampusInterest,
+  type WaitSummary,
   type CommunitySummary,
   type Earned,
   type NoticeAnswer,
@@ -51,7 +53,7 @@ const MINUTE = 60 * 1000;
 /** Quanto cada situação vale, em minutos (STATUSES do servidor). */
 const MINUTES: Record<NoticeKind, Partial<Record<NoticeStatus, number>>> = {
   elevators: { short_queue: 45, long_queue: 60, stopped: 180 },
-  ru: { short_queue: 30, long_queue: 30, closed: 120 },
+  ru: { no_queue: 15, short_queue: 30, long_queue: 30, closed: 120 },
   power: { no_power: 120, no_ac: 120, no_outlets: 120 },
   internet: { wifi_down: 120, wifi_slow: 120 },
   restroom: { no_water: 120, closed: 180, no_paper: 120 },
@@ -95,6 +97,7 @@ type Notice = {
   createdAt: number;
   expiresAt: number;
   firstConfirmedAt: number | null;
+  lastConfirmedAt?: number;
   endedAt: number | null;
   removedAt: number | null;
 };
@@ -257,7 +260,10 @@ export function createDemoCampus(clock: DemoClock): CampusNowServerPort {
     });
     notice.confirmations = item.confirmations;
     notice.views = 12 + item.minutesAgo * 2;
-    if (item.confirmations) notice.firstConfirmedAt = notice.createdAt + MINUTE;
+    if (item.confirmations) {
+      notice.firstConfirmedAt = notice.createdAt + MINUTE;
+      notice.lastConfirmedAt = now - 2 * MINUTE;
+    }
     notices.set(notice.id, notice);
     seeded.set(item, notice.id);
   }
@@ -300,6 +306,7 @@ export function createDemoCampus(clock: DemoClock): CampusNowServerPort {
         notice.confirmations += 1;
         notice.expiresAt = extended(notice, now);
         notice.firstConfirmedAt = now;
+        supersede(notice, now);
         contributor.points += POINTS.confirmed;
         contributor.confirmedNotices += 1;
       }
@@ -325,6 +332,7 @@ export function createDemoCampus(clock: DemoClock): CampusNowServerPort {
       status: notice.status,
       place: notice.place,
       createdAt: notice.createdAt,
+      lastConfirmedAt: notice.lastConfirmedAt ?? notice.firstConfirmedAt,
       expiresAt: notice.expiresAt,
       state: stateOf(notice, now),
       confirmations: notice.confirmations,
@@ -373,7 +381,22 @@ export function createDemoCampus(clock: DemoClock): CampusNowServerPort {
     notice.confirmations += 1;
     notice.expiresAt = extended(notice, now);
     notice.firstConfirmedAt ??= now;
+    notice.lastConfirmedAt = now;
+    supersede(notice, now);
     return answerPoints(now);
+  }
+
+  function supersede(latest: Notice, now: number) {
+    if (latest.kind !== 'ru' && latest.kind !== 'elevators') return;
+    for (const other of notices.values()) {
+      if (
+        other.kind === latest.kind &&
+        other.status !== latest.status &&
+        earlier(other, latest) < 0 &&
+        isActive(other, now)
+      )
+        other.endedAt = now;
+    }
   }
 
   function report(request: NoticeRequest, now: number): NoticeResult {
@@ -407,9 +430,14 @@ export function createDemoCampus(clock: DemoClock): CampusNowServerPort {
       at: now,
     });
     notices.set(notice.id, notice);
-    // outra situação no mesmo lugar: a anterior acabou
+    // Uma mudança a confirmar mantém a última situação confirmada.
     let replaced: string | null = null;
     for (const other of same.sort((a, b) => earlier(b, a))) {
+      if (checked.kind !== 'ru' && checked.kind !== 'elevators') continue;
+      if (other.trusted || other.confirmations) {
+        notice.trusted = false;
+        continue;
+      }
       other.endedAt = now;
       replaced ??= other.id;
     }
@@ -563,6 +591,71 @@ export function createDemoCampus(clock: DemoClock): CampusNowServerPort {
     };
   }
 
+  const watches = new Map<string, CampusInterest>();
+  let startedAt: number | null = null;
+  let finishedAt: number | null = null;
+
+  function live(now: number) {
+    for (const item of watches.values()) {
+      if (item.answeredAt || item.expiresAt <= now) continue;
+      // A conta de teste simula colegas respondendo, sem chamar o servidor.
+      if (now - item.startedAt < 15_000) continue;
+      const source = notices.get(item.source);
+      const isQueue = item.reason === 'queue';
+      const meal = isQueue || item.reason === 'request';
+      let result = source;
+      if (meal) {
+        const status =
+          item.reason === 'request'
+            ? 'long_queue'
+            : source?.status === 'short_queue'
+              ? 'no_queue'
+              : 'short_queue';
+        result = plan(
+          { kind: 'ru', status, place: { type: 'ru' } },
+          { mine: false, level: 2, at: now - 1000 },
+        );
+        result.confirmations = 2;
+        result.firstConfirmedAt = now;
+        notices.set(result.id, result);
+        supersede(result, now);
+        item.message =
+          status === 'no_queue'
+            ? 'Bandejão sem fila.'
+            : isQueue
+              ? 'Fila pequena no bandejão.'
+              : 'Fila grande no bandejão.';
+      } else if (source) {
+        source.endedAt = now;
+        item.message =
+          item.reason === 'elevators'
+            ? 'Os elevadores voltaram a funcionar.'
+            : item.reason === 'power'
+              ? 'A luz voltou.'
+              : item.label + ' reabriu.';
+      }
+      item.answeredAt = now;
+      item.noticeId = result?.id ?? null;
+    }
+    const pending = watches.get('ru');
+    const known = [...notices.values()].some(
+      n =>
+        n.kind === 'ru' &&
+        isActive(n, now) &&
+        (n.confirmations > 0 || n.trusted),
+    );
+    return {
+      requesters: known
+        ? 0
+        : pending && pending.expiresAt > now && !pending.answeredAt
+          ? 8
+          : 7,
+      watches: [...watches.values()].filter(
+        w => w.expiresAt + 30 * MINUTE > now,
+      ),
+    };
+  }
+
   refill(clock.now());
 
   /** Faz a ação depois da espera da resposta, com o relógio de então. */
@@ -574,8 +667,79 @@ export function createDemoCampus(clock: DemoClock): CampusNowServerPort {
     }, signal);
 
   return {
+    watch: (source, enabled) =>
+      act(now => {
+        if (!enabled) watches.delete(source);
+        else {
+          const existing = watches.get(source);
+          if (existing && existing.expiresAt > now && !existing.answeredAt)
+            return live(now);
+          const n = source === 'ru' ? null : activeNotice(source, now);
+          const reason = !n
+            ? 'request'
+            : n.kind === 'ru'
+              ? 'queue'
+              : n.kind === 'power'
+                ? 'power'
+                : n.kind === 'access'
+                  ? 'gate'
+                  : 'elevators';
+          const label =
+            n?.place.type === 'floor'
+              ? `Bloco ${n.place.block}, ${n.place.floor}º andar`
+              : n?.place.type === 'gate'
+                ? `Portão ${[1, 3, 4, 5, 6, 7][NOTICE_GATES.indexOf(n.place.gate)]}`
+                : n?.kind === 'elevators'
+                  ? 'Elevadores do bloco C'
+                  : 'Bandejão';
+          watches.set(source, {
+            id: nextId(),
+            source,
+            reason,
+            label,
+            startedAt: now,
+            expiresAt: now + (n ? 30 : 15) * MINUTE,
+            answeredAt: null,
+            message: null,
+            noticeId: null,
+          });
+        }
+        return live(now);
+      }),
+    wait: (command, options) =>
+      act((now): WaitSummary => {
+        if (startedAt && now - startedAt > (finishedAt ? 8 * 60 : 90) * MINUTE)
+          startedAt = finishedAt = null;
+        if (command === 'start' && !startedAt) startedAt = now;
+        if (command === 'finish' && startedAt && !finishedAt) {
+          if (now - startedAt < MINUTE) throw new CampusNowError('short');
+          finishedAt = now;
+        }
+        if (
+          (command === 'cancel' && !finishedAt) ||
+          (command === 'withdraw' && finishedAt)
+        )
+          startedAt = finishedAt = null;
+        const history = Array.from({ length: 5 }, (_, i) =>
+          [690, 1050].flatMap((start, j) =>
+            [5, 8, 14, 18, 15, 11, 8, 6].map((value, slot) => ({
+              weekday: i + 1,
+              minute: start + slot * 15,
+              minutes: value + ((i + slot) % 3) - j,
+              samples: 9 + i,
+            })),
+          ),
+        );
+        return {
+          startedAt,
+          finishedAt,
+          estimate: { low: 12, high: 16, samples: finishedAt ? 10 : 9 },
+          history: history.flat(),
+        };
+      }, options?.signal),
     list: options =>
       act(now => {
+        const activity = live(now);
         const helped =
           today.day === dayOf(new Date(now)) &&
           today.notices + today.answers + today.thanks > 0;
@@ -584,6 +748,7 @@ export function createDemoCampus(clock: DemoClock): CampusNowServerPort {
             .filter(notice => isActive(notice, now))
             .sort((a, b) => earlier(b, a))
             .map(notice => view(notice, now)),
+          live: activity,
           helpersToday: DEMO_HELPERS_TODAY + (helped ? 1 : 0),
           you: standing(contributor.points),
         };

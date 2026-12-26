@@ -296,3 +296,51 @@ it('on the iPhone, only asks "still there?": the server tells about the own noti
   expect(away.listFn).not.toHaveBeenCalled();
   expect(listFn).toHaveBeenCalledTimes(1);
 });
+
+it('checks a requested update away from class only until its deadline and delivers it once', async () => {
+  const expiresAt = NOW + 9 * 60_000;
+  const list: NoticeList = {
+    notices: [],
+    helpersToday: 2,
+    you: standing(2),
+    live: {
+      requesters: 0,
+      watches: [
+        {
+          id: 'abc',
+          source: 'ru',
+          reason: 'request',
+          label: 'Bandejão',
+          startedAt: NOW - 6 * 60_000,
+          expiresAt,
+          answeredAt: NOW - 1000,
+          message: 'Fila pequena no bandejão.',
+          noticeId: 'meal',
+        },
+      ],
+    },
+  };
+  const { watch, device, read, listFn } = setup({
+    list,
+    state: { classes: [], trackingUntil: expiresAt },
+  });
+  await Promise.all([watch.checkInBackground(true), watch.checkInBackground()]);
+  expect(listFn).toHaveBeenCalledTimes(1);
+  expect(device.notify).toHaveBeenCalledWith(
+    expect.objectContaining({
+      id: 'campus-once-abc',
+      body: 'Fila pequena no bandejão.',
+    }),
+  );
+  expect(read().delivered).toEqual(['abc']);
+  expect(read().trackingUntil).toBe(0);
+  await expect(watch.checkInBackground(true)).resolves.toBe('idle');
+  expect(device.notify).toHaveBeenCalledTimes(1);
+  for (const other of [
+    setup({ list, state: { trackingUntil: expiresAt }, now: expiresAt }),
+    setup({ list, state: { trackingUntil: expiresAt }, ownAlerts: false }),
+  ]) {
+    await other.watch.checkInBackground(true);
+    expect(other.device.notify).not.toHaveBeenCalled();
+  }
+});

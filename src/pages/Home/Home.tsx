@@ -62,6 +62,8 @@ import {
 } from '@features/AttendedClassesSchedule/scheduleFormat';
 import { UntimedClasses } from '@features/AttendedClassesSchedule/UntimedClasses';
 import { CompanionNow } from '@features/Companion/CompanionNow';
+import { CampusContext } from '@features/CampusNow/CampusContext';
+import { onCampusToday } from '@root/modules/campus-now/domain/nearby';
 import { CampusNowHome } from '@features/CampusNow/CampusNowHome';
 import { HomeLayoutSheet } from '@features/HomeLayout/HomeLayoutSheet';
 import {
@@ -565,9 +567,16 @@ export const HomePage = () => {
               text={hasPastRid ? NO_CLASSES_TEXT : NOT_STARTED_TEXT}
             />
           ) : null}
-          {sections.map(id => (
-            <React.Fragment key={id}>{renderSection(id)}</React.Fragment>
-          ))}
+          <CampusContext
+            enabled={
+              sections.includes('campus') && onCampusToday(currentSchedule, now)
+            }
+            poll={false}
+          >
+            {sections.map(id => (
+              <React.Fragment key={id}>{renderSection(id)}</React.Fragment>
+            ))}
+          </CampusContext>
           {hasSomethingAvailable && !sections.length ? (
             <EmptyState
               icon="tune"

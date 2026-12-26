@@ -34,7 +34,9 @@ type Options = {
   maxAge?: (queryKey: readonly unknown[]) => number;
 };
 
-/** Only academic query data is cached. Credentials and transport never enter it. */
+/** A lista curta do campus pode ser lida ao reabrir sem rede. Os demais
+ * dados temporários, incluindo medições individuais, ficam fora do disco. */
+const CAMPUS_MAX_AGE = 30 * 60_000;
 export function createQueryAccountCache(
   queryClient: QueryClient,
   storage: KeyValueStorage,
@@ -46,8 +48,15 @@ export function createQueryAccountCache(
   let timer: ReturnType<typeof setTimeout> | undefined;
   let writes: Promise<void> = Promise.resolve();
   const key = (account: string) => `ao:v2:academic-cache:${account}`;
+  const isCampusList = (keyParts: readonly unknown[]) =>
+    keyParts[0] === 'campus-now' &&
+    keyParts.length === 3 &&
+    keyParts[2] === 'list';
   const isAccountQuery = (queryKey: readonly unknown[], account: string) =>
-    queryKey[0] === 'academics' && queryKey[1] === account;
+    queryKey[1] === account &&
+    (queryKey[0] === 'academics' || isCampusList(queryKey));
+  const validFor = (queryKey: readonly unknown[]) =>
+    isCampusList(queryKey) ? CAMPUS_MAX_AGE : maxAge(queryKey);
 
   function flush(): Promise<void> {
     if (timer) clearTimeout(timer);
@@ -60,7 +69,7 @@ export function createQueryAccountCache(
       shouldDehydrateQuery: query =>
         isAccountQuery(query.queryKey, account) &&
         query.state.data !== undefined &&
-        Date.now() - query.state.dataUpdatedAt <= maxAge(query.queryKey),
+        Date.now() - query.state.dataUpdatedAt <= validFor(query.queryKey),
     });
     // A failed background refresh must not erase the last successful data,
     // and errors/request objects must never be serialized to disk.
@@ -70,6 +79,13 @@ export function createQueryAccountCache(
       dehydratedAt: query.dehydratedAt,
       state: {
         ...query.state,
+        // Só o último quadro dos avisos. Pedidos e alertas voltam da conta ao reconectar.
+        data:
+          isCampusList(query.queryKey) &&
+          typeof query.state.data === 'object' &&
+          query.state.data !== null
+            ? { ...query.state.data, live: undefined }
+            : query.state.data,
         status: 'success',
         fetchStatus: 'idle',
         error: null,
@@ -115,7 +131,7 @@ export function createQueryAccountCache(
           query =>
             isAccountQuery(query.queryKey, account) &&
             Number.isFinite(query.state.dataUpdatedAt) &&
-            Date.now() - query.state.dataUpdatedAt <= maxAge(query.queryKey),
+            Date.now() - query.state.dataUpdatedAt <= validFor(query.queryKey),
         );
         // Restored queries have no observer until their screen opens. With a
         // gcTime they would be collected and the next flush would rewrite the

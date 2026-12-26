@@ -1,5 +1,8 @@
 import type {
   CommunitySummary,
+  CampusLive,
+  WaitCommand,
+  WaitSummary,
   NoticeAction,
   NoticeAnswer,
   NoticeList,
@@ -17,6 +20,8 @@ export type RequestOptions = { signal?: AbortSignal };
  */
 export interface CampusNowServerPort {
   list(options?: RequestOptions): Promise<NoticeList>;
+  watch(source: string, enabled: boolean): Promise<CampusLive>;
+  wait(command?: WaitCommand, options?: RequestOptions): Promise<WaitSummary>;
   report(request: NoticeRequest): Promise<NoticeResult>;
   answer(id: string, answer: NoticeAnswer): Promise<NoticeAction>;
   thank(id: string): Promise<NoticeAction>;

@@ -42,10 +42,10 @@ export function createPortalCheckTask(services: () => AppServices) {
       return;
     }
     // Agora no campus: a lista, só perto das aulas e sem o portal
-    if (data?.mode === 'campus') {
+    if (data?.mode === 'campus' || data?.mode === 'campus-follow') {
       await current.delivery.status.load().catch(() => undefined);
       await current.notifications.campusWatch
-        ?.checkInBackground()
+        ?.checkInBackground(data.mode === 'campus-follow')
         .catch(() => undefined);
       return;
     }

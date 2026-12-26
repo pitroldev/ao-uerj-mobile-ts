@@ -83,7 +83,7 @@ export interface NotificationDevicePort {
    * Liga ou desliga a leitura do Agora no campus a cada 15 min (o "ainda
    * está lá?" perto das aulas e o que acontece com os avisos do aluno).
    */
-  setCampusWatch(enabled: boolean): Promise<void>;
+  setCampusWatch(enabled: boolean, until?: number): Promise<void>;
   notify(content: NotificationContent): Promise<void>;
   /**
    * Tira da barra os avisos já mostrados e cancela os lembretes de aula e

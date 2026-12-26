@@ -70,7 +70,7 @@ describe('createDemoCampus', () => {
 
     const reported = await campus.report({
       kind: 'restroom',
-      status: 'no_paper',
+      status: 'no_water',
       place: { type: 'floor', block: 'B', floor: '3' },
     });
     expect(reported).toMatchObject({
@@ -129,7 +129,7 @@ describe('createDemoCampus', () => {
     ).toBe(false);
   });
 
-  it('merges an equal notice and replaces another status at the same place', async () => {
+  it('keeps the confirmed situation while a change awaits confirmation', async () => {
     const { campus } = setup();
     const [elevators] = (await campus.list()).notices;
     const merged = await campus.report({
@@ -146,9 +146,9 @@ describe('createDemoCampus', () => {
       status: 'short_queue',
       place: { type: 'elevators' },
     });
-    expect(replaced).toMatchObject({ merged: false, replaced: elevators.id });
+    expect(replaced).toMatchObject({ merged: false, replaced: null });
     const ids = (await campus.list()).notices.map(notice => notice.id);
-    expect(ids).not.toContain(elevators.id);
+    expect(ids).toContain(elevators.id);
     expect(ids).toContain(replaced.notice.id);
   });
 
@@ -164,7 +164,7 @@ describe('createDemoCampus', () => {
     await expect(
       server.report({
         kind: 'power',
-        status: 'no_ac',
+        status: 'no_power',
         place: { type: 'floor', block: 'A', floor: 'SE' },
       }),
     ).rejects.toEqual(new CampusNowError('place'));
@@ -181,13 +181,13 @@ describe('createDemoCampus', () => {
     for (let floor = 1; floor <= 10; floor++)
       await server.report({
         kind: 'internet',
-        status: 'wifi_slow',
+        status: 'wifi_down',
         place: { type: 'floor', block: 'C', floor: String(floor) },
       });
     await expect(
       server.report({
         kind: 'internet',
-        status: 'wifi_slow',
+        status: 'wifi_down',
         place: { type: 'floor', block: 'C', floor: '11' },
       }),
     ).rejects.toEqual(new CampusNowError('limit'));

@@ -296,6 +296,7 @@ export function createNotifications({
             return campusNow.getSnapshot().visited;
           }
         : undefined,
+    campusFollowUntil: () => campusNow?.getSnapshot().trackingUntil ?? 0,
     campusBackground: campusPush ?? undefined,
     portalBackground: portalPush ?? undefined,
   });

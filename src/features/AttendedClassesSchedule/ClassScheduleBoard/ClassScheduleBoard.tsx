@@ -1,3 +1,4 @@
+import { ClassNotice } from '@features/CampusNow/CampusContext';
 import React, { useCallback, useMemo, useState } from 'react';
 import {
   Animated,
@@ -430,6 +431,13 @@ export const ClassScheduleBoard = React.memo(function ClassScheduleBoard({
               />
             </DayNotice>
           ))}
+          {selectedIsToday ? (
+            <ClassNotice
+              mode="day"
+              schedule={dayItems.filter(item => !isCanceled(item))}
+              now={now}
+            />
+          ) : null}
           <DayTimeline
             events={events}
             pxPerMinute={pxPerMinute}

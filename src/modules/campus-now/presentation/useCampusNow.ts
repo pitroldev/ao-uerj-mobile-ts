@@ -4,6 +4,7 @@ import {
   keepPreviousData,
   useQuery,
   useQueryClient,
+  useMutation,
   type QueryClient,
 } from '@tanstack/react-query';
 import {
@@ -23,6 +24,8 @@ import {
   type NoticeRequest,
   type NoticeResult,
   type YouSummary,
+  type WaitCommand,
+  type WaitSummary,
 } from '../domain/campusNow';
 
 /** Com a tela na frente, a lista anda a cada 30 s; no Início, a cada minuto. */
@@ -34,6 +37,7 @@ const THANKED_MOMENT_MS = 2_500;
 const campusKeys = {
   all: (scope: string) => ['campus-now', scope] as const,
   list: (scope: string) => ['campus-now', scope, 'list'] as const,
+  wait: (scope: string) => ['campus-now', scope, 'wait'] as const,
   you: (scope: string) => ['campus-now', scope, 'you'] as const,
   community: (scope: string, month: string) =>
     ['campus-now', scope, 'community', month] as const,
@@ -83,7 +87,16 @@ export function useCampusNotices({
     queryKey: campusKeys.list(scope),
     queryFn: ({ signal }) => campusNow.list({ signal }),
     enabled: enabled && campusNow.supported && Boolean(account),
-    refetchInterval: poll ? interval : false,
+    refetchOnMount: current =>
+      current.state.data && !current.state.data.live ? 'always' : true,
+    refetchInterval: current =>
+      !poll
+        ? false
+        : current.state.data?.live?.watches.some(
+              w => w.answeredAt === null && w.expiresAt > Date.now(),
+            )
+          ? 15_000
+          : interval,
     staleTime: LIST_POLL_MS / 2,
     retry,
   });
@@ -93,21 +106,22 @@ export function useCampusNotices({
   useEffect(() => {
     const resumed = poll && !polling.current;
     polling.current = poll;
-    if (resumed && isStale) void refetch();
-  }, [poll, isStale, refetch]);
+    if (resumed && enabled && campusNow.supported && account && isStale)
+      void refetch();
+  }, [poll, isStale, refetch, enabled, campusNow.supported, account]);
   // o que a tela já mostrou (o nível, o aviso confirmado) não vira aviso do
   // celular; um "Valeu" novo num aviso do aluno é um momento bom
   const { data } = query;
   const thankedMoment = useDelayedMoment(THANKED_MOMENT_MS);
   useEffect(() => {
-    if (!data) return;
+    if (!enabled || !data) return;
     campusNow.observe(data).then(
       thanked => {
         if (thanked) thankedMoment();
       },
       () => undefined,
     );
-  }, [campusNow, data, thankedMoment]);
+  }, [campusNow, data, enabled, thankedMoment]);
   return query;
 }
 
@@ -276,5 +290,47 @@ export function useCampusActions() {
 
   const skip = useCallback((id: string) => campusNow.skip(id), [campusNow]);
 
-  return { report, answer, thank, flag, skip };
+  const watch = useCallback(
+    async (source: string, enabled: boolean) => {
+      const key = campusKeys.list(scope);
+      try {
+        const live = await campusNow.watch(source, enabled);
+        await queryClient.cancelQueries({ queryKey: key });
+        queryClient.setQueryData<NoticeList>(key, current =>
+          current ? { ...current, live } : current,
+        );
+        return live;
+      } finally {
+        void queryClient.invalidateQueries({ queryKey: key });
+      }
+    },
+    [campusNow, queryClient, scope],
+  );
+  return { report, answer, thank, flag, skip, watch };
+}
+
+/** As medições só são consultadas ao abrir a espera, nunca no mapa ou no Início. */
+export function useWaitTime() {
+  const { campusNow } = useAppServices();
+  const scope = useScope();
+  const client = useQueryClient();
+  const queryKey = campusKeys.wait(scope);
+  const query = useQuery<WaitSummary>({
+    queryKey,
+    queryFn: ({ signal }) => campusNow.wait(undefined, { signal }),
+    enabled: campusNow.supported && scope !== 'signed-out',
+    retry,
+    refetchInterval: 60_000,
+  });
+  const change = useMutation({
+    mutationFn: async (command: WaitCommand) => {
+      await client.cancelQueries({ queryKey });
+      return campusNow.wait(command);
+    },
+    onSuccess: data => client.setQueryData(queryKey, data),
+    onError: () => {
+      void client.invalidateQueries({ queryKey });
+    },
+  });
+  return { query, change };
 }

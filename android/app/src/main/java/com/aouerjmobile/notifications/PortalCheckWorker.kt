@@ -44,6 +44,8 @@ class PortalCheckWorker(context: Context, params: WorkerParameters) :
     // JS keeps the rules (quiet hours, pause, permission, remote switch): this only spares starting
     // React Native when the check would stop right away. The Companhia agora watch runs at night
     // too: the way home together happens after the last class, often past 22h.
+    val until = inputData.getLong(KEY_UNTIL, 0L)
+    if (until > 0L && System.currentTimeMillis() >= until) return Result.success()
     val companion = inputData.getString(KEY_MODE) == MODE_COMPANION
     if ((!companion && isQuietTime()) || !AppNotifier.areEnabled(applicationContext))
         return Result.success()
@@ -119,6 +121,8 @@ class PortalCheckWorker(context: Context, params: WorkerParameters) :
     private const val COMPANION_WORK_NAME = "ao-companion-watch"
     private const val DEPARTURE_WORK_NAME = "ao-departure-cutoff"
     private const val CAMPUS_WORK_NAME = "ao-campus-watch"
+    private const val CAMPUS_FOLLOW_NAME = "ao-campus-follow"
+    private const val KEY_UNTIL = "until"
     /** Same key and values as the task data read in src/app/background/portalCheckTask.ts. */
     private const val KEY_MODE = "mode"
     private const val MODE_RETURN = "return"
@@ -215,8 +219,24 @@ class PortalCheckWorker(context: Context, params: WorkerParameters) :
      * hours. JS only reads the list when a class is near (or the student's own notice is still open),
      * so most runs end before any request.
      */
-    fun scheduleCampusWatch(context: Context, enabled: Boolean) {
+    fun scheduleCampusWatch(context: Context, enabled: Boolean, until: Long = 0L) {
       val work = WorkManager.getInstance(context)
+      // The regular 15 min interval can miss a whole request. One shared, bounded set of
+      // best-effort checks is replaced when the last open alert changes, never one per student.
+      val remaining = until - System.currentTimeMillis()
+      val checks = listOf(2L, 6L, 11L, 14L, 19L, 24L, 29L)
+          .filter { enabled && TimeUnit.MINUTES.toMillis(it) < remaining }
+          .map { minutes ->
+            OneTimeWorkRequestBuilder<PortalCheckWorker>()
+                .setConstraints(
+                    Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
+                )
+                .setInputData(workDataOf(KEY_MODE to "campus-follow", KEY_UNTIL to until))
+                .setInitialDelay(minutes, TimeUnit.MINUTES)
+                .build()
+          }
+      if (checks.isEmpty()) work.cancelUniqueWork(CAMPUS_FOLLOW_NAME)
+      else work.enqueueUniqueWork(CAMPUS_FOLLOW_NAME, ExistingWorkPolicy.REPLACE, checks)
       if (!enabled) {
         work.cancelUniqueWork(CAMPUS_WORK_NAME)
         return

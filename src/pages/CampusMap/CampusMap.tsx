@@ -35,6 +35,11 @@ import type {
   Source,
 } from '@root/modules/campus-map/domain/types';
 import type { RootDrawerParamList } from '@root/routes';
+import {
+  CampusContext,
+  useCurrentCampus,
+} from '@features/CampusNow/CampusContext';
+import { MapNotices, noticePlaceId } from './MapNotices';
 import { CampusCanvas } from './CampusCanvas';
 
 const categories = [
@@ -106,11 +111,13 @@ export function CampusMapPage() {
     }, []),
   );
   return (
-    <MapScreen
-      key={`${route.params?.location ?? route.params?.place ?? 'campus'}-${visit}`}
-      initialLocation={route.params?.location}
-      initialPlace={route.params?.place}
-    />
+    <CampusContext>
+      <MapScreen
+        key={`${route.params?.location ?? route.params?.place ?? 'campus'}-${visit}`}
+        initialLocation={route.params?.location}
+        initialPlace={route.params?.place}
+      />
+    </CampusContext>
   );
 }
 
@@ -124,6 +131,10 @@ export function MapScreen({
 }) {
   const { campusMap } = useAppServices();
   const atlas = campusMap.atlas;
+  const campus = useCurrentCampus();
+  const alertPlaces = campus?.notices
+    .map(noticePlaceId)
+    .filter((id): id is string => id !== null);
   const theme = useTheme(),
     c = theme.colors;
   const insets = useSafeAreaInsets();
@@ -518,6 +529,7 @@ export function MapScreen({
             destination={destination}
             orientation={orientation}
             onSelect={selectOnMap}
+            alertPlaces={alertPlaces}
           />
           <View
             style={[
@@ -529,6 +541,16 @@ export function MapScreen({
               },
             ]}
           >
+            {campus?.notices.length ? (
+              <MapNotices
+                placeId={activePlace?.id}
+                floor={floor}
+                onSelect={id => {
+                  const pin = atlas.places.find(item => item.id === id);
+                  if (pin) selectPlace(pin);
+                }}
+              />
+            ) : null}
             {targets.length > 1 ? (
               <ChipGroup layout="scroll" accessibilityLabel="Locais da aula">
                 {targets.map((item, index) => (

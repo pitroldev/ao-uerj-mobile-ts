@@ -39,6 +39,8 @@ function setup({
 }: { account?: { scope: string } | null } = {}) {
   const saved = new Map<string, unknown>();
   const server: jest.Mocked<CampusNowServerPort> = {
+    watch: jest.fn(),
+    wait: jest.fn(),
     list: jest.fn(),
     report: jest.fn(async (_request: NoticeRequest) => ({
       notice: notice(),
@@ -141,6 +143,7 @@ it('skips a notice for the day, marks the first visit and keeps the rooms only w
     skipped: [],
     visited: false,
     introduced: false,
+    trackingUntil: 0,
     asked: [],
   });
   const listener = jest.fn();
@@ -153,6 +156,7 @@ it('skips a notice for the day, marks the first visit and keeps the rooms only w
     skipped: ['n9'],
     visited: true,
     introduced: false,
+    trackingUntil: 0,
     asked: [],
   });
   expect(listener).toHaveBeenCalledTimes(2);

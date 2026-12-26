@@ -1,4 +1,5 @@
 import React from 'react';
+import type { View } from 'react-native';
 import styled, { useTheme } from 'styled-components/native';
 
 import {
@@ -19,7 +20,8 @@ import type { NearReason } from '@root/modules/campus-now/domain/nearby';
 import {
   KIND_TEXT,
   nearText,
-  noticeTitle,
+  noticeHeading,
+  GATE_TEXT,
   outcomeText,
   placeText,
   stateText,
@@ -78,9 +80,11 @@ type Props = {
   now: number;
   near: NearReason | null;
   highlighted?: boolean;
+  rowRef?: React.Ref<React.ComponentRef<typeof View>>;
   busy?: RowBusy;
   /** Só a leitura (os avisos de hoje do aluno, que já podem ter acabado). */
   readOnly?: boolean;
+  disabled?: boolean;
   /** O fio de baixo; o `List` tira o do último item. */
   divider?: boolean;
   onAnswer?: (notice: CampusNotice, answer: NoticeAnswer) => void;
@@ -98,20 +102,25 @@ export function NoticeRow({
   now,
   near,
   highlighted = false,
+  rowRef,
   busy = null,
   readOnly = false,
+  disabled = false,
   divider = true,
   onAnswer,
   onThank,
   onMore,
 }: Props) {
   const theme = useTheme();
-  const title = noticeTitle(notice);
-  const place = placeText(notice.place);
+  const title = noticeHeading(notice);
+  const place =
+    notice.place.type === 'gate'
+      ? GATE_TEXT[notice.place.gate].street
+      : placeText(notice.place);
   // confirmado (e o do aluno) no azul do app; o novo, apagado até alguém confirmar
   const tone = notice.mine || notice.confirmed ? 'accent' : 'muted';
   const status = readOnly ? outcomeText(notice, now) : stateText(notice, now);
-  const waiting = busy !== null;
+  const waiting = disabled || busy !== null;
 
   const actions = readOnly ? null : notice.mine ? (
     <Actions>
@@ -133,19 +142,27 @@ export function NoticeRow({
     <Actions>
       <FilterChip
         icon="thumb_up"
-        label="Continua"
+        label={notice.place.type === 'gate' ? 'Segue fechado' : 'Continua'}
         selected={notice.answer === 'confirm'}
         disabled={waiting || notice.answer !== null}
         onPress={() => onAnswer?.(notice, 'confirm')}
-        accessibilityLabel={`Continua: ${title}`}
+        accessibilityLabel={
+          notice.place.type === 'gate'
+            ? `${GATE_TEXT[notice.place.gate].name} segue fechado`
+            : `Continua: ${title}`
+        }
       />
       <FilterChip
         icon="task_alt"
-        label="Acabou"
+        label={notice.place.type === 'gate' ? 'Já abriu' : 'Acabou'}
         selected={notice.answer === 'end'}
         disabled={waiting || notice.answer === 'end'}
         onPress={() => onAnswer?.(notice, 'end')}
-        accessibilityLabel={`Acabou: ${title}`}
+        accessibilityLabel={
+          notice.place.type === 'gate'
+            ? `${GATE_TEXT[notice.place.gate].name} já abriu`
+            : `Acabou: ${title}`
+        }
       />
       <FilterChip
         icon="sentiment_satisfied"
@@ -159,7 +176,11 @@ export function NoticeRow({
   );
 
   return (
-    <Root $highlighted={highlighted}>
+    <Root
+      $highlighted={highlighted}
+      ref={rowRef}
+      collapsable={rowRef ? false : undefined}
+    >
       <ListRow
         leading={<IconTile icon={KIND_TEXT[notice.kind].icon} tone={tone} />}
         leadingAlign="start"
