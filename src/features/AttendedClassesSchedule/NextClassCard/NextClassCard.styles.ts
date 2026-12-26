@@ -1,18 +1,29 @@
 import styled from 'styled-components/native';
 
-import { Tag, Text } from '@components/ui';
+import { ProgressBar, Tag, Text } from '@components/ui';
 
-/** ".next": padding 14 8 14 16, horário à esquerda e fio vertical. */
-export const Row = styled.View`
+/**
+ * ".next": padding 14 8 14 16, horário à esquerda e fio vertical. A aula de
+ * depois usa as mesmas colunas, mais baixa e com um fio em cima.
+ */
+export const Row = styled.Pressable<{ $after: boolean }>`
   flex-direction: row;
   align-items: stretch;
-  padding: 14px 8px 14px 16px;
+  padding: ${({ $after }) =>
+    $after ? '10px 8px 10px 16px' : '14px 8px 14px 16px'};
+  border-top-width: ${({ theme, $after }) =>
+    $after ? theme.borders.hairline : 0}px;
+  border-top-color: ${({ theme }) => theme.colors.rule};
 `;
 
-/** ".next-time": coluna do horário (80 de largura mínima). */
-export const TimeColumn = styled.View`
-  min-width: 80px;
-  padding-right: 14px;
+/**
+ * ".next-time": coluna do horário (80 de largura mínima). O espaço do texto
+ * ("em 45 min", o mais largo) cresce com a letra, para o fio vertical das duas
+ * aulas ficar no mesmo lugar.
+ */
+export const TimeColumn = styled.View<{ $fontScale: number }>`
+  min-width: ${({ $fontScale }) => 68 * $fontScale + 12}px;
+  padding-right: 12px;
 `;
 
 export const Until = styled(Text)`
@@ -47,4 +58,9 @@ export const ExamTag = styled(Tag)`
 export const Chevron = styled.View`
   align-self: center;
   margin-left: 4px;
+`;
+
+/** Quanto da aula já passou, no topo do card, de ponta a ponta. */
+export const ElapsedBar = styled(ProgressBar)`
+  border-radius: 0px;
 `;

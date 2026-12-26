@@ -319,3 +319,36 @@ export function findNextClass(
   }
   return null;
 }
+
+/** A próxima aula que ainda começa hoje (a de depois da atual), ou `null`. */
+export function findNextClassToday(
+  schedule: AttendedClassesSchedule[],
+  now: Date,
+): NextClass | null {
+  const nowMin = minutesOfDay(now);
+  return findNextClass(
+    schedule.filter(
+      item =>
+        weekdayOf(item) === now.getDay() && item.start_time_in_minutes > nowMin,
+    ),
+    now,
+  );
+}
+
+/** Da aula em andamento: quanto já passou (0 a 1) e os minutos até o fim. */
+export function classProgress(
+  item: AttendedClassesSchedule,
+  now: Date,
+): { elapsed: number; minutesLeft: number } {
+  const { start_time_in_minutes: start, end_time_in_minutes: end } = item;
+  const nowMin = minutesOfDay(now);
+  return {
+    elapsed: (nowMin - start) / (end - start),
+    minutesLeft: end - nowMin,
+  };
+}
+
+/** O verbo de quanto falta: "Falta" (1 min, 1h05) ou "Faltam" (35 min, 2h). */
+export function leftVerb(min: number): string {
+  return (Math.floor(min / 60) || min) === 1 ? 'Falta' : 'Faltam';
+}
