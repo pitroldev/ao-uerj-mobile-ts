@@ -2,6 +2,7 @@ import { createDepartures, type DepartureRepository } from './departures.ts';
 import { randomBytes } from 'node:crypto';
 
 import { systemClock, type Clock } from '../../shared/clock.ts';
+import { STATS_RETENTION_MS } from '../../shared/dailyStats.ts';
 import {
   ConflictError,
   ForbiddenError,
@@ -31,7 +32,6 @@ import {
   removedStudent,
   REPORT_RETENTION_MS,
   statSlot,
-  STATS_RETENTION_MS,
   WATCH_WINDOW_MS,
   watchMessage,
   type Call,

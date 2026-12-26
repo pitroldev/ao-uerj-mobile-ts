@@ -146,7 +146,11 @@ export function adminRoutes({
   /** Os avisos de Agora no campus: ver, tirar do ar e voltar ao ar. */
   campusNow: Pick<
     CampusNow,
-    'moderation' | 'noticesBy' | 'removeByModerator' | 'restoreByModerator'
+    | 'moderation'
+    | 'statsForReview'
+    | 'noticesBy'
+    | 'removeByModerator'
+    | 'restoreByModerator'
   >;
   /** Os alunos identificados: abrir, banir e desbanir. */
   students: StudentIdentity;
@@ -674,7 +678,10 @@ export function adminRoutes({
     withDatabase,
     page(async (req, res) => {
       const tab = tabOf<CampusTab>(req.query.aba, CAMPUS_TABS, 'fila');
-      const desk = await loadDesk();
+      const [desk, stats] = await Promise.all([
+        loadDesk(),
+        tab === 'numeros' ? campusNow.statsForReview() : Promise.resolve(null),
+      ]);
       const { moderation } = desk.campus;
       const ids = [
         ...moderation.flagged,
@@ -687,6 +694,7 @@ export function adminRoutes({
         campusPage(await contextFor(req, 'agora', desk, ids), {
           tab,
           item: textOf(req.query.item, 64),
+          stats,
         }),
       );
     }),

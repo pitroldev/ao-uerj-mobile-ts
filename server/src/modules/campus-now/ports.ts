@@ -1,4 +1,11 @@
-import type { CampusLive, WaitCommand, WaitSummary } from './activity.ts';
+import type {
+  CampusDayStats,
+  CampusLive,
+  CampusStatKey,
+  WaitCommand,
+  WaitSummary,
+} from './activity.ts';
+import type { DailyStatsRepository } from '../../shared/dailyStats.ts';
 import type { PushDevice } from '../../shared/push.ts';
 import type { StudentActor } from '../students/ports.ts';
 import type { CampusPushDevice } from './push.ts';
@@ -128,6 +135,11 @@ export interface CampusNow {
   dropStudent(studentId: string): Promise<void>;
   /** Para a moderação. */
   moderation(): Promise<Moderation>;
+  /**
+   * O uso dos pedidos, dos alertas e das medições nos dias de `moderation`,
+   * do mais antigo a hoje (o dia sem uso vem sem contagens).
+   */
+  statsForReview(): Promise<CampusDayStats[]>;
   /** Os avisos do aluno nos últimos 30 dias, para a moderação. */
   noticesBy(studentId: string): Promise<Notice[]>;
   /** Quantos denunciados esperam a moderação (a contagem da aba). */
@@ -267,6 +279,9 @@ export interface ContributorRepository {
   /** Soma as mudanças (os pontos nunca ficam negativos) e devolve como ficou. */
   add(student: string, change: ContributorChange): Promise<Contributor>;
 }
+
+/** Porta de saída: o uso de cada dia, sem dizer de quem. */
+export type CampusStatsRepository = DailyStatsRepository<CampusStatKey>;
 
 /** Porta de saída: as contagens do dia de cada aluno. */
 export interface DayRepository {

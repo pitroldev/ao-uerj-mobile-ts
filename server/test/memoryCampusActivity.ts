@@ -25,8 +25,10 @@ export function memoryCampusActivity(): ActivityRepository {
     async subscribe(value) {
       const key = `${value.student}:${value.source}`;
       const old = subscriptions.get(key);
-      if (!old || old.answeredAt || old.expiresAt <= value.startedAt)
-        subscriptions.set(key, value);
+      if (old && !old.answeredAt && old.expiresAt > value.startedAt)
+        return false;
+      subscriptions.set(key, value);
+      return true;
     },
     async cancel(student, source) {
       for (const [key, row] of subscriptions)
@@ -34,14 +36,15 @@ export function memoryCampusActivity(): ActivityRepository {
           subscriptions.delete(key);
     },
     async resolve({ channels, ...result }) {
-      for (const row of all())
-        if (
+      const open = all().filter(
+        row =>
           channels.includes(row.channel) &&
           row.answeredAt === null &&
           row.expiresAt > result.answeredAt &&
-          row.startedAt <= result.answeredAt
-        )
-          Object.assign(row, result);
+          row.startedAt <= result.answeredAt,
+      );
+      for (const row of open) Object.assign(row, result);
+      return open.length;
     },
     async recipients(id) {
       return all().filter(row => row.eventId === id);
@@ -56,10 +59,12 @@ export function memoryCampusActivity(): ActivityRepository {
     async start(row) {
       const before = measurements.get(row.key);
       if (
-        !before ||
-        (!before.finishedAt && before.startedAt < row.startedAt - MAX_WAIT_MS)
+        before &&
+        (before.finishedAt || before.startedAt >= row.startedAt - MAX_WAIT_MS)
       )
-        measurements.set(row.key, row);
+        return false;
+      measurements.set(row.key, row);
+      return true;
     },
     async finish(key, startedAt, now) {
       const row = measurements.get(key);

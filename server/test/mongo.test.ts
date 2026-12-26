@@ -84,6 +84,7 @@ test('the connection opens on the old collections, with the indexes the queries 
       'campusnotices',
       'campuspeople',
       'campuspushdevices',
+      'campusstats',
       'campussubscriptions',
       'companionblocks',
       'companioncalls',
@@ -151,6 +152,8 @@ test('the connection opens on the old collections, with the indexes the queries 
       0,
     );
   }
+  // os números do dia, sem aluno, vencem depois de meio ano
+  assert.deepEqual(await indexesOf(models.campusStats), [{ expiresAt: 1 }]);
   assert.deepEqual(await indexesOf(models.campusPeople), []);
   assert.deepEqual(await indexesOf(models.campusDays), [
     { purgeAt: 1 },

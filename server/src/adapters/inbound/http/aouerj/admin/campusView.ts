@@ -1,3 +1,7 @@
+import type {
+  CampusDayStats,
+  CampusStatKey,
+} from '../../../../../modules/campus-now/activity.ts';
 import {
   FLAGS_TO_REMOVE,
   isActive,
@@ -6,7 +10,7 @@ import {
 import type { Moderation } from '../../../../../modules/campus-now/ports.ts';
 import { pick, positionOf, tabHref, type PageContext } from './context.ts';
 import { decidedAt } from './desk.ts';
-import { ago, count, firstName, hour, statDay } from './format.ts';
+import { ago, count, firstName, hour, percent, statDay } from './format.ts';
 import { html, type Html } from './html.ts';
 import { NOTICE_ICON, noticeTitle, placeText } from './labels.ts';
 import { personCard } from './people.ts';
@@ -63,7 +67,15 @@ function stateText(notice: Notice, now: Date) {
 
 export function campusPage(
   ctx: PageContext,
-  { tab, item }: { tab: CampusTab; item: string | undefined },
+  {
+    tab,
+    item,
+    stats,
+  }: {
+    tab: CampusTab;
+    item: string | undefined;
+    stats: CampusDayStats[] | null;
+  },
 ) {
   const { base, desk, now, csrf } = ctx;
   const { moderation, asks, done } = desk.campus;
@@ -292,7 +304,7 @@ export function campusPage(
     });
 
   let body: Html;
-  if (tab === 'numeros') body = numbersView(moderation);
+  if (tab === 'numeros') body = numbersView(moderation, stats ?? []);
   else if (tab === 'fila') {
     const ids = asks.map(notice => notice.id);
     const selected = pick(asks, notice => notice.id, item);
@@ -382,8 +394,100 @@ export function campusPage(
   });
 }
 
+/** O dia do mês embaixo de cada barra. */
+const barLabel = ({ day }: { day: string }) =>
+  statDay(day).split(', ')[1] ?? day;
+
+/** O que cada botão do app soma: quantos tocaram e quantos deram em algo. */
+const USAGE: ReadonlyArray<{
+  label: string;
+  asked: CampusStatKey;
+  answered: CampusStatKey;
+}> = [
+  {
+    label: 'Pedir atualização',
+    asked: 'asked_request',
+    answered: 'answered_request',
+  },
+  {
+    label: 'Me avise · fila',
+    asked: 'asked_queue',
+    answered: 'answered_queue',
+  },
+  {
+    label: 'Me avise · elevadores',
+    asked: 'asked_elevators',
+    answered: 'answered_elevators',
+  },
+  { label: 'Me avise · luz', asked: 'asked_power', answered: 'answered_power' },
+  {
+    label: 'Me avise · portão',
+    asked: 'asked_gate',
+    answered: 'answered_gate',
+  },
+  {
+    label: 'Entrei na fila',
+    asked: 'timer_started',
+    answered: 'timer_finished',
+  },
+];
+
+/** Os pedidos por dia e quantos de cada tipo tiveram resposta: só contagens. */
+function usageView(stats: CampusDayStats[]) {
+  const total = (key: CampusStatKey) =>
+    stats.reduce((sum, { counts }) => sum + (counts[key] ?? 0), 0);
+  const rows = USAGE.map(({ label, asked, answered }) => {
+    const all = total(asked);
+    // um pedido de antes destes dias pode ter a resposta dentro deles
+    const part = Math.min(total(answered), all);
+    return { label, total: all, part, note: percent(part, all) };
+  });
+  const requests = (day: CampusDayStats) => day.counts.asked_request ?? 0;
+  const answers = (day: CampusDayStats) => day.counts.answered_request ?? 0;
+  const lights = legend('sem resposta', 'com resposta');
+  return html`<section
+    class="panel wide"
+    aria-label="Pedidos, Me avise e tempo de fila"
+  >
+    <div class="bar">
+      <h2>Pedidos, “Me avise” e tempo de fila</h2>
+      <span class="count">só contagens, sem aluno</span>
+    </div>
+    ${
+      rows.some(entry => entry.total)
+        ? html`<div class="np-grid">
+            <div class="np">
+              <h3>Pedidos de atualização por dia</h3>
+              <p class="hint">
+                O maior dia teve ${Math.max(0, ...stats.map(requests))}.
+              </p>
+              ${lights}
+              ${stackBars(stats, {
+                label: barLabel,
+                total: requests,
+                part: answers,
+                tip: day =>
+                  `${statDay(day.day)}: ${count(requests(day), 'pedido', 'pedidos')}, ${answers(day)} com resposta`,
+              })}
+            </div>
+            <div class="np">
+              <h3>Quantos tiveram resposta</h3>
+              <p class="hint">
+                Soma dos ${stats.length} dias. Na fila, a resposta é o “Fui
+                atendido”.
+              </p>
+              ${lights} ${horizontalBars(rows)}
+            </div>
+          </div>`
+        : html`<div class="np">
+            <p class="hint">Ninguém usou nestes ${stats.length} dias.</p>
+          </div>`
+    }
+  </section>`;
+}
+
 /** Os avisos por dia, onde mais avisam e o que os alunos fizeram na semana. */
-function numbersView(moderation: Moderation) {
+function numbersView(moderation: Moderation, stats: CampusDayStats[]) {
   const { days, places, week } = moderation;
   const total = days.reduce((sum, day) => sum + day.notices, 0);
   const removed = days.reduce((sum, day) => sum + day.removedByFlags, 0);
@@ -403,7 +507,7 @@ function numbersView(moderation: Moderation) {
           </p>
           ${legend('ficaram até acabar', html`<abbr title="Saíram do ar com ${FLAGS_TO_REMOVE} 'Não é verdade'">saíram pelas denúncias</abbr>`)}
           ${stackBars(days, {
-            label: day => statDay(day.day).split(', ')[1] ?? day.day,
+            label: barLabel,
             total: day => day.notices,
             part: day => day.removedByFlags,
             tip: day =>
@@ -454,5 +558,6 @@ function numbersView(moderation: Moderation) {
         </div>
       </div>
     </section>
+    ${usageView(stats)}
   </div>`;
 }

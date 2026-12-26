@@ -64,3 +64,13 @@ Quem está no campus informa a situação do bandejão, dos elevadores, da energ
 - **Atualização.** A lista é consultada a cada 30 segundos na tela do campus e a cada minuto no Início. Durante um acompanhamento o intervalo cai para 15 segundos com o app aberto. A contagem de visualizações usa lotes de até 50, uma vez por aviso. A opção remota `disabledFeatures: ["campus"]` desativa o recurso.
 
 - **Código:** domínio e casos de uso em `src/modules/campus-now`, adaptador em `src/adapters/outbound/private-api/campusNow.ts`, telas em `src/pages/CampusNow` e o bloco do Início em `src/features/CampusNow`. A API e a moderação estão no [README do servidor](../server/README.md#agora-no-campus).
+
+### Como avaliar o uso
+
+Na administração, **Agora no campus → Números** mostra os últimos 14 dias: os pedidos de atualização por dia e, em cada função, quantos tiveram resposta.
+
+- **Pedir atualização:** os pedidos e quantos receberam uma confirmação em até 15 minutos. Muitos pedidos sem resposta mostram que falta gente avisando naquele período.
+- **Me avise:** os alertas da fila, dos elevadores, da luz e dos portões, e quantos dispararam em até 30 minutos. Um alerta sem resposta não é uma falha: a situação pode não ter mudado.
+- **Entrei na fila:** as medições que começaram e quantas terminaram com “Fui atendido”.
+
+São contagens por dia, sem aluno. A mesma pessoa pode contar mais de uma vez, então os totais não dizem quantos alunos usaram.

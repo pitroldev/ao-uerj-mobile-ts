@@ -2,8 +2,11 @@ import {
   createActivity,
   resultTitle,
   type ActivityRepository,
+  type CampusDayStats,
+  type CampusStatKey,
 } from './activity.ts';
 import { systemClock, type Clock } from '../../shared/clock.ts';
+import { STATS_RETENTION_MS } from '../../shared/dailyStats.ts';
 import type { PushDevice, PushResult, PushSender } from '../../shared/push.ts';
 import {
   ConflictError,
@@ -58,6 +61,7 @@ import type {
   AnswerRepository,
   CampusNow,
   CampusPushDeviceRepository,
+  CampusStatsRepository,
   Community,
   ContributorRepository,
   DayRepository,
@@ -123,6 +127,14 @@ const alreadyAnswered = () =>
     'This student already answered this notice',
   );
 
+/** Os dias dos números da moderação, do mais antigo a hoje. */
+const reviewDays = (time: Date) => {
+  const today = saoPaulo(time).day;
+  return Array.from({ length: MODERATION_DAYS }, (_, index) =>
+    addDays(today, index - MODERATION_DAYS + 1),
+  );
+};
+
 /** Até quando a resposta de um aluno a um aviso fica no banco. */
 const purgeOf = (notice: Notice) =>
   new Date(notice.createdAt.getTime() + ANSWER_RETENTION_MS);
@@ -147,6 +159,9 @@ const earnedOf = (contributor: Contributor | null, earned: number): Earned => ({
  * são acordados (o push silencioso) para o celular perguntar "ainda está
  * lá?" com a grade dele. Nenhum envio segura quem pediu; a falha vai só
  * para `onPushError`.
+ *
+ * O uso do dia (`stats`) é só contagem; uma falha ao gravá-la não atrapalha o
+ * pedido de ninguém.
  */
 export function createCampusNow({
   activity,
@@ -154,6 +169,7 @@ export function createCampusNow({
   answers,
   contributors,
   days,
+  stats = null,
   pushDevices = null,
   push = null,
   onPushError = () => undefined,
@@ -167,6 +183,8 @@ export function createCampusNow({
   answers: AnswerRepository;
   contributors: ContributorRepository;
   days: DayRepository;
+  /** `null`: nada é contado. */
+  stats?: CampusStatsRepository | null;
   /** `null` (ou sem `push`): sem os avisos do Agora no campus no iPhone. */
   pushDevices?: CampusPushDeviceRepository | null;
   /** `null`: sem a chave do APNs, o push fica desligado. */
@@ -185,25 +203,42 @@ export function createCampusNow({
     if (alerts) void task().catch(onPushError);
   };
 
-  const extra = createActivity(activity, notices, eventId => {
-    later(async () => {
-      const recipients = await activity.recipients(eventId);
-      for (let i = 0; i < recipients.length; i += WAKE_BATCH) {
-        await Promise.all(
-          recipients.slice(i, i + WAKE_BATCH).map(async item => {
-            const time = at();
-            if (!item.message || item.expiresAt <= time.getTime()) return;
-            await alert(
-              item.student,
-              { title: resultTitle(item), body: item.message },
-              `campus-once-${item.id}`,
-              item.expiresAt - time.getTime(),
-              time,
-            ).catch(onPushError);
-          }),
-        );
-      }
-    });
+  /** Soma ao uso do dia; erro ao gravar não sobe. */
+  async function count(events: CampusStatKey[], time: Date) {
+    if (!stats || !events.length) return;
+    const counts: CampusDayStats['counts'] = {};
+    for (const key of events) counts[key] = (counts[key] ?? 0) + 1;
+    try {
+      await stats.add(
+        saoPaulo(time).day,
+        counts,
+        new Date(time.getTime() + STATS_RETENTION_MS),
+      );
+    } catch {
+      // os números são o de menos: o aluno segue
+    }
+  }
+
+  const extra = createActivity(activity, notices, {
+    count,
+    notify: answered =>
+      later(async () => {
+        for (let i = 0; i < answered.length; i += WAKE_BATCH) {
+          await Promise.all(
+            answered.slice(i, i + WAKE_BATCH).map(async item => {
+              const time = at();
+              if (!item.message || item.expiresAt <= time.getTime()) return;
+              await alert(
+                item.student,
+                { title: resultTitle(item), body: item.message },
+                `campus-once-${item.id}`,
+                item.expiresAt - time.getTime(),
+                time,
+              ).catch(onPushError);
+            }),
+          );
+        }
+      }),
   });
 
   /** O que a Apple disse: o token que não recebe mais vai embora. */
@@ -852,18 +887,17 @@ export function createCampusNow({
     async moderation() {
       const time = at();
       const since = new Date(time.getTime() - FLAGGED_WINDOW_MS);
-      const today = saoPaulo(time).day;
-      const first = addDays(today, -(MODERATION_DAYS - 1));
+      const window = reviewDays(time);
       const [flagged, recent, live, numbers, created] = await Promise.all([
         notices.listFlagged(since, MODERATION_PAGE),
         notices.listRecent(RECENT_PAGE + MODERATION_PAGE),
         notices.listActive(time),
         community(null),
-        notices.listCreated(startOfDay(first), time),
+        notices.listCreated(startOfDay(window[0]), time),
       ]);
       const shown = new Set(flagged.map(notice => notice.id));
-      const perDay = Array.from({ length: MODERATION_DAYS }, (_, index) => ({
-        day: addDays(first, index),
+      const perDay = window.map(day => ({
+        day,
         notices: 0,
         removedByFlags: 0,
       }));
@@ -896,6 +930,15 @@ export function createCampusNow({
         days: perDay,
         places: [...places.values()].sort((a, b) => b.notices - a.notices),
       };
+    },
+
+    async statsForReview() {
+      const stored = (await stats?.listRecent(MODERATION_DAYS)) ?? [];
+      const byDay = new Map(stored.map(({ day, counts }) => [day, counts]));
+      return reviewDays(at()).map(day => ({
+        day,
+        counts: byDay.get(day) ?? {},
+      }));
     },
 
     noticesBy: studentId =>

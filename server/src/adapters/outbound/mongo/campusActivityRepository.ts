@@ -1,23 +1,39 @@
 import {
   ALERT_MS,
+  CAMPUS_STAT_KEYS,
   MAX_WAIT_MS,
   type ActivityRepository,
+  type CampusStatKey,
   type Measurement,
   type Subscription,
 } from '../../../modules/campus-now/activity.ts';
+import type { CampusStatsRepository } from '../../../modules/campus-now/ports.ts';
+import { createDailyStatsRepository } from './dailyStatsRepository.ts';
 import { guarded, isDuplicateKey } from './guarded.ts';
 import type { Models } from './models.ts';
+
+const COUNTED = new Set<string>(CAMPUS_STAT_KEYS);
+
+export const createCampusStatsRepository = (
+  model: Models['campusStats'],
+): CampusStatsRepository =>
+  createDailyStatsRepository<CampusStatKey>(model, key => COUNTED.has(key));
 
 export function createActivityRepository({
   campusSubscriptions: subscriptions,
   campusMeasurements: measurements,
 }: Models): ActivityRepository {
-  // Em uma corrida de dois toques, só o primeiro cria. Nunca renovar implicitamente.
-  async function once(work: () => Promise<unknown>) {
+  // Em uma corrida de dois toques, só o primeiro cria (`true`). Nunca renovar
+  // implicitamente.
+  async function once(
+    work: () => Promise<{ modifiedCount: number; upsertedCount: number }>,
+  ) {
     try {
-      await guarded(work);
+      const { modifiedCount, upsertedCount } = await guarded(work);
+      return modifiedCount + upsertedCount === 1;
     } catch (error) {
       if (!isDuplicateKey(error)) throw error;
+      return false;
     }
   }
   return {
@@ -69,17 +85,20 @@ export function createActivityRepository({
         );
       }),
     resolve: ({ channels, answeredAt, ...resolution }) =>
-      guarded(async () => {
-        await subscriptions.updateMany(
-          {
-            channel: { $in: channels },
-            answeredAt: null,
-            expiresAt: { $gt: answeredAt },
-            startedAt: { $lte: answeredAt },
-          },
-          { $set: { ...resolution, answeredAt } },
-        );
-      }),
+      guarded(
+        async () =>
+          (
+            await subscriptions.updateMany(
+              {
+                channel: { $in: channels },
+                answeredAt: null,
+                expiresAt: { $gt: answeredAt },
+                startedAt: { $lte: answeredAt },
+              },
+              { $set: { ...resolution, answeredAt } },
+            )
+          ).modifiedCount,
+      ),
     recipients: eventId =>
       guarded(() =>
         subscriptions.find({ eventId }).lean<Subscription[]>().exec(),

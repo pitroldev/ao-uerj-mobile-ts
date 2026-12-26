@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import type { DailyStats } from '../../shared/dailyStats.ts';
 import {
   ConflictError,
   InvalidInputError,
@@ -22,10 +23,28 @@ export const ALERT_MS = 30 * MINUTE;
 export const MAX_WAIT_MS = 90 * MINUTE;
 export const MIN_SAMPLES = 3;
 
+/** O que o aluno espera: a resposta a um pedido ou uma mudança num aviso. */
+const REASONS = ['request', 'queue', 'elevators', 'power', 'gate'] as const;
+
+/**
+ * O uso por dia, para saber se estas funções servem: cada pedido e alerta
+ * criado (`asked`) e respondido a tempo (`answered`), e cada medição de fila
+ * começada e terminada. Só contagens, sem aluno, aviso ou hora.
+ */
+export const CAMPUS_STAT_KEYS = [
+  ...REASONS.flatMap(
+    reason => [`asked_${reason}`, `answered_${reason}`] as const,
+  ),
+  'timer_started',
+  'timer_finished',
+] as const;
+export type CampusStatKey = (typeof CAMPUS_STAT_KEYS)[number];
+export type CampusDayStats = DailyStats<CampusStatKey>;
+
 export type Interest = {
   id: string;
   source: string;
-  reason: 'request' | 'queue' | 'elevators' | 'power' | 'gate';
+  reason: (typeof REASONS)[number];
   label: string;
   startedAt: number;
   expiresAt: number;
@@ -63,14 +82,18 @@ export type Resolution = {
 export interface ActivityRepository {
   mine(student: string, now: number): Promise<Subscription[]>;
   requests(now: number): Promise<number>;
-  /** Repetir o pedido não renova seu prazo. */
-  subscribe(value: Subscription): Promise<void>;
+  /** Repetir o pedido não renova seu prazo; `false` se ele já valia. */
+  subscribe(value: Subscription): Promise<boolean>;
   cancel(student: string, source?: string): Promise<void>;
-  /** Só documentos abertos na hora do evento. Cada um é resolvido uma vez. */
-  resolve(event: Resolution & { eventId: string }): Promise<void>;
+  /**
+   * Só documentos abertos na hora do evento. Cada um é resolvido uma vez;
+   * devolve quantos foram agora.
+   */
+  resolve(event: Resolution & { eventId: string }): Promise<number>;
   recipients(eventId: string): Promise<Subscription[]>;
   measurement(keys: string[]): Promise<Measurement | null>;
-  start(value: Measurement): Promise<void>;
+  /** `false` se o turno já tem uma medição. */
+  start(value: Measurement): Promise<boolean>;
   finish(key: string, startedAt: number, now: number): Promise<boolean>;
   forget(
     key: string,
@@ -241,7 +264,15 @@ export function estimateOf(
 export function createActivity(
   store: ActivityRepository,
   notices: NoticeRepository,
-  notify: (eventId: string) => void,
+  {
+    notify,
+    count,
+  }: {
+    /** Quem esperava e acabou de ter a resposta, sem segurar quem confirmou. */
+    notify: (answered: Subscription[]) => void;
+    /** Soma ao uso do dia; nunca falha. */
+    count: (events: CampusStatKey[], time: Date) => Promise<void>;
+  },
 ) {
   let cached: {
     at: number;
@@ -267,10 +298,16 @@ export function createActivity(
   async function resolve(notice: Notice, time: Date) {
     const event = change(notice, time.getTime());
     if (!event) return;
-    const id = newNoticeId();
-    await store.resolve({ ...event, eventId: id });
+    const eventId = newNoticeId();
+    const resolved = await store.resolve({ ...event, eventId });
     demand = null;
-    notify(id);
+    if (!resolved) return;
+    const answered = await store.recipients(eventId);
+    notify(answered);
+    await count(
+      answered.map(({ reason }) => `answered_${reason}` as const),
+      time,
+    );
   }
   async function watch(
     student: string,
@@ -304,7 +341,7 @@ export function createActivity(
       const mine = await store.mine(student, now);
       if (mine.filter(w => w.expiresAt > now && !w.answeredAt).length >= 12)
         throw new LimitError('watch_limit', 'Too many temporary alerts');
-      await store.subscribe({
+      const item: Subscription = {
         id: newNoticeId(),
         source,
         student,
@@ -316,7 +353,9 @@ export function createActivity(
         ...(notice
           ? topic(notice)
           : { reason: 'request', channel: 'request', label: 'Bandejão' }),
-      });
+      };
+      if (await store.subscribe(item))
+        await count([`asked_${item.reason}`], time);
     }
     demand = null;
     return live(student, now);
@@ -338,7 +377,9 @@ export function createActivity(
     )
       mine = null;
     if (command === 'start' && !mine) {
-      await store.start({ key: currentKey, startedAt: now, finishedAt: null });
+      const timer = { key: currentKey, startedAt: now, finishedAt: null };
+      if (await store.start(timer))
+        await count(['timer_started'], new Date(now));
       mine = await store.measurement(keys);
     } else if (command === 'finish' && !mine?.finishedAt) {
       if (!mine || now - mine.startedAt > MAX_WAIT_MS)
@@ -355,6 +396,7 @@ export function createActivity(
           saoPaulo(new Date(mine.startedAt)).day !== saoPaulo(new Date(now)).day
         )
           history = null;
+        await count(['timer_finished'], new Date(now));
       }
       mine = await store.measurement(keys);
       if (!mine?.finishedAt)

@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 
 import { hasContact } from '../../shared/contact.ts';
+import type { DailyStats } from '../../shared/dailyStats.ts';
 import { DomainError, InvalidInputError } from '../../shared/errors.ts';
 import type { PushDevice as SharedPushDevice } from '../../shared/push.ts';
 
@@ -375,14 +376,7 @@ export type StatKey = (typeof STAT_KEYS)[number];
 /** Por hora (0–23): quem chegou à lista e quem a achou vazia. */
 export type HourStatKey = `lookers_h${number}` | `empty_h${number}`;
 
-export type DayStats = {
-  /** O dia em São Paulo, AAAA-MM-DD. */
-  day: string;
-  counts: Partial<Record<StatKey | HourStatKey, number>>;
-};
-
-/** Os números ficam meio ano. */
-export const STATS_RETENTION_MS = 183 * 24 * 60 * MINUTE;
+export type DayStats = DailyStats<StatKey | HourStatKey>;
 
 const SAO_PAULO = new Intl.DateTimeFormat('en-CA', {
   timeZone: 'America/Sao_Paulo',

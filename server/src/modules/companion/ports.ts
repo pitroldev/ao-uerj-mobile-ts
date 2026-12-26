@@ -1,3 +1,4 @@
+import type { DailyStatsRepository } from '../../shared/dailyStats.ts';
 import type { Departures } from './departures.ts';
 import type { StudentActor } from '../students/ports.ts';
 import type {
@@ -196,14 +197,9 @@ export interface CallReportRepository {
 }
 
 /** Porta de saída: as contagens do dia, só números. */
-export interface CompanionStatsRepository {
-  add(
-    day: string,
-    counts: Partial<Record<StatKey | HourStatKey, number>>,
-    until: Date,
-  ): Promise<void>;
-  listRecent(days: number): Promise<DayStats[]>;
-}
+export type CompanionStatsRepository = DailyStatsRepository<
+  StatKey | HourStatKey
+>;
 
 /**
  * Porta de saída: os pedidos de "Me avise se abrirem", um por aluno, até

@@ -263,7 +263,8 @@ direita. O Início mostra um cartão por área.
   ar" tira os 15 pontos de quem avisou; "Manter no ar", "Manter fora do ar" e
   "Voltar ao ar" marcam a decisão, e as denúncias não o tiram mais sozinhas.
   Sem denúncia, quem avisou não aparece. Os números: os avisos por dia (14
-  dias) e os que saíram pelas denúncias, onde mais avisam e a semana.
+  dias) e os que saíram pelas denúncias, onde mais avisam, a semana e quantos
+  pedidos, alertas e medições de fila houve e tiveram resposta.
 - **Alunos:** os banidos e os que entraram por último, com a busca pela
   matrícula (por POST, para ela não ficar nos logs; achou, vai para a página
   do aluno pelo id). A prévia do aluno mostra matrícula, nome, aparelhos, o
@@ -692,6 +693,15 @@ veem as situações e as contagens, sem nome, matrícula ou localização pessoa
   início da espera em intervalos de 15 minutos. Cada faixa ou mediana
   exige três medições. A resposta individual inclui só os tempos do
   próprio aluno e os agregados.
+- **O uso por dia** (coleção `campusstats`, um documento por dia de São Paulo,
+  183 dias): só contagens, sem aluno, aviso ou hora. `asked_*` soma cada
+  pedido (`request`) e cada alerta criado por motivo (`queue`, `elevators`,
+  `power`, `gate`); `answered_*`, os que tiveram resposta a tempo;
+  `timer_started` e `timer_finished`, as medições. Repetir um pedido que ainda
+  vale não conta de novo, e quem cancela continua em `asked_*`. Uma falha ao
+  gravar não atrapalha o aluno. A Companhia grava as dela do mesmo jeito
+  (`shared/dailyStats.ts`). Veja
+  [como avaliar](../docs/no-campus.md#como-avaliar-o-uso).
 - **Uma vez por aluno.** Cada aluno responde um aviso uma vez (de "Continua"
   ainda pode ir a "Acabou"; o resto é 409 `already_answered`), agradece uma
   vez e denuncia uma vez; o próprio aviso não se confirma, agradece nem
@@ -1114,7 +1124,8 @@ O que mudou de propósito:
   os pontos. Os pedidos e alertas (`campussubscriptions`) ficam por até
   30 minutos após o fim do prazo. As medições (`campusmeasurements`) usam
   uma chave derivada por aluno, dia e turno. As incompletas expiram em
-  91 minutos e as concluídas em 30 dias. Sem texto livre, sem IP e sem
+  91 minutos e as concluídas em 30 dias. O uso de cada dia (`campusstats`)
+  fica meio ano e só tem contagens. Sem texto livre, sem IP e sem
   localização. Para os avisos no
   iPhone, o id do aluno com o token do APNs do aparelho e a hora do último
   push silencioso, por 30 dias desde o último registro (o cancelamento, o

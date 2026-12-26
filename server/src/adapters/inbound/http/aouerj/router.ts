@@ -45,7 +45,11 @@ export type AoUerjServices = {
   /** Os avisos de Agora no campus, para a moderação. */
   campusNow: Pick<
     CampusNow,
-    'moderation' | 'noticesBy' | 'removeByModerator' | 'restoreByModerator'
+    | 'moderation'
+    | 'statsForReview'
+    | 'noticesBy'
+    | 'removeByModerator'
+    | 'restoreByModerator'
   >;
 };
 

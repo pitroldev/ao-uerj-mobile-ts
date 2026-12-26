@@ -15,15 +15,16 @@ import {
   type Call,
   type CallReport,
   type CallWatch,
-  type DayStats,
+  type HourStatKey,
+  type StatKey,
 } from '../src/modules/companion/domain.ts';
 import type {
   CallReportRepository,
   CallRepository,
   CallWatchRepository,
-  CompanionStatsRepository,
   WatcherRepository,
 } from '../src/modules/companion/ports.ts';
+import type { CampusStatKey } from '../src/modules/campus-now/activity.ts';
 import {
   answerId,
   type Answer,
@@ -71,6 +72,10 @@ import type { Suggestion } from '../src/modules/suggestions/domain.ts';
 import type { SuggestionRepository } from '../src/modules/suggestions/ports.ts';
 import type { Teacher } from '../src/modules/teachers/domain.ts';
 import type { TeacherRepository } from '../src/modules/teachers/ports.ts';
+import type {
+  DailyStats,
+  DailyStatsRepository,
+} from '../src/shared/dailyStats.ts';
 
 export const silentLogger = pino({ level: 'silent' });
 
@@ -249,6 +254,7 @@ export function memoryRepositories(clock = manualClock()) {
   const companion = memoryCompanion();
   const people = memoryStudents();
   const campus = memoryCampusNow();
+  const campusStats = memoryDailyStats<CampusStatKey>();
   const portal = memoryPortalAlerts();
   const ota = memoryOtaEntries();
 
@@ -271,6 +277,7 @@ export function memoryRepositories(clock = manualClock()) {
       campusNotices: campus.notices,
       campusAnswers: campus.answers,
       campusPeople: campus.people,
+      campusStats: campusStats.days,
       campusPushDevices: campus.pushDevices,
       portalReturnAlerts: portal.returnAlerts,
       portalPushDevices: portal.pushDevices,
@@ -294,6 +301,7 @@ export function memoryRepositories(clock = manualClock()) {
       companionWatchers: companion.watcherRepository,
       companionCallWatches: companion.callWatchRepository,
       campusActivity: memoryCampusActivity(),
+      campusStats: campusStats.repository,
       campusNotices: campus.noticeRepository,
       campusAnswers: campus.answerRepository,
       campusPeople: campus.contributorRepository,
@@ -307,6 +315,29 @@ export function memoryRepositories(clock = manualClock()) {
       ...appIdeas.repositories,
     },
   };
+}
+
+/** As contagens do dia, como no MongoDB: cada gravação soma ao dia. */
+export function memoryDailyStats<Key extends string>() {
+  const days = new Map<string, Record<string, number>>();
+  const repository: DailyStatsRepository<Key> = {
+    async add(day, counts) {
+      const current = days.get(day) ?? {};
+      for (const [key, value] of Object.entries<number | undefined>(counts))
+        current[key] = (current[key] ?? 0) + (value ?? 0);
+      days.set(day, current);
+    },
+    async listRecent(limit) {
+      return [...days.entries()]
+        .sort(([a], [b]) => b.localeCompare(a))
+        .slice(0, limit)
+        .map(([day, counts]) => ({
+          day,
+          counts: { ...counts } as DailyStats<Key>['counts'],
+        }));
+    },
+  };
+  return { days, repository };
 }
 
 /** As publicações das atualizações pelo ar, como no MongoDB (os índices únicos inclusive). */
@@ -493,22 +524,9 @@ export function memoryCompanion() {
   };
 
   // os números do dia e quem olhou a lista, como no MongoDB
-  const stats = new Map<string, DayStats['counts']>();
-  const statsRepository: CompanionStatsRepository = {
-    async add(day, counts) {
-      const current = stats.get(day) ?? {};
-      for (const [key, value] of Object.entries(counts))
-        current[key as keyof typeof current] =
-          (current[key as keyof typeof current] ?? 0) + (value ?? 0);
-      stats.set(day, current);
-    },
-    async listRecent(days) {
-      return [...stats.entries()]
-        .sort(([a], [b]) => b.localeCompare(a))
-        .slice(0, days)
-        .map(([day, counts]) => ({ day, counts: { ...counts } }));
-    },
-  };
+  const { days: stats, repository: statsRepository } = memoryDailyStats<
+    StatKey | HourStatKey
+  >();
   const watched = new Map<string, Date>();
   const watcherRepository: WatcherRepository = {
     async see(viewer, now, until) {

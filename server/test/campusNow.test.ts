@@ -4,6 +4,10 @@ import { randomBytes } from 'node:crypto';
 import { after, test } from 'node:test';
 
 import { createServer, type Server } from '../src/composition.ts';
+import {
+  CAMPUS_STAT_KEYS,
+  type CampusStatKey,
+} from '../src/modules/campus-now/activity.ts';
 import { createCampusNow } from '../src/modules/campus-now/application.ts';
 import {
   checkNotice,
@@ -18,12 +22,14 @@ import {
   type Notice,
   type NoticeRequest,
 } from '../src/modules/campus-now/domain.ts';
+import type { CampusStatsRepository } from '../src/modules/campus-now/ports.ts';
 import { createPortalWatch } from '../src/modules/portal/application.ts';
 import { DomainError, InvalidInputError } from '../src/shared/errors.ts';
 import {
   manualClock,
   memoryAttachments,
   memoryCampusNow,
+  memoryDailyStats,
   memoryRepositories,
   silentLogger,
   switchableDatabase,
@@ -256,7 +262,7 @@ test('the month joins confirmed notices by kind, status and area, the most repea
 
 /* ---------------------------------------------------------- casos de uso */
 
-function campus(start = MONDAY) {
+function campus(start = MONDAY, stats: CampusStatsRepository | null = null) {
   const clock = manualClock(start);
   const memory = memoryCampusNow();
   const service = createCampusNow({
@@ -265,6 +271,7 @@ function campus(start = MONDAY) {
     answers: memory.answerRepository,
     contributors: memory.contributorRepository,
     days: memory.dayRepository,
+    stats,
     now: clock.now,
     listCacheMs: 0,
     helpersCacheMs: 0,
@@ -1097,6 +1104,135 @@ test('server clock bounds the wait, aggregates at three, ignores retries and sup
   clock.advance(2 * MINUTE);
   await service.wait(marina, 'finish');
   assert.equal((await service.wait(marina, 'withdraw')).startedAt, null);
+});
+test('the use of requests, alerts and timers is counted by day, once each and with no student', async () => {
+  const { days, repository } = memoryDailyStats<CampusStatKey>();
+  const { clock, service } = campus(MONDAY, repository);
+  // o mesmo pedido não conta de novo; outro, depois que ele venceu, conta
+  await service.watch('ru', true, ana);
+  await service.watch('ru', true, ana);
+  clock.advance(16 * MINUTE);
+  await service.watch('ru', true, ana);
+  // quem desiste pediu, mas não teve resposta
+  await service.watch('ru', true, bia);
+  await service.watch('ru', false, bia);
+  const queue = await service.report(meal('long_queue'), marina);
+  await service.answer(queue.notice.id, 'confirm', lucas);
+  await service.answer(queue.notice.id, 'confirm', bia);
+  // o "Me avise" da fila, que diminuiu, e o dos elevadores, que não voltaram
+  await service.watch(queue.notice.id, true, ana);
+  await service.report(meal('no_queue'), marina);
+  await service.report(meal('no_queue'), lucas);
+  const stopped = await service.report(lift('stopped'), marina);
+  await service.answer(stopped.notice.id, 'confirm', lucas);
+  await service.watch(stopped.notice.id, true, ana);
+  // um alerta recusado não conta
+  assert.equal(
+    await code(service.watch('nada', true, ana)),
+    'notice_not_active',
+  );
+  // a medição que terminou e a que foi cancelada
+  await service.wait(ana, 'start');
+  await service.wait(ana, 'start');
+  await service.wait(bia, 'start');
+  clock.advance(5 * MINUTE);
+  await service.wait(ana, 'finish');
+  await service.wait(ana, 'finish');
+  await service.wait(bia, 'cancel');
+
+  const counts = {
+    asked_request: 3,
+    answered_request: 1,
+    asked_queue: 1,
+    answered_queue: 1,
+    asked_elevators: 1,
+    timer_started: 2,
+    timer_finished: 1,
+  };
+  // no banco, só o dia e as contagens que o domínio conhece
+  assert.deepEqual([...days], [['2026-11-23', counts]]);
+  assert.ok(
+    Object.keys(counts).every(name =>
+      CAMPUS_STAT_KEYS.includes(name as CampusStatKey),
+    ),
+  );
+
+  // a moderação vê os 14 dias, com os vazios
+  clock.advance(DAY);
+  await service.wait(marina, 'start');
+  const review = await service.statsForReview();
+  assert.equal(review.length, 14);
+  assert.deepEqual(review[0], { day: '2026-11-11', counts: {} });
+  assert.deepEqual(review.slice(-2), [
+    { day: '2026-11-23', counts },
+    { day: '2026-11-24', counts: { timer_started: 1 } },
+  ]);
+  clock.advance(14 * DAY);
+  assert.ok(
+    (await service.statsForReview()).every(
+      ({ counts: day }) => !Object.keys(day).length,
+    ),
+  );
+});
+test('a failure to count the use does not reach the student', async () => {
+  const { clock, service } = campus(MONDAY, {
+    add: () => Promise.reject(new Error('down')),
+    listRecent: async () => [],
+  });
+  assert.equal((await service.watch('ru', true, ana)).requesters, 1);
+  await service.wait(ana, 'start');
+  clock.advance(2 * MINUTE);
+  assert.equal(
+    (await service.wait(ana, 'finish')).finishedAt,
+    MONDAY + 2 * MINUTE,
+  );
+  const { notice } = await service.report(meal('short_queue'), marina);
+  await service.answer(notice.id, 'confirm', lucas);
+  assert.match((await service.live(ana)).watches[0].message!, /fila pequena/i);
+});
+test('the numbers tab shows how many requests, alerts and timers there were and got an answer', async () => {
+  const { call, signIn, adminSignIn } = await serve();
+  await adminSignIn();
+  const numbers = async () =>
+    (await call('GET', '/aouerj/admin/agora?aba=numeros', { admin: true }))
+      .text;
+  assert.match(await numbers(), /Ninguém usou nestes 14 dias\./);
+
+  const marinaIn = await signIn('201810012345', 'MARINA COSTA');
+  const lucasIn = await signIn('201910054321', 'LUCAS SOUZA');
+  for (const { headers } of [marinaIn, lucasIn])
+    await call('POST', `${BASE}/watch`, {
+      headers,
+      json: { source: 'ru', enabled: true },
+    });
+  await call('POST', `${BASE}/watch`, {
+    headers: lucasIn.headers,
+    json: { source: 'ru', enabled: false },
+  });
+  await call('POST', `${BASE}/wait`, {
+    headers: marinaIn.headers,
+    json: { command: 'start' },
+  });
+  for (const { headers } of [marinaIn, lucasIn])
+    await call('POST', `${BASE}/notices`, {
+      headers,
+      json: meal('long_queue'),
+    });
+  const text = await numbers();
+  const line = (label: string) =>
+    new RegExp(
+      `title="${label}">${label}</span>.*?<span class="t">(\\d+)</span><span class="h">(\\d*%?)</span>`,
+      's',
+    )
+      .exec(text)
+      ?.slice(1);
+  assert.deepEqual(line('Pedir atualização'), ['2', '50%']);
+  assert.deepEqual(line('Me avise · fila'), ['0', '']);
+  assert.deepEqual(line('Entrei na fila'), ['1', '0%']);
+  assert.match(text, /2 pedidos, 1 com resposta/);
+  // só contagens: nem o nome nem o id de quem pediu
+  assert.doesNotMatch(text, /Marina|Lucas/);
+  assert.ok(!text.includes(marinaIn.id) && !text.includes(lucasIn.id));
 });
 test('legacy lists never receive no_queue, current lists include watches and timestamps', async () => {
   const { call, signIn } = await serve();

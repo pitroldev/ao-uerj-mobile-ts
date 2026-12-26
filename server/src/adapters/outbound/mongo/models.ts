@@ -266,10 +266,11 @@ companionReportSchema.index({ createdAt: -1 });
 companionReportSchema.index({ callId: 1 });
 
 /**
- * Os números do dia da Companhia agora: o dia de São Paulo e as contagens,
- * nada mais. Ficam meio ano (o índice TTL apaga).
+ * Os números do dia (da Companhia agora e do Agora no campus, cada um na sua
+ * coleção): o dia de São Paulo e as contagens, nada mais. Ficam meio ano (o
+ * índice TTL apaga).
  */
-const companionStatsSchema = new mongoose.Schema(
+const dailyStatsSchema = new mongoose.Schema(
   {
     _id: { required: true, type: String },
     counts: { default: {}, type: mongoose.Schema.Types.Mixed },
@@ -277,7 +278,7 @@ const companionStatsSchema = new mongoose.Schema(
   },
   { versionKey: false, bufferCommands: false, minimize: false },
 );
-companionStatsSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
+dailyStatsSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
 
 /**
  * Quem olhou a lista nos últimos 15 minutos: o hash do passe (que vale uma
@@ -693,7 +694,7 @@ export function defineModels(connection: Connection) {
       'CompanionReports',
       companionReportSchema,
     ),
-    companionStats: connection.model('CompanionStats', companionStatsSchema),
+    companionStats: connection.model('CompanionStats', dailyStatsSchema),
     companionWatchers: connection.model(
       'CompanionWatchers',
       companionWatcherSchema,
@@ -723,6 +724,11 @@ export function defineModels(connection: Connection) {
       'CampusMeasurements',
       campusMeasurementSchema,
       'campusmeasurements',
+    ),
+    campusStats: connection.model(
+      'CampusStats',
+      dailyStatsSchema,
+      'campusstats',
     ),
     campusAnswers: connection.model(
       'CampusAnswers',

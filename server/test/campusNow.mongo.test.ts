@@ -391,6 +391,33 @@ test('the notices that ended with thanks in the window, until the reporter is to
   );
 });
 
+test('the use of each day adds up in one document, with only the counts the domain knows', async () => {
+  const { models, repositories } = await open();
+  const stats = repositories.campusStats;
+  const until = new Date(Date.now() + DAY);
+  const day = '2026-11-23';
+  await stats.add(day, { asked_request: 1 }, until);
+  await Promise.all([
+    stats.add(day, { asked_request: 2, timer_started: 1 }, until),
+    stats.add(day, { answered_request: 1 }, new Date(until.getTime() + DAY)),
+  ]);
+  // o que o domínio não conhece não vira campo
+  await stats.add(day, { student: 1 } as object, until);
+  await stats.add('2026-11-24', { asked_gate: 1 }, until);
+  assert.deepEqual(await models.campusStats.findById(day).lean(), {
+    _id: day,
+    counts: { asked_request: 3, timer_started: 1, answered_request: 1 },
+    expiresAt: until,
+  });
+  assert.deepEqual(
+    (await stats.listRecent(5)).map(item => item.day),
+    ['2026-11-24', day],
+  );
+  assert.deepEqual(await stats.listRecent(1), [
+    { day: '2026-11-24', counts: { asked_gate: 1 } },
+  ]);
+});
+
 test('temporary watches and anonymous wait samples survive a service restart without duplicate claims', async () => {
   const { repositories } = await open();
   const repo = repositories.campusActivity;
@@ -408,10 +435,11 @@ test('temporary watches and anonymous wait samples survive a service restart wit
     message: null,
     noticeId: null,
   } as const;
-  await Promise.all([
+  const created = await Promise.all([
     repo.subscribe(interest),
     repo.subscribe({ ...interest, id: 'second' }),
   ]);
+  assert.deepEqual(created.sort(), [false, true]);
   assert.equal(await repo.requests(now), 1);
   const event = {
     channels: ['request'],
@@ -419,19 +447,24 @@ test('temporary watches and anonymous wait samples survive a service restart wit
     answeredAt: now + 1,
     message: 'Sem fila',
   };
-  await Promise.all(
+  const resolved = await Promise.all(
     ['one', 'two'].map(eventId => repo.resolve({ ...event, eventId })),
   );
+  assert.equal(resolved[0] + resolved[1], 1);
   assert.equal(
     (await repo.recipients('one')).length +
       (await repo.recipients('two')).length,
     1,
   );
   assert.equal((await repo.mine('user', now))[0].message, 'Sem fila');
+  // respondido, dá para pedir de novo
+  assert.equal(await repo.subscribe({ ...interest, id: 'third' }), true);
+  assert.equal(await repo.requests(now), 1);
   await repo.cancel('user', 'ru');
   assert.deepEqual(await repo.mine('user', now), []);
   const timer = { key: 'k', startedAt: now, finishedAt: null };
-  await Promise.all([repo.start(timer), repo.start(timer)]);
+  const started = await Promise.all([repo.start(timer), repo.start(timer)]);
+  assert.deepEqual(started.sort(), [false, true]);
   assert.deepEqual(await repo.measurement(['k']), timer);
   assert.equal(await repo.finish('k', now, now + 60000), true);
   assert.equal(await repo.finish('k', now, now + 65000), false);

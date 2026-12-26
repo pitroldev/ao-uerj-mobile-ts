@@ -333,6 +333,7 @@ export function createServer(
     answers: repositories.campusAnswers,
     contributors: repositories.campusPeople,
     days: repositories.campusDays,
+    stats: repositories.campusStats,
     pushDevices: repositories.campusPushDevices,
     push,
     onPushError: err => logger.warn({ err }, 'campus push failed'),

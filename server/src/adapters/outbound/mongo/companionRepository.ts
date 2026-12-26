@@ -6,11 +6,12 @@ import {
   type CallKind,
   type CallReport,
   type CallWatch,
-  type DayStats,
   type DestinationId,
+  type HourStatKey,
   type Member,
   type PhraseId,
   type SpotId,
+  type StatKey,
 } from '../../../modules/companion/domain.ts';
 import type {
   CallReportRepository,
@@ -19,6 +20,7 @@ import type {
   CompanionStatsRepository,
   WatcherRepository,
 } from '../../../modules/companion/ports.ts';
+import { createDailyStatsRepository } from './dailyStatsRepository.ts';
 import { guarded, isDuplicateKey } from './guarded.ts';
 import type { Models } from './models.ts';
 
@@ -345,39 +347,14 @@ export function createCallReportRepository(
 }
 
 const COUNTED = new Set<string>(STAT_KEYS);
-/** Só as contagens que o domínio conhece, para nada estranho virar campo. */
+/** As contagens fixas e as de cada hora. */
 const countable = (key: string) =>
   COUNTED.has(key) || /^(?:lookers|empty)_h(?:[0-9]|1[0-9]|2[0-3])$/.test(key);
 
-export function createCompanionStatsRepository(
+export const createCompanionStatsRepository = (
   model: Models['companionStats'],
-): CompanionStatsRepository {
-  return {
-    add: (day, counts, until) =>
-      guarded(async () => {
-        const inc = Object.fromEntries(
-          Object.entries(counts)
-            .filter(([key, value]) => countable(key) && Number.isFinite(value))
-            .map(([key, value]) => [`counts.${key}`, value]),
-        );
-        if (!Object.keys(inc).length) return;
-        await model.updateOne(
-          { _id: day },
-          { $inc: inc, $setOnInsert: { expiresAt: until } },
-          { upsert: true },
-        );
-      }),
-    listRecent: days =>
-      guarded(async () => {
-        const docs = await model
-          .find()
-          .sort({ _id: -1 })
-          .limit(days)
-          .lean<{ _id: string; counts?: DayStats['counts'] }[]>();
-        return docs.map(doc => ({ day: doc._id, counts: doc.counts ?? {} }));
-      }),
-  };
-}
+): CompanionStatsRepository =>
+  createDailyStatsRepository<StatKey | HourStatKey>(model, countable);
 
 export function createWatcherRepository(
   model: Models['companionWatchers'],
