@@ -24,6 +24,15 @@ export function createStore(initial: Record<string, unknown> = {}) {
     write: jest.fn(async (scope: string, key: string, value: unknown) => {
       data.set(`${scope}/${key}`, copy(value));
     }),
+    async update<T>(
+      scope: string,
+      key: string,
+      change: (current: T | null) => T,
+    ): Promise<T> {
+      const next = change((await store.read(scope, key)) as T | null);
+      await store.write(scope, key, next);
+      return next;
+    },
   };
   return store as typeof store & NotificationStore;
 }

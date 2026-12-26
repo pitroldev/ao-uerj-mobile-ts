@@ -26,7 +26,13 @@ import {
 } from '@root/modules/companion/domain/companion';
 import { CampusNowError } from '@root/modules/campus-now/domain/campusNow';
 import { IdeaError, type NewIdea } from '@root/modules/ideas/domain/ideas';
+import { seatMessage } from '@root/modules/notifications/domain/messages';
+import {
+  MAX_SEAT_ALERTS,
+  SeatAlertLimitError,
+} from '@root/modules/seat-alerts/domain/seatAlerts';
 import { AppError } from '@root/shared/errors/AppError';
+import { openingText } from '../../../../server/src/modules/seat-alerts/domain';
 
 import { createStudentSessionStore } from '../persistence/student-session-store';
 import {
@@ -47,6 +53,7 @@ import {
   createDepartureServer,
 } from '../private-api/companion';
 import { createIdeasServer } from '../private-api/ideas';
+import { createSeatAlertsServer } from '../private-api/seatAlerts';
 import { createSessionClient } from '../private-api/sessionClient';
 import { createStudentSessionApi } from '../private-api/studentSession';
 import {
@@ -695,6 +702,98 @@ describe('the student session (/aouerj/v2)', () => {
     expect(community.week.notices).toBeGreaterThanOrEqual(1);
     await expect(marina.community('2000-01')).rejects.toEqual(
       new AppError('INVALID_INPUT'),
+    );
+  });
+
+  it('runs a seat alert end to end with two students: one waits, the other reads the page', async () => {
+    const seats = (matricula: string, name: string) =>
+      createSeatAlertsServer(studentSession(matricula, name).student);
+    const marina = seats('209900000021', 'MARINA COSTA');
+    const lucas = seats('209900000022', 'LUCAS LIMA');
+    const target = { subjectId: '1388', classNumber: 2 };
+    const request = { ...target, subjectName: 'Cálculo III', token: null };
+    const reading = (taken: number) => ({
+      subjectId: '1388',
+      classes: [
+        { classNumber: 1, available: 40, taken: 40 },
+        { classNumber: 2, available: 40, taken },
+      ],
+      seen: false,
+    });
+    await expect(marina.list()).resolves.toEqual({ alerts: [], watched: [] });
+
+    const asked = await marina.ask(request);
+    expect(asked).toEqual({
+      alerts: [
+        {
+          ...target,
+          subjectName: 'Cálculo III',
+          expiresAt: expect.any(Number),
+          seats: null,
+        },
+      ],
+      watched: ['1388'],
+    });
+    expect(asked.alerts[0].expiresAt).toBeGreaterThan(Date.now());
+
+    // quem abre a disciplina só vê que alguém a espera
+    await expect(lucas.list()).resolves.toEqual({
+      alerts: [],
+      watched: ['1388'],
+    });
+    await lucas.report(reading(40));
+    expect((await marina.list()).alerts[0].seats).toMatchObject({
+      available: 40,
+      taken: 40,
+      openedAt: null,
+    });
+
+    await lucas.report(reading(39));
+    // com o portal fora do ar (o do teste), ninguém é mandado ler
+    const turn = await marina.takeTurn(true);
+    expect(turn.read).toEqual([]);
+    const opened = turn.alerts[0].seats!;
+    expect(opened).toMatchObject({ available: 40, taken: 39 });
+    expect(opened.openedAt).toEqual(expect.any(Number));
+    // a mesma vaga na leitura seguinte: o app não avisa duas vezes
+    const again = await marina.report({ ...reading(39), seen: true });
+    expect(again.alerts[0].seats?.openedAt).toBe(opened.openedAt);
+
+    await expect(marina.cancel(target)).resolves.toEqual({
+      alerts: [],
+      watched: [],
+    });
+    for (let index = 1; index <= MAX_SEAT_ALERTS; index += 1)
+      await marina.ask({ ...request, classNumber: index });
+    await expect(
+      marina.ask({ ...request, classNumber: MAX_SEAT_ALERTS + 1 }),
+    ).rejects.toBeInstanceOf(SeatAlertLimitError);
+    await marina.leave();
+    await expect(marina.list()).resolves.toEqual({ alerts: [], watched: [] });
+
+    // sem a chave do APNs, o iPhone não liga um aviso que não chegaria
+    const token = 'ab'.repeat(32);
+    await expect(marina.ask({ ...request, token })).rejects.toEqual(
+      new AppError('SERVICE_UNAVAILABLE'),
+    );
+    await expect(marina.setDevice(token)).rejects.toEqual(
+      new AppError('SERVICE_UNAVAILABLE'),
+    );
+    await expect(
+      marina.ask({ ...request, subjectId: 'IME01-01388' }),
+    ).rejects.toBeInstanceOf(AppError);
+  });
+
+  it('tells a seat that opened with the same words on Android and on the iPhone', () => {
+    const seats = { available: 40, taken: 39 };
+    const { title, body } = seatMessage({
+      subjectId: '1388',
+      subjectName: 'Cálculo III',
+      classNumber: 2,
+      ...seats,
+    });
+    expect(openingText({ name: 'Cálculo III', classNumber: 2 }, seats)).toEqual(
+      { title, body },
     );
   });
 

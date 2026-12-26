@@ -70,6 +70,7 @@ import { COMPANION_WATCH_KEY } from '@root/modules/companion/application/Compani
 import { HOME_LAYOUT_KEY } from '@root/modules/home/domain/homeLayout';
 import { CAMPUS_STATE_KEY } from '@root/modules/campus-now/application/campusState';
 import { IDEAS_STATE_KEY } from '@root/modules/ideas/application/Ideas';
+import { SEAT_ALERTS_KEY } from '@root/modules/seat-alerts/application/seatState';
 import { initializeIdentity } from './initializeIdentity';
 import { createDelivery } from './createDelivery';
 import { createNotifications } from './createNotifications';
@@ -100,6 +101,7 @@ const ACCOUNT_PREFERENCES = [
   HOME_LAYOUT_KEY,
   CAMPUS_STATE_KEY,
   IDEAS_STATE_KEY,
+  SEAT_ALERTS_KEY,
 ] as const;
 
 function createScope() {
@@ -198,8 +200,8 @@ export function createAppServices() {
     account: currentAccount,
     appVersion: version,
   });
-  // no logout, sai dos grupos (e tira do servidor o "Me avise" e
-  // o aparelho do push do campus) e só então encerra a sessão
+  // no logout, sai dos grupos (e tira do servidor o "Me avise", os avisos de
+  // vaga e o aparelho do push do campus) e só então encerra a sessão
   followIdentity(studentSession, identity, {
     beforeClear: async () => {
       await Promise.all([
@@ -209,6 +211,7 @@ export function createAppServices() {
         notifications.campusPush?.signOut(),
         notifications.portalPush?.signOut(),
         notifications.portalReturn?.signOut(),
+        notifications.seatAlerts?.signOut(),
       ]);
     },
   });
@@ -230,6 +233,8 @@ export function createAppServices() {
     campusPushServer: backend.campusPush,
     portalReturnServer: backend.portalReturn,
     portalPushServer: backend.portalPush,
+    // o servidor só aceita quem entra como aluno (Play ou App Attest)
+    seatAlertsServer: studentSession.supported ? backend.seatAlerts : null,
   });
   return {
     campusMap: new CampusMap(bundledCampusMap),

@@ -25,7 +25,7 @@ Cada módulo de `src/modules/<nome>/` tem até três pastas:
 | Pasta                                       | O que tem                                                                                                                                                                                                                   |
 | ------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `src/app/`                                  | Composição (`composition/`), provedores, QueryClient e splash nativo (`splash.ts`)                                                                                                                                          |
-| `src/app/background/`                       | Tarefa sem tela das verificações (WorkManager no Android, `BGTaskScheduler` no iPhone): os avisos do portal (`check`), "Avisar quando voltar" (`return`), a Companhia agora (`companion`) e o Agora no campus (`campus`)    |
+| `src/app/background/`                       | Tarefa sem tela (WorkManager no Android, `BGTaskScheduler` no iPhone): os avisos do portal (`check`), "Avisar quando voltar" e o aviso de vaga (`return`), a Companhia agora (`companion`) e o Agora no campus (`campus`)   |
 | `src/app/observability/`                    | Registro de falhas no Sentry, desligado sem DSN; ver [Observabilidade](observabilidade.md)                                                                                                                                  |
 | `src/app/dev/`                              | Deep links de debug (`aouerj-dev://`); ver [scripts/dev/README.md](../scripts/dev/README.md)                                                                                                                                |
 | `src/modules/`                              | Os módulos, um por assunto (tabela abaixo)                                                                                                                                                                                  |
@@ -57,6 +57,7 @@ Cada módulo de `src/modules/<nome>/` tem até três pastas:
 | `companion`     | Companhia agora                                                                                                                               |
 | `campus-now`    | Agora no campus                                                                                                                               |
 | `campus-map`    | O mapa offline do campus                                                                                                                      |
+| `seat-alerts`   | O aviso de vaga nas turmas lotadas                                                                                                            |
 | `trust`         | A sessão de aluno no servidor próprio (`StudentSession`)                                                                                      |
 | `connectivity`  | Internet e situação do portal (fora do ar, lento, de volta)                                                                                   |
 | `notifications` | Lembretes de aula e de avaliações e avisos do portal (nota, RID, inscrição, documento), da volta do portal, da Companhia e do Agora no campus |
@@ -82,11 +83,11 @@ O `scripts/__tests__/architecture.test.cjs` (no `pnpm test:tooling`) confere que
 
 ### Conta de demonstração
 
-O que fala com a rede e muda com a conta fica num tipo só, o `Backend` (`src/app/composition/backend/Backend.ts`): autenticação, leituras e documentos do portal, o teste do portal, e o mural, os docentes, o relato, a Companhia, o Agora no campus, a situação do portal e a sessão de aluno do servidor. O resto da composição recebe um `Backend` e não sabe de onde ele vem.
+O que fala com a rede e muda com a conta fica num tipo só, o `Backend` (`src/app/composition/backend/Backend.ts`): autenticação, leituras e documentos do portal, o teste do portal, e o mural, os docentes, o relato, a Companhia, o Agora no campus, o aviso de vaga, a situação do portal e a sessão de aluno do servidor. O resto da composição recebe um `Backend` e não sabe de onde ele vem.
 
 - `createRealBackend.ts` monta o Aluno Online e o servidor de verdade.
 - `src/adapters/outbound/demo` responde as mesmas portas no aparelho, com um aluno fictício. `loadDemoBackend.ts` só a carrega quando a conta demo entra, e o tipo de retorno obriga a demo a responder o `Backend` inteiro: uma porta nova que fale com a rede não compila sem a versão demo.
-- `switchBackend.ts` é a troca, e o único lugar que pergunta se a conta é a demo. Decide a cada login e saída pelas credenciais, e ao abrir pela conta guardada no cofre: as rodadas em segundo plano da Companhia, do campus e de "Avisar quando voltar" não fazem login.
+- `switchBackend.ts` é a troca, e o único lugar que pergunta se a conta é a demo. Decide a cada login e saída pelas credenciais, e ao abrir pela conta guardada no cofre: as rodadas em segundo plano da Companhia, do campus e de "Avisar quando voltar" não fazem login, e a do aviso de vaga pergunta ao servidor antes dele.
 - Fora da troca, a conta só é lida em quatro pontos, pelo campo `demo` do perfil: o aviso no Início e no menu, a liberação das consultas sem rede no `AppServicesProvider`, o pedido de avaliação (nunca na demo) e a marca no Sentry.
 
 O comportamento para quem usa a conta está em [Funcionalidades](funcionalidades.md#conta-de-demonstração).
@@ -122,17 +123,17 @@ O gerador tem três passos (disciplinas, horários e grades). Cada disciplina ma
 
 ## Servidor próprio (`server/`)
 
-O backend de `https://pitrol.dev` fica em [`server/`](../server/README.md): em `/aouerj`, o mural, os docentes, os relatos de erro, as sugestões dos apps antigos, a situação do Aluno Online e, na v2, a sessão de aluno, a Companhia agora e o Agora no campus; em `/schedules`, o gerador de grades.
+O backend de `https://pitrol.dev` fica em [`server/`](../server/README.md): em `/aouerj`, o mural, os docentes, os relatos de erro, as sugestões dos apps antigos, a situação do Aluno Online e, na v2, a sessão de aluno, a Companhia agora, o Agora no campus e o aviso de vaga; em `/schedules`, o gerador de grades.
 
 - **Hexagonal, com os nomes do app:** TypeScript rodado direto pelo Node 22.18+. Cada módulo tem domínio, portas e casos de uso sem framework; os adaptadores de entrada (HTTP, agendador) e de saída (MongoDB, arquivos, portal, atestação, threads) ficam nas bordas e só se encontram na raiz de composição. O gerador busca numa thread à parte, com fila e limite de tempo, e dá as mesmas grades que o serviço antigo.
 - **Contrato:** os corpos e as respostas da API são tipos em `server/src/adapters/inbound/http/contract.ts`, que os adaptadores do app (`src/adapters/outbound/private-api` e `schedule-generator`) importam. Um campo trocado de um lado não passa no `pnpm type-check` (o `tsconfig.contract.json` cobre o teste de contrato).
-- **Teste de contrato:** `src/adapters/outbound/__tests__/server.contract.test.ts` sobe o servidor de verdade (`server/test/fixtures/contractServer.ts`, com os repositórios em memória) e roda os adaptadores do app, com o mesmo cliente axios, contra ele: a situação do portal, o mural, os docentes, o relato de erro, o gerador, a Companhia agora e o Agora no campus, estes dois com dois alunos e a atestação de desenvolvimento. Ele roda no `pnpm test:ci` e antes de cada implantação.
+- **Teste de contrato:** `src/adapters/outbound/__tests__/server.contract.test.ts` sobe o servidor de verdade (`server/test/fixtures/contractServer.ts`, com os repositórios em memória) e roda os adaptadores do app, com o mesmo cliente axios, contra ele: a situação do portal, o mural, os docentes, o relato de erro, o gerador, a Companhia agora, o Agora no campus e o aviso de vaga, estes três com dois alunos e a atestação de desenvolvimento. Ele roda no `pnpm test:ci` e antes de cada implantação.
 - **Pacote à parte:** o servidor tem dependências e lockfile próprios, fora do workspace do app. O `postinstall` da raiz o instala; `pnpm server dev` sobe e `pnpm test:server` testa (alguns testes sobem um mongod próprio).
 - Lint, formatação e tipos da raiz cobrem o servidor, e o CI roda os testes dele no mesmo job do app.
 
 ### Sessão de aluno
 
-O mural, a busca de docentes, a Companhia agora, o Agora no campus e o relato de erro falam com `/aouerj/v2` como o aluno identificado. O lado do servidor está em [server/README.md](../server/README.md#identificação-do-aluno-v2); o que é enviado e guardado, em [Dados e armazenamento](dados-e-armazenamento.md#identificação-do-aluno).
+O mural, a busca de docentes, a Companhia agora, o Agora no campus, o aviso de vaga e o relato de erro falam com `/aouerj/v2` como o aluno identificado. O lado do servidor está em [server/README.md](../server/README.md#identificação-do-aluno-v2); o que é enviado e guardado, em [Dados e armazenamento](dados-e-armazenamento.md#identificação-do-aluno).
 
 ```mermaid
 sequenceDiagram

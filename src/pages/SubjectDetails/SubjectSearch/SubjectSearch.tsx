@@ -4,6 +4,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useIdentity } from '@root/app/providers/AppServicesProvider';
 import { academicKeys } from '@root/modules/academics/presentation/queryKeys';
 import { SubjectInfo } from '@root/modules/academics/domain/models';
+import { SeatAlertList } from '@features/SeatAlerts/SeatAlertList';
 import { ScreenPanel } from '@templates/ScreenPanel';
 import {
   Button,
@@ -84,6 +85,7 @@ export const SubjectSearch = ({ searchSubject }: Props) => {
           disabled={!subjectCode}
         />
       </SearchRow>
+      <SeatAlertList onOpen={searchSubject} />
       {isEmpty ? (
         <EmptyState icon="manage_search" text={EMPTY_TEXT} />
       ) : (

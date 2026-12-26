@@ -1,14 +1,20 @@
-import { useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
+import type { QueryClient } from '@tanstack/react-query';
 
 import {
   useAppServices,
   useIdentity,
 } from '@root/app/providers/AppServicesProvider';
 import { navigate } from '@services/rootNavigation';
+import { academicKeys } from '@root/modules/academics/presentation/queryKeys';
 import { showsAccount } from '@root/modules/identity/domain/identityState';
-import { needsAccount, type LaunchTarget } from '../domain/launchTarget';
+import {
+  needsAccount,
+  targetSubject,
+  type LaunchTarget,
+} from '../domain/launchTarget';
 
-function open(target: LaunchTarget) {
+function openScreen(target: LaunchTarget) {
   switch (target) {
     case 'home':
       navigate('Início');
@@ -27,6 +33,11 @@ function open(target: LaunchTarget) {
       return;
     case 'campus':
       navigate('Agora no campus');
+      return;
+    default:
+      navigate('Pesquisa de Disciplinas', {
+        subjectId: targetSubject(target) ?? undefined,
+      });
   }
 }
 
@@ -34,7 +45,24 @@ type Access = {
   /** Navegação montada e conta já restaurada (com ou sem login). */
   known: boolean;
   signedIn: boolean;
+  owner: { scope: string; period: string } | null;
 };
+
+/**
+ * O aviso de vaga abre a página da disciplina lida de novo: a cópia salva
+ * pode ser de antes de a vaga abrir.
+ */
+function refreshSubject(
+  queryClient: QueryClient,
+  { owner }: Access,
+  target: LaunchTarget,
+) {
+  const subject = targetSubject(target);
+  if (!subject || !owner) return;
+  void queryClient.invalidateQueries({
+    queryKey: academicKeys.details(owner.scope, owner.period, subject),
+  });
+}
 
 function allowed(access: Access, target: LaunchTarget) {
   return access.known && (access.signedIn || !needsAccount(target));
@@ -46,21 +74,32 @@ function allowed(access: Access, target: LaunchTarget) {
  * conta, depois do login (na abertura a conta ainda é restaurada).
  */
 export function LaunchHandler({ ready }: { ready: boolean }) {
-  const { launches } = useAppServices();
+  const { launches, queryClient } = useAppServices();
   const { status, account } = useIdentity();
   // a conta salva já aparece na abertura: o destino abre com os dados salvos
   const signedIn = showsAccount({ status, account });
   const known = ready && (status !== 'restoring' || signedIn);
-  const access = useRef<Access>({ known: false, signedIn: false });
+  const access = useRef<Access>({
+    known: false,
+    signedIn: false,
+    owner: null,
+  });
   const pending = useRef<LaunchTarget | null>(null);
+  const open = useCallback(
+    (target: LaunchTarget) => {
+      refreshSubject(queryClient, access.current, target);
+      openScreen(target);
+    },
+    [queryClient],
+  );
 
   useEffect(() => {
-    access.current = { known, signedIn };
+    access.current = { known, signedIn, owner: account };
     const target = pending.current;
     if (!target || !allowed(access.current, target)) return;
     pending.current = null;
     open(target);
-  }, [known, signedIn]);
+  }, [account, known, open, signedIn]);
 
   // o destino da abertura é lido uma vez; as aberturas seguintes chegam por evento
   useEffect(() => {
@@ -78,7 +117,7 @@ export function LaunchHandler({ ready }: { ready: boolean }) {
       active = false;
       unsubscribe();
     };
-  }, [launches]);
+  }, [launches, open]);
 
   return null;
 }

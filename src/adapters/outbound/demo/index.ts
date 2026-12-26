@@ -30,6 +30,7 @@ import { createDemoDepartures } from './ports/departures';
 import { createDemoDocuments } from './ports/documents';
 import { createDemoIdeas } from './ports/ideas';
 import { createDemoRecords } from './ports/records';
+import { createDemoSeatAlerts, createDemoSeats } from './ports/seatAlerts';
 import { createDemoStudentSessionApi } from './ports/studentSession';
 
 /**
@@ -39,9 +40,11 @@ import { createDemoStudentSessionApi } from './ports/studentSession';
  */
 export function createDemoBackend(now: () => number = Date.now) {
   const clock = createDemoClock(now);
+  // a vaga que abre: a mesma na página da disciplina e no aviso
+  const seats = createDemoSeats(now);
   return {
     authentication: createDemoAuthentication(clock),
-    records: createDemoRecords(clock),
+    records: createDemoRecords(clock, seats),
     documents: createDemoDocuments(clock),
     // sem portal: sempre "no ar", e nenhum aviso de queda
     portalProbe: { status: async () => 200 },
@@ -57,6 +60,7 @@ export function createDemoBackend(now: () => number = Date.now) {
     companionWatch: createDemoCompanionWatch(),
     campus: createDemoCampus(clock),
     campusPush: createDemoCampusPush(),
+    seatAlerts: createDemoSeatAlerts(clock, seats),
     portalReturn: createDemoPortalReturn(),
     portalPush: createDemoPortalPush(),
     // as sugestões de mentira: mandar e somar só mudam a lista daqui

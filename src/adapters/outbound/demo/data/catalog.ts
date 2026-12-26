@@ -288,6 +288,13 @@ const DAY_PAIRS: [Day, Day][] = [
 
 const ROOM_LIST = Object.values(ROOMS);
 
+/** As turmas lotadas, uma por disciplina: é nelas que há o aviso de vaga. */
+const FULL_CLASS: Readonly<Record<string, number>> = {
+  'IME02-11031': 1,
+  'IME02-11032': 2,
+  'IFC02-10507': 1,
+};
+
 /** Uma turma determinística, do código e do número da turma. */
 function generatedClass(entry: CatalogEntry, classNumber: number): ClassSeed {
   const code = numericCode(entry.id);
@@ -303,6 +310,7 @@ function generatedClass(entry: CatalogEntry, classNumber: number): ClassSeed {
           { day: second, from, to },
         ];
   const available = 30 + (seed % 3) * 5;
+  const full = FULL_CLASS[entry.id] === classNumber;
   return {
     classNumber,
     meetings,
@@ -311,8 +319,8 @@ function generatedClass(entry: CatalogEntry, classNumber: number): ClassSeed {
     hasPreference: classNumber === 1 && code % 2 === 0,
     vacancies: {
       available,
-      taken: Math.min(available, 12 + (seed % 19)),
-      requested: 14 + (seed % 23),
+      taken: full ? available : Math.min(available, 12 + (seed % 19)),
+      requested: full ? available : 14 + (seed % 23),
     },
   };
 }

@@ -23,10 +23,19 @@ export const HeaderCell = styled.View<{ $last?: boolean }>`
   padding-left: ${({ $last }) => ($last ? CELL_GAP : BODY_INSET)}px;
 `;
 
-export const ClassBlock = styled.View`
-  flex-direction: row;
+/** Uma turma: os dados e, se houver, o aviso de vaga. */
+export const ClassItem = styled.View`
   border-bottom-width: ${({ theme }) => theme.borders.hairline}px;
   border-bottom-color: ${({ theme }) => theme.colors.rule};
+`;
+
+export const ClassBlock = styled.View`
+  flex-direction: row;
+`;
+
+/** Alinhado com as vagas, à direita do número da turma. */
+export const AlertSlot = styled.View`
+  margin-left: ${NUMBER_COLUMN + BODY_INSET}px;
 `;
 
 export const NumberCell = styled.View`

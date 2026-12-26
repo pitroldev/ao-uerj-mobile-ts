@@ -47,9 +47,15 @@ A verificação compara cada aviso com uma referência: o que o app mostrou (o c
 
 ### Outros avisos
 
-A mesma tarefa sem tela também leva "Avisar quando voltar" (ver [Funcionalidades](funcionalidades.md#sem-internet-ou-com-o-portal-fora-do-ar)) e, só no Android, as leituras da Companhia agora e do Agora no campus (ver [No campus](no-campus.md)). No iPhone, o aviso de grupo formado da Companhia e os avisos do Agora no campus chegam por push do servidor. O “ainda está lá?” usa um push silencioso que abre a rodada `campus` (ver [iOS](ios.md#push-do-servidor)).
+A mesma tarefa sem tela também leva "Avisar quando voltar" (ver [Funcionalidades](funcionalidades.md#sem-internet-ou-com-o-portal-fora-do-ar)), o aviso de vaga e, só no Android, as leituras da Companhia agora e do Agora no campus (ver [No campus](no-campus.md)). No iPhone, o aviso de grupo formado da Companhia e os avisos do Agora no campus chegam por push do servidor. O “ainda está lá?” usa um push silencioso que abre a rodada `campus` (ver [iOS](ios.md#push-do-servidor)).
 
 Na Companhia, o Android verifica apenas o pedido para o qual se pediu o aviso. Além da tarefa periódica, `setDepartureWatch` agenda uma consulta para o fim do prazo de adesão. A tarefa precisa de rede e pode atrasar. Ao trocar ou desfazer o pedido, ver a confirmação ou sair da conta, o app cancela as verificações. Um binário Android anterior, sem o método novo, mantém só a tarefa periódica. O aviso de formação é opcional e separado dos lembretes locais do grupo já formado.
+
+O aviso de vaga (ver [Funcionalidades](funcionalidades.md#aviso-de-vaga)) divide com o "Avisar quando voltar" a verificação de 15 em 15 minutos, que só para quando nenhum dos dois precisa dela. Cada rodada pergunta ao servidor o que os outros celulares já leram. Este celular só entra no portal na vez dele, no máximo a cada 25 minutos.
+
+- **Android:** o app mostra "Abriu vaga em…" no canal "Inscrição (RID)", na rodada ou na abertura do app, uma vez por vaga.
+- **iPhone:** o aviso chega por push do servidor, e a rodada só lê as vagas. O servidor acorda o app quando ninguém lê a disciplina há meia hora.
+- **Pausa:** 12 horas depois de uma senha recusada e 2 horas depois de um bloqueio ou limite de consultas do portal.
 
 ### Privacidade, logout e desligamento remoto
 
@@ -92,6 +98,6 @@ No iPhone (iOS 18+), o ícone muda com o modo da tela de início: o claro de sem
 Tocar e segurar: Próxima aula, Notas, Mapa e Documentos ([shortcuts.xml](../android/app/src/main/res/xml/shortcuts.xml)).
 
 - O Android abre atalhos limpando a tarefa. Por isso eles passam pela `ShortcutActivity`, sem tela, que repassa o destino à `MainActivity` pelo mesmo caminho do toque nos avisos e no widget. Com o app aberto, a tela atual fica.
-- Não há esquema de deep link público, mas a `MainActivity` é exportada: outro app pode abri-la com a mesma ação (`com.aouerjmobile.notifications.OPEN`, ver [scripts/dev/README.md](../scripts/dev/README.md#capturas-de-tela)). O JS só aceita os destinos conhecidos: `home`, `grades`, `map` e `documents` (os dos atalhos) e `companion` e `campus` (os dos avisos da Companhia agora e do Agora no campus).
+- Não há esquema de deep link público, mas a `MainActivity` é exportada: outro app pode abri-la com a mesma ação (`com.aouerjmobile.notifications.OPEN`, ver [scripts/dev/README.md](../scripts/dev/README.md#capturas-de-tela)). O JS só aceita os destinos conhecidos: `home`, `grades`, `map` e `documents` (os dos atalhos), `companion` e `campus` (os dos avisos da Companhia agora e do Agora no campus) e `subject:<código>` (o do aviso de vaga, só com o número da disciplina).
 - O Mapa abre mesmo sem login; as outras telas esperam a conta.
 - "Notas" abre o Início no quadro de notas. Quando as notas carregam e o período não tem nenhuma, avisa que ainda não há notas.
