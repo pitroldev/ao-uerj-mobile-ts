@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useSyncExternalStore } from 'react';
+import { AppState } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 
@@ -17,7 +18,7 @@ import type { SeatAlertsSnapshot } from '../application/SavedSeatAlerts';
 import type { SeatAlert, SeatAlertTarget } from '../domain/seatAlerts';
 import { seatErrorText } from './seatAlertText';
 
-/** A página lida há mais que isso é lida de novo ao ligar o aviso. */
+/** Para quem espera vaga, a página lida há mais que isso não serve. */
 const FRESH_PAGE_MS = 5 * 60 * 1000;
 
 const NOTHING: SeatAlertsSnapshot = { scope: null, alerts: [] };
@@ -49,15 +50,56 @@ export function useSeatAlerts(): readonly SeatAlert[] | null {
   return snapshot.scope === scope ? snapshot.alerts : NOTHING.alerts;
 }
 
-/** Com a disciplina na tela, a vaga que o aluno vê nela não vira aviso. */
+/**
+ * A página da disciplina com as vagas de agora. A que já passou da hora é lida
+ * de novo no portal, e aí volta `null`.
+ */
+function useCurrentPage() {
+  const queryClient = useQueryClient();
+  const { account } = useIdentity();
+  // só os textos: a conta muda de objeto a cada login, e quem depende daqui
+  // leria o portal outra vez
+  const scope = account?.scope;
+  const period = account?.period;
+  return useCallback(
+    (subject: string): SubjectInfo | null => {
+      if (scope === undefined || period === undefined) return null;
+      const queryKey = academicKeys.details(scope, period, subject);
+      const page = queryClient.getQueryState<SubjectInfo>(queryKey);
+      if (page?.data && Date.now() - page.dataUpdatedAt < FRESH_PAGE_MS)
+        return page.data;
+      void queryClient.refetchQueries({ queryKey }, { cancelRefetch: false });
+      return null;
+    },
+    [period, queryClient, scope],
+  );
+}
+
+/**
+ * A disciplina na tela. A vaga que o aluno vê nela não vira aviso, e quem
+ * espera vaga nela vê as de agora ao abrir a página ou voltar para o app: a
+ * cópia salva, que vale horas, mostraria lotada a turma que já abriu.
+ */
 export function useSubjectOnScreen(subjectId: string | undefined) {
   const { seatAlerts } = useAppServices().notifications;
+  const currentPage = useCurrentPage();
+  const alerts = useSeatAlerts();
+  const subject = subjectId && subjectKey(subjectId);
+  const waiting = alerts?.some(alert => alert.subjectId === subject) ?? false;
   useFocusEffect(
-    useCallback(
-      () =>
-        subjectId ? seatAlerts?.viewing(subjectKey(subjectId)) : undefined,
-      [seatAlerts, subjectId],
-    ),
+    useCallback(() => {
+      if (!subject) return undefined;
+      const close = seatAlerts?.viewing(subject);
+      if (!waiting) return close;
+      currentPage(subject);
+      const listener = AppState.addEventListener('change', state => {
+        if (state === 'active') currentPage(subject);
+      });
+      return () => {
+        listener.remove();
+        close?.();
+      };
+    }, [currentPage, seatAlerts, subject, waiting]),
   );
 }
 
@@ -66,25 +108,16 @@ export function useSeatAlertToggle(
   target: SeatAlertTarget & { subjectName: string },
 ) {
   const { seatAlerts } = useAppServices().notifications;
-  const { account } = useIdentity();
-  const queryClient = useQueryClient();
+  const currentPage = useCurrentPage();
 
   /**
    * As vagas de agora vão para o servidor: a página na tela pode ser de horas
-   * atrás, e a turma já ter vaga.
+   * atrás, e a turma já ter vaga. A que é lida de novo chega a ele pela própria
+   * leitura (createSeatAlerts).
    */
   const sendSeats = () => {
-    if (!account || !seatAlerts) return;
-    const queryKey = academicKeys.details(
-      account.scope,
-      account.period,
-      target.subjectId,
-    );
-    const page = queryClient.getQueryState<SubjectInfo>(queryKey);
-    if (page?.data && Date.now() - page.dataUpdatedAt < FRESH_PAGE_MS)
-      void seatAlerts.observe(target.subjectId, page.data);
-    // a página nova chega ao servidor pela leitura (createSeatAlerts)
-    else void queryClient.refetchQueries({ queryKey });
+    const page = currentPage(target.subjectId);
+    if (page) void seatAlerts?.observe(target.subjectId, page);
   };
 
   return useMutation({

@@ -150,6 +150,7 @@ Na página da disciplina, cada turma lotada tem a chave "Avisar se abrir vaga". 
   - O celular de quem espera também lê com o app fechado. O servidor dá a vez a um celular de cada vez, a cada 10 minutos por disciplina, e cada celular lê até 3 disciplinas a cada 25 minutos. Assim, mais gente esperando a mesma turma não pesa mais no portal.
 - **Quanto demora:** quando alguém abre a disciplina no app, até 1 minuto no iPhone e uns 15 no Android. Sem ninguém abrindo, uns 30 minutos, se o sistema deixar a tarefa rodar. Das 22h às 7h, ninguém lê em segundo plano nem recebe aviso.
 - **Uma vez por vaga:** a vaga que continua aberta não avisa de novo. A turma que lota e abre outra vez avisa outra vez. A vaga que o aluno já viu na página da disciplina não vira aviso.
+- **Na página da disciplina:** quem espera vaga nela vê as de agora. Ao abrir a página ou voltar para o app com ela na tela, a leitura de mais de 5 minutos é refeita. Para os outros alunos, ela vale 6 horas.
 - **Limites:** até 10 avisos por aluno, e cada um acaba sozinho em 14 dias.
 - **Onde desligar:** na própria turma, que mantém a chave mesmo com vaga, ou em "Avisos de vaga", na Pesquisa de Disciplinas, que mostra todos.
 - **Onde não aparece:** sem a sessão de aluno (Android sem a Play, iPhone sem o App Attest), não há chave nem lista.
