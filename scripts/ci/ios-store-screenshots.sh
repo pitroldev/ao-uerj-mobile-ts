@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Real UI captures from an installed Release app, with no student credentials.
+# Real UI captures from an installed Release app, with no student credentials: the public map, then
+# the demo account taking its classes to the calendar.
 set -euo pipefail
 app="$1"
 out="$2"
@@ -16,9 +17,14 @@ xcrun simctl ui "$udid" appearance light
 xcrun simctl status_bar "$udid" override --time '9:41' --dataNetwork wifi \
   --wifiMode active --wifiBars 3 --batteryState charged --batteryLevel 100
 bundle exec ruby scripts/ci/ios-store-screenshots.rb "$work"
+status=0
 xcodebuild test -project "$work/StoreScreenshots.xcodeproj" -scheme StoreScreenshots \
   -configuration Release -sdk iphonesimulator -destination "platform=iOS Simulator,id=$udid" \
   -parallel-testing-enabled NO -derivedDataPath "$work/build" \
-  -resultBundlePath "$out/screenshots.xcresult" CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM=
+  -resultBundlePath "$out/screenshots.xcresult" CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= || status=$?
+# a failed test leaves its captures too
 xcrun xcresulttool export attachments --path "$out/screenshots.xcresult" --output-path "$out/images"
+# signed out for whoever uses this simulator next (ios-smoke.sh)
 xcrun simctl shutdown "$udid"
+xcrun simctl erase "$udid"
+exit "$status"

@@ -103,7 +103,7 @@ jobs:
           name: ios-simulator-app
           path: ${{ runner.temp }}/ios-simulator-app.tgz
           retention-days: 7
-      - name: Capture the public map through its actual UI
+      - name: Exercise the public map and the class calendar through their actual UI
         run: |
           app=$(find ios/build/Build/Products/Release-iphonesimulator -maxdepth 1 -name '*.app' | head -1)
           bash scripts/ci/ios-store-screenshots.sh "$app" "$RUNNER_TEMP/ios-store-screenshots" "$RUNNER_TEMP/screenshot-runner"
