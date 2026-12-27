@@ -121,9 +121,13 @@ static NSString *Permission(void)
   dispatch_queue_t queue = _queue;
   EKEventStoreRequestAccessCompletionHandler answered = ^(BOOL granted, NSError *error) {
     dispatch_async(queue, ^{
+      // O iOS responde antes de atualizar o estado (já demorou 0,6 s): nesse meio-tempo ele ainda diz
+      // que ninguém respondeu, e o "Permitir" do aluno viraria uma recusa.
+      for (int tries = 0; tries < 60 && [Permission() isEqualToString:@"denied"]; tries++)
+        [NSThread sleepForTimeInterval:0.05];
       // aberta antes da resposta, a base não enxerga os calendários
       self->_store = nil;
-      resolve(Permission());
+      resolve(granted ? @"granted" : Permission());
     });
   };
   if (@available(iOS 17.0, *)) {
