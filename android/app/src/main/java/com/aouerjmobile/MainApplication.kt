@@ -2,6 +2,7 @@ package com.aouerjmobile
 
 import android.app.Application
 import android.content.res.Configuration
+import com.aouerjmobile.calendar.ClassCalendarPackage
 import com.aouerjmobile.notifications.AppNotificationsPackage
 import com.aouerjmobile.trust.DeviceTrustPackage
 import com.aouerjmobile.updates.InAppUpdatesPackage
@@ -31,6 +32,7 @@ class MainApplication : Application(), ReactApplication {
           add(InAppUpdatesPackage())
           add(AppNotificationsPackage())
           add(HomeWidgetPackage())
+          add(ClassCalendarPackage())
           add(SecureVaultPackage())
           add(DeviceTrustPackage())
         },

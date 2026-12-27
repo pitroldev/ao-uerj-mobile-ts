@@ -130,6 +130,27 @@ test('App Attest has its entitlement and DeviceCheck linked into the app', () =>
   assert.match(frameworks, /DeviceCheck\.framework in Frameworks/);
 });
 
+test('the classes in the calendar link EventKit and declare both calendar purpose strings', () => {
+  const project = read('ios/AOUerjMobile.xcodeproj/project.pbxproj');
+  const frameworks = appPhase(
+    project,
+    '13B07F8C1A680F5B00A75B9A',
+    'Frameworks',
+  );
+  assert.match(frameworks, /EventKit\.framework in Frameworks/);
+  // sem a chave que o iOS da vez lê, o pedido de acesso fecha o app
+  const info = read('ios/AOUerjMobile/Info.plist');
+  for (const key of [
+    'NSCalendarsFullAccessUsageDescription',
+    'NSCalendarsUsageDescription',
+  ]) {
+    assert.match(
+      info,
+      new RegExp(`<key>${key}</key>\\s*<string>[^<]+aulas[^<]+</string>`),
+    );
+  }
+});
+
 test('push notifications have their entitlement and the app delegate hands the token over', () => {
   // o "Me avise se tiver mesa" chega por push do servidor (APNs de produção)
   assert.match(

@@ -2,6 +2,7 @@ import committed from '@/config/app-status.json';
 // o Jest lê o .json com JSON.parse: um escape inválido no esquema (`\d` no
 // lugar de `\\d`) já quebra esta suíte
 import schema from '@/config/app-status.schema.json';
+import { classCity } from '@root/modules/academics/domain/rules/term';
 import {
   compareVersions,
   isEnrollmentSeason,
@@ -39,6 +40,21 @@ describe('parseAppStatus', () => {
     expect(status?.disabledFeatures).toEqual(committed.disabledFeatures);
     // uma chave mal copiada deixaria o app sem tokens
     expect(status?.tokenKeys).toEqual(committed.tokenKeys);
+    // o nome do feriado é só para quem lê o arquivo
+    expect(status?.terms).toEqual(
+      committed.terms.map(({ breaks, ...term }) => ({
+        ...term,
+        breaks: breaks.map(({ name: _name, ...pause }) => pause),
+      })),
+    );
+  });
+
+  it('has the breaks of each committed term inside it, in order', () => {
+    // um ano trocado num feriado o deixaria fora do período, sem efeito
+    for (const { from, until, breaks } of parseAppStatus(committed)!.terms!) {
+      const days = breaks.flatMap(pause => [pause.from, pause.until]);
+      expect([from, ...days, until]).toEqual([from, ...days, until].sort());
+    }
   });
 
   it('keeps the token key ids, without malformed or repeated ones, up to eight', () => {
@@ -258,13 +274,78 @@ describe('the enrollment season', () => {
   });
 });
 
+describe('the academic terms', () => {
+  const term = {
+    period: '2026.2',
+    from: '2026-11-18',
+    until: '2027-04-17',
+    breaks: [
+      { from: '2026-12-23', until: '2027-01-18' },
+      { from: '2027-01-20', until: '2027-01-20', city: 'Rio de Janeiro' },
+    ],
+  };
+  const read = (terms: unknown) => parseAppStatus(doc({ terms }))?.terms;
+
+  it('keeps the dates, and nothing without the field', () => {
+    expect(read([term])).toEqual([term]);
+    expect(read(undefined)).toBeUndefined();
+    expect(read('2026.2')).toBeUndefined();
+  });
+
+  it.each([
+    ['a period the portal never writes', { period: '2026/2' }],
+    ['dates in the wrong order', { from: '2027-04-17', until: '2026-11-18' }],
+    ['a date with the time', { from: '2026-11-18T00:00:00-03:00' }],
+    ['a day that does not exist', { until: '2027-02-30' }],
+    ['a term over 300 days', { until: '2027-11-18' }],
+    ['a missing end', { until: undefined }],
+  ])('drops a term with %s, keeping the others', (_case, change) => {
+    expect(read([{ ...term, ...change }, term])).toEqual([term]);
+  });
+
+  it('drops only the malformed breaks', () => {
+    const breaks = [
+      { from: '2026-11-20' },
+      { from: '2026-11-21', until: '2026-11-20' },
+      { from: '2026-11-20', until: '2026-11-20', city: 7 },
+      'Carnaval',
+      ...term.breaks,
+    ];
+    expect(read([{ ...term, breaks }])).toEqual([term]);
+    expect(read([{ ...term, breaks: 'Carnaval' }])).toEqual([
+      { ...term, breaks: [] },
+    ]);
+  });
+
+  it('reads at most four terms and forty breaks', () => {
+    const [recess] = term.breaks;
+    const long = { ...term, breaks: Array.from({ length: 50 }, () => recess) };
+    const terms = read([long, term, term, term, term]);
+    expect(terms).toHaveLength(4);
+    expect(terms?.[0].breaks).toHaveLength(40);
+  });
+});
+
 describe('config/app-status.schema.json', () => {
   it('validates the committed config/app-status.json', () => {
     expect(validate(schema, committed)).toEqual([]);
   });
 
   it('flags what the app would ignore', () => {
+    const holiday = {
+      name: 'São Sebastião',
+      from: '2027-01-20',
+      until: '2027-01-20',
+      city: 'Rio de Janeiro',
+    };
+    const term = {
+      period: '2026.2',
+      from: '2026-11-18',
+      until: '2027-04-17',
+      breaks: [holiday],
+    };
     expect(validate(schema, doc())).toEqual([]);
+    expect(validate(schema, doc({ terms: [term] }))).toEqual([]);
     for (const invalid of [
       doc({ schemaVersion: 2 }),
       doc({ minSupportedVersion: 'v1.3' }),
@@ -275,8 +356,23 @@ describe('config/app-status.schema.json', () => {
       doc({ tokenKeys: ['ab'.repeat(32), 'ab'.repeat(32)] }),
       doc({ enrollment: { from: '2026-11-03T00:00:00-03:00' } }),
       doc({ enrollment: { from: 'amanhã', until: 'depois' } }),
+      ...[
+        { period: '2026/2' },
+        { from: '18/11/2026' },
+        { breaks: undefined },
+        { breaks: [{ name: 'Carnaval', from: '2027-02-09' }] },
+        { breaks: [{ name: 'X', from: '09/02', until: '09/02' }] },
+        // sem a cidade certa, o feriado municipal não valeria para ninguém
+        { breaks: [{ ...holiday, city: 'Niterói' }] },
+      ].map(change => doc({ terms: [{ ...term, ...change }] })),
     ])
       expect(validate(schema, invalid)).not.toEqual([]);
+  });
+
+  it('knows the same cities as the app', () => {
+    const { breaks } = schema.properties.terms.items.properties;
+    for (const city of breaks.items.properties.city.enum)
+      expect(classCity(`Campus ${city} · Sala 10`)).toBe(city);
   });
 
   it('accepts the same notice links as the app', () => {

@@ -67,10 +67,12 @@ import {
   Departures,
 } from '@root/modules/companion/application/Departures';
 import { COMPANION_WATCH_KEY } from '@root/modules/companion/application/CompanionWatch';
+import { CLASS_CALENDAR_KEY } from '@root/modules/calendar/application/ClassCalendar';
 import { HOME_LAYOUT_KEY } from '@root/modules/home/domain/homeLayout';
 import { CAMPUS_STATE_KEY } from '@root/modules/campus-now/application/campusState';
 import { IDEAS_STATE_KEY } from '@root/modules/ideas/application/Ideas';
 import { initializeIdentity } from './initializeIdentity';
+import { createClassCalendar } from './createClassCalendar';
 import { createDelivery } from './createDelivery';
 import { createNotifications } from './createNotifications';
 import { createPortalMonitor } from './createPortalMonitor';
@@ -89,6 +91,7 @@ const ACCOUNT_PREFERENCES = [
   GOOD_NEWS_SEEN_KEY,
   ATTENDANCE_KEY,
   EVALUATIONS_KEY,
+  CLASS_CALENDAR_KEY,
   PREREQUISITES_KEY,
   PLAN_PREFERENCES_KEY,
   APP_INFO_VERSION_KEY,
@@ -286,6 +289,13 @@ export function createAppServices() {
     // aviso tocado, atalho do ícone ou widget: a tela que o app abre
     launches: createLaunches(),
     widget: createWidget({ queryClient, identity }),
+    // as aulas no calendário do celular, se o aluno pôs (o logout as tira)
+    classCalendar: createClassCalendar({
+      queryClient,
+      identity,
+      preferences,
+      remoteStatus: delivery.status,
+    }),
     // App-wide: the theme survives logout.
     appearance: new ThemePreferences({
       store: createAppKeyValueStore(preferences),

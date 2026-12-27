@@ -104,6 +104,7 @@
       "modulesProvider": {
         "AppAttest": "AppAttestModule",
         "AppNotifications": "AppNotificationsModule",
+        "ClassCalendar": "ClassCalendarModule",
         "HomeWidget": "HomeWidgetModule",
         "SecureVault": "SecureVaultModule"
       }

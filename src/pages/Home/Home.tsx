@@ -61,6 +61,7 @@ import {
   hasClassTime,
 } from '@features/AttendedClassesSchedule/scheduleFormat';
 import { UntimedClasses } from '@features/AttendedClassesSchedule/UntimedClasses';
+import { ClassCalendarAction } from '@features/ClassCalendar/ClassCalendarAction';
 import { CompanionNow } from '@features/Companion/CompanionNow';
 import { CampusContext } from '@features/CampusNow/CampusContext';
 import { onCampusToday } from '@root/modules/campus-now/domain/nearby';
@@ -466,6 +467,7 @@ export const HomePage = () => {
               onEvaluationPress={editEvaluation}
               onAddEvaluation={annotateOn}
             />
+            <ClassCalendarAction now={now} />
             <UntimedClasses
               data={currentSchedule}
               onSubjectPress={openClasses}

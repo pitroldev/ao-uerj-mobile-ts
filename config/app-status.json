@@ -6,5 +6,36 @@
   "disabledFeatures": [],
   "tokenKeys": [
     "4b2831643fea4c212ef87f672f1d5a95c1c851935c2fa61d13941ffdd1cdbf6d"
+  ],
+  "terms": [
+    {
+      "period": "2026.2",
+      "from": "2026-11-18",
+      "until": "2027-04-17",
+      "breaks": [
+        {
+          "name": "Consciência Negra",
+          "from": "2026-11-20",
+          "until": "2026-11-20"
+        },
+        {
+          "name": "Recesso e férias docentes",
+          "from": "2026-12-23",
+          "until": "2027-01-18"
+        },
+        {
+          "name": "São Sebastião",
+          "from": "2027-01-20",
+          "until": "2027-01-20",
+          "city": "Rio de Janeiro"
+        },
+        { "name": "Carnaval", "from": "2027-02-09", "until": "2027-02-09" },
+        {
+          "name": "Paixão de Cristo",
+          "from": "2027-03-26",
+          "until": "2027-03-26"
+        }
+      ]
+    }
   ]
 }
