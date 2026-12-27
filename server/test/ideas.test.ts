@@ -552,6 +552,29 @@ test('the routes: only with the session; sending, the limits and the list', asyn
   );
 });
 
+test('the started server reads the issues every 30 minutes, with nobody asking', async t => {
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  const { call, signIn, gh } = await serve();
+  const session = await signIn('201810012345', 'ANA LIMA');
+  const issue = gh.add({ title: 'Aviso de vaga nas turmas do RID' });
+  await call('POST', '/ideas/votes', {
+    headers: session,
+    json: { issue: issue.number },
+  });
+  const statusNow = async () =>
+    (await call('GET', '/ideas', { headers: session })).body.ideas[0].status;
+
+  gh.label(issue.number, 'status: em andamento');
+  assert.equal(await statusNow(), 'open');
+  t.mock.timers.tick(30 * 60 * 1000);
+  assert.equal(await statusNow(), 'in_progress');
+
+  // fechado, ele sai da lista das parecidas: só a rodada conta que foi feito
+  gh.close(issue.number, 'completed');
+  t.mock.timers.tick(30 * 60 * 1000);
+  assert.equal(await statusNow(), 'done');
+});
+
 test('the admin publishes, merges, archives and undoes; GitHub off is said on the page', async () => {
   const { call, signIn, admin, gh, memory } = await serve();
   const session = await signIn('201810012345', 'ANA LIMA');

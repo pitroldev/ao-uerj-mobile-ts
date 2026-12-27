@@ -496,6 +496,7 @@ export function createServer(
       if (portalMonitor) portalChecks.start();
       // A rodada expira pedidos de volta mesmo quando o APNs está desligado.
       watchDeliveries.start();
+      ideaSyncs?.start();
       if (push) {
         campusPushes.start();
         portalWakes.start();
