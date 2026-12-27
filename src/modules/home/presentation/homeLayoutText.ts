@@ -1,4 +1,6 @@
 import type { IconName } from '@components/ui/Icon/glyphs';
+import { campusOf, type CampusId } from '@root/modules/campus/domain/campus';
+import { hasNotices } from '@root/modules/campus-now/domain/campusNow';
 import type {
   EvaluationLimit,
   GreetingStyle,
@@ -6,9 +8,11 @@ import type {
   HomeSectionId,
 } from '../domain/homeLayout';
 
-export const SECTION_TEXT: Readonly<
+export type SectionTexts = Readonly<
   Record<HomeSectionId, { title: string; description: string; icon: IconName }>
-> = {
+>;
+
+export const SECTION_TEXT: SectionTexts = {
   'next-class': {
     title: 'Próxima aula',
     description: 'O horário, a sala e o convite de lembretes',
@@ -40,6 +44,33 @@ export const SECTION_TEXT: Readonly<
     icon: 'view_week',
   },
 };
+
+/**
+ * As seções como aparecem para quem é de cada campus: fora do Maracanã, a do
+ * campus tem o bandejão de lá, os avisos de São Gonçalo ou, sem nada disso,
+ * só os avisos do Maracanã nos dias de aula lá.
+ */
+export function sectionTexts(
+  campus: CampusId | null,
+  { restaurant }: { restaurant: boolean },
+): SectionTexts {
+  if (campus === null || campus === 'maracana') return SECTION_TEXT;
+  const { name, at } = campusOf(campus);
+  const own: SectionTexts['campus'] = restaurant
+    ? {
+        title: name,
+        description: 'O horário do bandejão',
+        icon: 'restaurant',
+      }
+    : hasNotices(campus)
+      ? { ...SECTION_TEXT.campus, description: `Avisos ${at}, só quando há` }
+      : {
+          ...SECTION_TEXT.campus,
+          title: 'Agora no Maracanã',
+          description: 'Avisos nos dias em que você tem aula lá',
+        };
+  return { ...SECTION_TEXT, campus: own };
+}
 
 export const GREETING_TEXT: Readonly<Record<GreetingStyle, string>> = {
   full: 'Olá e a data',

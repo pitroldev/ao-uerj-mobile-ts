@@ -56,7 +56,8 @@ Cada módulo de `src/modules/<nome>/` tem até três pastas:
 | `home`          | O Início configurável ("Personalizar o Início")                                                                                               |
 | `community`     | Mensagens do mural e consulta de professores                                                                                                  |
 | `companion`     | Companhia agora                                                                                                                               |
-| `campus-now`    | Agora no campus                                                                                                                               |
+| `campus`        | O campus do aluno: o palpite pela grade, a pergunta, a troca no menu e o horário do bandejão de cada um                                       |
+| `campus-now`    | Agora no campus, no Maracanã e em São Gonçalo                                                                                                 |
 | `campus-map`    | O mapa offline do campus                                                                                                                      |
 | `seat-alerts`   | O aviso de vaga nas turmas lotadas                                                                                                            |
 | `trust`         | A sessão de aluno no servidor próprio (`StudentSession`)                                                                                      |

@@ -20,6 +20,11 @@ import {
   createTestQueryClient,
   renderWithProviders,
 } from '@root/test-utils/render';
+import {
+  CAMPUS_KEY,
+  type CampusChoice,
+} from '@root/modules/campus/domain/campusChoice';
+import type { Restaurant } from '@root/modules/campus/domain/restaurants';
 import type { ClassCalendarSnapshot } from '@root/modules/calendar/application/ClassCalendar';
 import { buildClassCalendar } from '@root/modules/calendar/domain/classCalendar';
 import { calendarText } from '@root/modules/calendar/presentation/calendarText';
@@ -87,9 +92,14 @@ jest.mock('@root/modules/academics/presentation/useScheduleSharing', () => ({
 }));
 // numa loja, a imagem diz onde baixar e a legenda leva o link
 let mockCanInvite = false;
+/** O bandejão dos outros campi, do aviso remoto. */
+let mockRestaurants: Restaurant[];
 jest.mock('@root/modules/delivery/presentation/DeliveryProvider', () => ({
   ...jest.requireActual('@root/modules/delivery/presentation/DeliveryProvider'),
   useCanInvite: () => mockCanInvite,
+  useRemoteStatus: () => ({
+    status: { disabledFeatures: [], restaurants: mockRestaurants },
+  }),
 }));
 // professores da Pesquisa de Disciplinas, por disciplina, na imagem da grade
 const mockLoadTeachers = jest.fn();
@@ -109,9 +119,12 @@ const mockIdentity = {
     period: '2026.2',
   },
 };
+/** O campus que a pessoa confirmou (a pergunta tem teste próprio). */
+let mockCampus: CampusChoice | null;
 const mockServices = {
   preferences: {
-    read: () => Promise.resolve('0.0.0'),
+    read: (_scope: string, key: string): Promise<unknown> =>
+      Promise.resolve(key === CAMPUS_KEY ? mockCampus : '0.0.0'),
     write: () => Promise.resolve(),
   },
   // sem suporte a avisos: o convite de lembretes tem teste próprio
@@ -134,7 +147,10 @@ const mockServices = {
   },
   // sem tokens anônimos: o Início não mostra a Companhia agora
   companion: { supported: false },
-  campusNow: { supported: false },
+  campusNow: { supported: false } as {
+    supported: boolean;
+    rememberClasses?: jest.Mock;
+  },
 };
 const NO_CALENDAR: ClassCalendarSnapshot = {
   available: false,
@@ -159,6 +175,7 @@ jest.mock('@root/app/providers/AppServicesProvider', () => ({
 jest.mock('@react-navigation/native', () => ({
   useNavigation: () => ({ navigate: mockNavigate, setParams: mockSetParams }),
   useRoute: () => ({ params: mockRouteParams }),
+  useIsFocused: () => true,
 }));
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
@@ -292,8 +309,12 @@ const rid: PartialRidResult = {
   ],
 };
 
-const renderHome = () =>
-  renderWithProviders(<HomePage />, { queryClient: createTestQueryClient() });
+const renderHome = () => {
+  const queryClient = createTestQueryClient();
+  // o campus já lido do aparelho, para nada mudar de lugar durante o teste
+  if (mockCampus) queryClient.setQueryData(['campus', 's'], mockCampus);
+  return renderWithProviders(<HomePage />, { queryClient });
+};
 /**
  * Folha aberta com este título. A folha é um `Modal`, que só fica na árvore
  * enquanto está aberto (o mock do preset devolve `null` com `visible` falso,
@@ -324,6 +345,8 @@ const RETRY = { name: 'Tentar novamente' };
 const NOT_STARTED = 'Parece que o período não se iniciou ainda.';
 
 beforeEach(() => {
+  mockCampus = { campus: 'maracana', declined: [] };
+  mockRestaurants = [];
   mockOnline = true;
   mockRouteParams = undefined;
   mockAbsenceKeys = new Set();
@@ -741,6 +764,32 @@ it('lists the campus notices among what keeps working when the device has them',
   }
 });
 
+it.each([
+  ['sao-goncalo', ['Documentos', 'Agora no campus']],
+  // o mapa e os avisos são do Maracanã
+  ['resende', ['Documentos']],
+] as const)(
+  'offers only what works in %s while the portal is blocked',
+  async (campus, titles) => {
+    mockCampus = { campus, declined: [] };
+    const blocked = new AppError('POSSIBLY_BLOCKED');
+    mockSchedule = makeQuery<AttendedClassesSchedule[]>(undefined, {
+      error: blocked,
+    });
+    mockGrades = makeQuery<ClassGrade[]>(undefined, { error: blocked });
+    mockServices.campusNow = { supported: true };
+    try {
+      await renderHome();
+      const offered = ['Documentos', 'Mapa do campus', 'Agora no campus'];
+      expect(
+        offered.filter(name => screen.queryByRole('button', { name })),
+      ).toEqual(titles);
+    } finally {
+      mockServices.campusNow = { supported: false };
+    }
+  },
+);
+
 it('keeps saved data visible under a single blocked notice', async () => {
   const blocked = new AppError('POSSIBLY_BLOCKED');
   mockSchedule = makeQuery(schedule, { error: blocked });
@@ -1127,6 +1176,65 @@ describe('provas e trabalhos', () => {
         time: 860,
       }),
     );
+  });
+});
+
+describe('the Home of each campus', () => {
+  const sections = async () => {
+    await renderHome();
+    await userEvent
+      .setup()
+      .press(screen.getByRole('button', { name: 'Personalizar o Início' }));
+    await screen.findByText(/^Seções/);
+    return screen
+      .getAllByRole('switch', { name: /, posição/ })
+      .map(item => String(item.props.accessibilityLabel).split(', posição')[0]);
+  };
+  const usual = ['Próxima aula', 'Próximas avaliações', 'Notas', 'Semana'];
+
+  it('shows the bandejão under the name of the campus that publishes its hours', async () => {
+    mockCampus = { campus: 'zona-oeste', declined: [] };
+    mockRestaurants = [
+      {
+        campus: 'zona-oeste',
+        days: [2],
+        meals: [{ name: 'Almoço', from: '11:00', until: '14:00' }],
+        note: 'Segunda a sexta',
+      },
+    ];
+    expect(await sections()).toEqual([
+      'Próxima aula',
+      'Zona Oeste',
+      ...usual.slice(1),
+    ]);
+    expect(screen.getByText('O horário do bandejão')).toBeOnTheScreen();
+    expect(screen.getByText('Almoço das 11:00 às 14:00')).toBeOnTheScreen();
+  });
+
+  it('has no campus section, nor Companhia, where there is neither bandejão nor notices', async () => {
+    mockCampus = { campus: 'caxias', declined: [] };
+    mockSchedule = makeQuery([
+      meeting(
+        subject('FEBF07-15370', 'Educação e Baixada', 'Sala 107'),
+        2,
+        'N1',
+        ['18:00', 1080],
+        ['19:40', 1180],
+      ),
+    ]);
+    const rememberClasses = jest.fn(async () => undefined);
+    mockServices.campusNow = { supported: true, rememberClasses };
+    mockServices.companion = { supported: true };
+    try {
+      expect(await sections()).toEqual(usual);
+      // e a aula diz onde é
+      expect(screen.getAllByText(/FEBF · Caxias/).length).toBeGreaterThan(0);
+      // nada do Pavilhão para o celular perguntar "ainda está lá?"
+      expect(rememberClasses).toHaveBeenLastCalledWith([]);
+    } finally {
+      mockServices.campusNow = { supported: false };
+      mockServices.companion = { supported: false };
+    }
   });
 });
 

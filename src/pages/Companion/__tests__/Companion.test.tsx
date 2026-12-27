@@ -48,8 +48,9 @@ jest.mock('@features/AttendedClassesSchedule/useNow', () => ({
   useNow: () => mockNow,
 }));
 jest.mock('@root/modules/academics/presentation/queries', () => ({
-  useSchedule: () => ({ data: [mockLastClass] }),
+  useSchedule: () => ({ data: mockSchedule }),
 }));
+let mockSchedule = [mockLastClass];
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
 }));
@@ -65,6 +66,7 @@ const renderPage = (dark = false) =>
   });
 beforeEach(() => {
   mockNow = new Date(at(21, 45));
+  mockSchedule = [mockLastClass];
   mockCanInvite = false;
   mockWatch = null;
   mockData = departureFixture(() => mockNow.getTime());
@@ -108,6 +110,33 @@ it('the first acceptance shows the private state, the gate and the deadline, wit
     }),
   );
   expect(await screen.findByText('Topo ir junto')).toBeOnTheScreen();
+});
+
+it('suggests the times by the last class only when it is at Maracanã', async () => {
+  // a aula é na FFP: o app não sugere a saída dela para o Portão 1 do Maracanã
+  mockSchedule = [
+    {
+      ...mockLastClass,
+      subject_id: 'FFP04-09757',
+      class: {
+        ...mockLastClass.class,
+        id: 'FFP04-09757',
+        uerjLocation: 'Sala 12',
+      },
+    },
+  ];
+  await mockData.services.preferences.write('account-1', 'campus', {
+    campus: 'sao-goncalo',
+    declined: [],
+  });
+  const away = await renderPage();
+  expect(await screen.findByText('22:05')).toBeOnTheScreen();
+  await away.unmount();
+  // com a última aula aqui, 10 minutos depois dela
+  mockSchedule = [mockLastClass];
+  await renderPage();
+  expect(await screen.findByText('22:20')).toBeOnTheScreen();
+  expect(screen.queryByText('22:05')).toBeNull();
 });
 
 it('changing the time keeps the old request until saving and transmits its reference', async () => {

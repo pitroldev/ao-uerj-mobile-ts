@@ -1,5 +1,5 @@
 import React from 'react';
-import { screen, userEvent, waitFor } from '@testing-library/react-native';
+import { act, screen, userEvent, waitFor } from '@testing-library/react-native';
 
 import type { AttendedClassesSchedule } from '@root/modules/academics/domain/models';
 import { CampusNow } from '@root/modules/campus-now/application/CampusNow';
@@ -208,7 +208,9 @@ it('lists the confirmed notices of now, and opens the screen', async () => {
   // o novo, sem confirmação e fora do caminho, fica só na tela do Agora no campus
   expect(screen.queryByText('Wi-Fi fora')).toBeNull();
   await user.press(screen.getByRole('button', { name: /Ver todos/ }));
-  expect(mockNavigate).toHaveBeenCalledWith('Agora no campus');
+  expect(mockNavigate).toHaveBeenCalledWith('Agora no campus', {
+    campus: 'maracana',
+  });
 });
 
 it('says what it is for away from the campus, without asking the server', async () => {
@@ -222,7 +224,9 @@ it('says what it is for away from the campus, without asking the server', async 
       name: 'Agora no campus: avisos sobre o campus. Ver',
     }),
   );
-  expect(mockNavigate).toHaveBeenCalledWith('Agora no campus');
+  expect(mockNavigate).toHaveBeenCalledWith('Agora no campus', {
+    campus: 'maracana',
+  });
 });
 
 it.each([
@@ -261,6 +265,7 @@ it('distinguishes missing information from a quiet campus, and reports in one ta
   await user.press(screen.getByRole('button', { name: 'Avisar' }));
   expect(mockNavigate).toHaveBeenCalledWith('Agora no campus', {
     report: true,
+    campus: 'maracana',
   });
 });
 
@@ -281,7 +286,9 @@ it('introduces itself once, until the student opens the screen or says "Agora n�
   ).toBeOnTheScreen();
   expect(screen.queryByText('Sem avisos recentes')).toBeNull();
   await user.press(screen.getByRole('button', { name: 'Conhecer' }));
-  expect(mockNavigate).toHaveBeenCalledWith('Agora no campus');
+  expect(mockNavigate).toHaveBeenCalledWith('Agora no campus', {
+    campus: 'maracana',
+  });
   await user.press(screen.getByRole('button', { name: 'Agora não' }));
   expect(await screen.findByText('Sem avisos recentes')).toBeOnTheScreen();
   expect(mockSaved).toMatchObject({ introduced: true, visited: false });
@@ -295,6 +302,37 @@ it('asks about a notice on the way before introducing itself', async () => {
     await screen.findByText('Os elevadores ainda estão parados?'),
   ).toBeOnTheScreen();
   expect(screen.queryByRole('button', { name: 'Conhecer' })).toBeNull();
+});
+
+it('for a student of another campus, says Maracanã and only what is really there', async () => {
+  const user = userEvent.setup();
+  const monday = new Date(2026, 10, 23, 15, 0);
+  const visitor = (
+    <CampusNowHome schedule={SCHEDULE} now={monday} campus="sao-goncalo" />
+  );
+  const { unmount } = await setup(monday, [notice(monday)], {
+    saved: null,
+    content: visitor,
+  });
+  expect(
+    await screen.findByRole('header', { name: 'Agora no Maracanã' }),
+  ).toBeOnTheScreen();
+  expect(mockServer.list).toHaveBeenCalledWith('maracana', expect.anything());
+  mockNavigate.mockClear();
+  await user.press(screen.getByRole('button', { name: /Ver todos/ }));
+  // a tela abriria nos avisos de São Gonçalo, o campus da pessoa
+  expect(mockNavigate).toHaveBeenCalledWith('Agora no campus', {
+    campus: 'maracana',
+  });
+  await unmount();
+
+  // sem aviso, nem a apresentação nem a linha
+  await setup(monday, [], { saved: null, content: visitor });
+  await act(async () => {
+    await mockServer.list.mock.results[0].value;
+    await new Promise<void>(resolve => setTimeout(resolve, 0));
+  });
+  expect(screen.toJSON()).toBeNull();
 });
 
 it('stays out when turned off remotely', async () => {

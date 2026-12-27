@@ -1,9 +1,32 @@
 # No campus: Companhia agora e Agora no campus
 
-As duas funções entre alunos do grupo "No campus" do menu. Só existem onde o app entra como aluno identificado (ver [Dados e armazenamento](dados-e-armazenamento.md#identificação-do-aluno)): no Android instalado pela Play, com a Play Integrity, e no iPhone, com o App Attest. No simulador e num app de fora da loja, elas não aparecem no menu. No iPhone, dependem ainda da configuração do servidor (ver [iOS](ios.md#estado-atual)).
+As duas funções entre alunos do menu. A Companhia agora é da volta do Maracanã; o Agora no campus vale no Maracanã e em São Gonçalo. O que cada aluno vê depende do [campus dele](#o-campus-do-aluno). Só existem onde o app entra como aluno identificado (ver [Dados e armazenamento](dados-e-armazenamento.md#identificação-do-aluno)): no Android instalado pela Play, com a Play Integrity, e no iPhone, com o App Attest. No simulador e num app de fora da loja, elas não aparecem no menu. No iPhone, dependem ainda da configuração do servidor (ver [iOS](ios.md#estado-atual)).
 
 > [!IMPORTANT]
 > Escreva como um calouro falaria. Na faculdade, “chamada” é a lista de presença. Na Companhia agora, use “pedido”, “grupo” e “saída”. Veja o [guia de contribuição](../CONTRIBUTING.md#textos-do-app).
+
+## O campus do aluno
+
+O app mostra o que é do campus de cada um, e a pessoa confirma qual é. O código fica em `src/modules/campus`.
+
+- **O palpite.** Sai do código das disciplinas da grade, que já está no aparelho: `FFP` é São Gonçalo, `FEBF` é Duque de Caxias, `FAT` é Resende. A lista completa está em `domain/campus.ts` e veio do ementário público. Cabo Frio usa as siglas do Maracanã com outro número de departamento (`IBRAG17` é lá, `IBRAG07` é no Maracanã). Vale o campus com mais disciplinas. O app não usa a localização nem consulta o portal outra vez.
+- **A pergunta.** Na primeira vez que a grade carrega, uma folha pergunta "Você estuda em São Gonçalo?". "Outro campus" abre a lista. Com empate ou sem disciplinas, a lista abre direto, sem nada marcado.
+- **Sem resposta.** Quem fecha a folha fica com o palpite. Sem palpite, o Início não mostra nada de campus nenhum, e o app pergunta quando a grade der um.
+- **As novidades.** A folha "Funcionalidades exclusivas" abre depois da pergunta e só lista o que existe no campus da pessoa (`campuses`, em `src/features/AppInfoModal/info.ts`).
+- **Trocar.** O campus fica no menu, abaixo da matrícula. O app nunca troca sozinho: se o período inteiro (duas disciplinas ou mais) for em outro lugar, ele pergunta de novo, uma vez por campus recusado.
+- **Aula em outro campus.** O local que o portal escreve vale mais que o código da disciplina. O cartão da aula diz onde é ("FFP · São Gonçalo"), e só uma sala do Maracanã leva ao mapa.
+
+| Campus                                                 | No Início                                            | No menu                                                               |
+| ------------------------------------------------------ | ---------------------------------------------------- | --------------------------------------------------------------------- |
+| Maracanã (com Vila Isabel e Fonseca Teles)             | Companhia agora e Agora no campus                    | Tudo em "No campus"                                                   |
+| São Gonçalo                                            | Os avisos de lá, só quando há                        | Agora no campus em "No campus"; a Companhia e o Mapa em "No Maracanã" |
+| Zona Oeste e Nova Friburgo                             | O horário do [bandejão](aviso-remoto.md#restaurants) | O que só existe no Maracanã fica em "No Maracanã"                     |
+| Resende, Duque de Caxias, Cabo Frio, Petrópolis e Lapa | Nada de campus                                       | O que só existe no Maracanã fica em "No Maracanã"                     |
+
+Quem é de outro campus e tem aula no Maracanã vê a Companhia e os avisos de lá nesses dias, sem a apresentação nem a linha de quando não há avisos.
+
+> [!NOTE]
+> Só entra aqui o que a UERJ publica ou o que alguém de lá confirmou. Sem o horário do bandejão, o app não mostra bandejão: não estima nem pergunta ao aluno.
 
 ## Companhia agora
 
@@ -54,7 +77,11 @@ Quem está no campus informa a situação do bandejão, dos elevadores, da energ
   - níveis: Chegando, Na área, Olho no campus, Guia do campus e Lenda do Pavilhão;
   - "Você ajudou" mostra o nível, a semana (quantas vezes alguém viu um aviso do aluno), os avisos de hoje e as conquistas. Ninguém vê os pontos de ninguém.
 - **Comunidade:** o campus somado, sem ninguém: a semana e o mês (o atual e o anterior), com os problemas que mais se repetem (só avisos confirmados) e "Compartilhar o resumo" em texto, para o CA e o DCE levarem números à administração.
-- **No Início.** O período de presença provável vai de uma hora antes da primeira aula do dia no Maracanã até meia hora depois da última. Aulas em outro campus ou virtuais não contam; uma aula sem sala informada conta. Nesse período o cartão do bandejão ganha destaque das 10h45 às 14h30 e das 16h45 às 20h, pelo relógio do aparelho. Essas janelas organizam o Início, sem afirmar o horário de funcionamento do RU. Pedidos ativos também podem manter o cartão à vista.
+- **Em São Gonçalo.** Os avisos de lá têm lista própria e não se misturam com os do Maracanã. A tela abre no campus do aluno, e o filtro no topo troca entre os dois.
+  - Dá para avisar do bandejão, da luz, do Wi-Fi e dos banheiros. O lugar é o bloco (A, B ou C) ou o campus todo, sem o andar, porque a planta de lá ainda não foi conferida.
+  - Não há elevadores, mapa, medição de espera, "Pedir atualização" nem "Me avise": eles dependem dos lugares do Maracanã. A confirmação, os pontos e a moderação são os mesmos.
+  - No Início, os avisos aparecem no dia de aula lá, só os confirmados e os do próprio aluno. Sem nenhum, a seção some.
+- **No Início.** O período de presença provável vai de uma hora antes da primeira aula do dia no Maracanã até meia hora depois da última. Aulas em outro campus ou virtuais não contam; uma aula sem sala informada conta se a disciplina for do Maracanã. Nesse período o cartão do bandejão ganha destaque das 10h45 às 14h30 e das 16h45 às 20h, pelo relógio do aparelho. Essas janelas organizam o Início, sem afirmar o horário de funcionamento do RU. Pedidos ativos também podem manter o cartão à vista.
 - **Sem internet.** A última lista pode ser restaurada por até 30 minutos, separada por conta e sem incluir pedidos, alertas pessoais ou medições. A tela informa o horário da consulta. Envios ficam indisponíveis até a reconexão.
 - **No celular.** A preferência fica em Notificações. A primeira visita ou um pedido permite ao aparelho acompanhar o campus. Se falta a permissão de notificações, o app a pede logo depois de o servidor aceitar o pedido ou o alerta. O pedido vale mesmo sem ela, e a tela só promete um aviso quando ele pode chegar; senão, diz que o resultado aparece no app. Perguntas sobre um aviso no caminho se limitam a três por dia e uma por aviso. O aluno também pode receber confirmações, agradecimentos e mudança de nível.
   - **No Android.** O WorkManager verifica a cada 15 minutos, fora das 22h às 7h. O modo `campus-follow` acrescenta verificações durante os pedidos e alertas temporários. O sistema pode adiá-las e o app ignora alertas vencidos.

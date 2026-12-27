@@ -30,6 +30,7 @@ import {
   GREETING_TEXT,
   limitText,
   SECTION_TEXT,
+  type SectionTexts,
 } from '@root/modules/home/presentation/homeLayoutText';
 
 const Lede = styled(Text)`
@@ -66,6 +67,8 @@ type Props = {
   layout: HomeLayout;
   /** As seções que este aparelho tem (sem a sessão de aluno, sem a Companhia). */
   available: readonly HomeSectionId[];
+  /** Os textos das seções no campus da pessoa. */
+  texts?: SectionTexts;
   onChange: (update: (current: HomeLayout) => HomeLayout) => void;
   onReset: () => void;
 };
@@ -80,6 +83,7 @@ export function HomeLayoutSheet({
   onClose,
   layout,
   available,
+  texts = SECTION_TEXT,
   onChange,
   onReset,
 }: Props) {
@@ -105,7 +109,7 @@ export function HomeLayoutSheet({
     if (timer.current) clearTimeout(timer.current);
     timer.current = setTimeout(() => setMoved(null), MOVED_MS);
     AccessibilityInfo.announceForAccessibility(
-      `${SECTION_TEXT[id].title}: posição ${position + 1} de ${listed.length}`,
+      `${texts[id].title}: posição ${position + 1} de ${listed.length}`,
     );
   };
 
@@ -138,7 +142,7 @@ export function HomeLayoutSheet({
         </Label>
         <List>
           {listed.map((id, index) => {
-            const text = SECTION_TEXT[id];
+            const text = texts[id];
             const on = isSectionVisible(layout, id);
             return (
               <ListRow

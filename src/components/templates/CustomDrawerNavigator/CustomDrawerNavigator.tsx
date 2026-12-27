@@ -26,6 +26,9 @@ import {
   SUBJECT_ROUTES,
   SUBJECTS_TITLE,
 } from '@features/SubjectTabs/subjectRoutes';
+import type { CampusId } from '@root/modules/campus/domain/campus';
+import { useCampus } from '@root/modules/campus/presentation/useCampus';
+import { hasNotices } from '@root/modules/campus-now/domain/campusNow';
 import { InviteSheet } from '@root/modules/delivery/presentation/InviteSheet';
 import {
   appInvite,
@@ -47,6 +50,7 @@ import {
 } from '@components/ui';
 import type { IconName } from '@components/ui';
 
+import { CampusPicker } from './CampusPicker';
 import {
   Bottom,
   Container,
@@ -81,22 +85,45 @@ type NavGroup = {
   items: NavItem[];
 };
 
+const CAMPUS_NOW: NavItem = { route: 'Agora no campus', icon: 'campaign' };
+const BOARD: NavItem = {
+  route: 'Mural de Mensagens',
+  icon: 'forum',
+  label: 'Mural da turma',
+};
+/** Só existem no Maracanã: a volta em grupo e o mapa. */
+const MARACANA_ONLY: NavItem[] = [
+  { route: 'Companhia agora', icon: 'groups' },
+  { route: 'Mapa', icon: 'location_on' },
+];
+
+/**
+ * O dia no campus. Para quem estuda fora do Maracanã, o que só existe lá vai
+ * para um grupo com esse nome, e o mural da turma fica no campus da pessoa.
+ */
+function campusGroups(campus: CampusId | null): NavGroup[] {
+  if (!campus || campus === 'maracana')
+    return [
+      { label: 'No campus', items: [CAMPUS_NOW, ...MARACANA_ONLY, BOARD] },
+    ];
+  const notices = hasNotices(campus);
+  return [
+    { label: 'No campus', items: notices ? [CAMPUS_NOW, BOARD] : [BOARD] },
+    {
+      label: 'No Maracanã',
+      items: notices ? MARACANA_ONLY : [CAMPUS_NOW, ...MARACANA_ONLY],
+    },
+  ];
+}
+
 /**
  * O menu pelo que o aluno faz, não pela origem da tela (Aluno Online ou app):
  * o Início sozinho no topo, o dia no campus, o curso e a inscrição. Rotas sem
  * entrada aqui vão para o fim, junto de Notificações e Sobre.
  */
-const NAV: NavGroup[] = [
+const navFor = (campus: CampusId | null): NavGroup[] => [
   { label: null, items: [{ route: 'Início', icon: 'home' }] },
-  {
-    label: 'No campus',
-    items: [
-      { route: 'Agora no campus', icon: 'campaign' },
-      { route: 'Companhia agora', icon: 'groups' },
-      { route: 'Mapa', icon: 'location_on' },
-      { route: 'Mural de Mensagens', icon: 'forum', label: 'Mural da turma' },
-    ],
-  },
+  ...campusGroups(campus),
   {
     label: 'Meu curso',
     items: [
@@ -136,7 +163,7 @@ const NAV: NavGroup[] = [
 
 const HIDDEN_ROUTES = ['Login', 'Loading', 'Informações da Disciplina'];
 const covered = (item: NavItem) => item.routes ?? [item.route];
-const KNOWN = new Set(NAV.flatMap(g => g.items.flatMap(covered)));
+const KNOWN = new Set(navFor(null).flatMap(g => g.items.flatMap(covered)));
 
 export const DrawerNavigator = ({
   state,
@@ -149,6 +176,7 @@ export const DrawerNavigator = ({
   const { account } = useIdentity();
   const disabledRoutes = useDisabledRoutes();
   const { preference } = useThemePreference();
+  const { campus } = useCampus();
   const [themeSheetOpen, setThemeSheetOpen] = useState(false);
   // indicar o app fica no pé do menu, sempre à vista, só onde há loja
   const canInvite = useCanInvite();
@@ -166,18 +194,19 @@ export const DrawerNavigator = ({
     const extras: NavItem[] = routeNames
       .filter(name => !KNOWN.has(name) && !HIDDEN_ROUTES.includes(name))
       .map(name => ({ route: name, icon: 'chevron_right' }));
-    const last = NAV.length - 1;
-    return NAV.map((group, index) => ({
-      ...group,
-      items: [
-        ...(index === last ? extras : []),
-        ...group.items.flatMap(item => {
-          const routes = covered(item).filter(name => available.has(name));
-          return routes.length ? [{ ...item, routes }] : [];
-        }),
-      ],
-    })).filter(group => group.items.length > 0);
-  }, [routeNames]);
+    return navFor(campus)
+      .map((group, index, nav) => ({
+        ...group,
+        items: [
+          ...(index === nav.length - 1 ? extras : []),
+          ...group.items.flatMap(item => {
+            const routes = covered(item).filter(name => available.has(name));
+            return routes.length ? [{ ...item, routes }] : [];
+          }),
+        ],
+      }))
+      .filter(group => group.items.length > 0);
+  }, [routeNames, campus]);
 
   // o item aceso (Disciplinas fica aceso em qualquer uma das abas)
   const activeKey = groups
@@ -242,6 +271,7 @@ export const DrawerNavigator = ({
               ? 'Conta de demonstração'
               : `Matrícula ${account!.matricula}`}
           </Text>
+          <CampusPicker />
         </UserText>
       </User>
 

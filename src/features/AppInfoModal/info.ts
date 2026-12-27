@@ -1,4 +1,6 @@
 import type { IconName } from '@components/ui';
+import type { CampusId } from '@root/modules/campus/domain/campus';
+import { NOTICE_CAMPUSES } from '@root/modules/campus-now/domain/campusNow';
 
 /** Preferência da conta com a última versão cuja folha foi vista. */
 export const APP_INFO_VERSION_KEY = 'app-info-version';
@@ -10,14 +12,18 @@ export const APP_INFO = [
     isNew: true,
     // como a Companhia, depende da sessão de aluno (Play ou App Attest)
     needsCompanion: true,
+    campuses: NOTICE_CAMPUSES,
     description:
       'Elevador parado, fila do bandejão, falta de luz ou Wi-Fi fora: quem está no lugar avisa em dois toques, e quem vai passar por lá confirma ou diz que acabou. O app pergunta "ainda está lá?" pelo caminho da sua próxima aula.',
+    saoGoncalo:
+      'Fila do bandejão, falta de luz ou Wi-Fi fora: quem está no lugar avisa em dois toques, e quem vai passar por lá confirma ou diz que acabou.',
   },
   {
     title: 'Companhia agora',
     icon: 'groups',
     isNew: true,
     needsCompanion: true,
+    campuses: ['maracana'],
     description:
       'Combine a volta até a Estação Maracanã ou o ponto de ônibus com um toque. Só quem entra no grupo vê seu primeiro nome.',
   },
@@ -78,7 +84,11 @@ export const APP_INFO = [
   needsNotifications?: boolean;
   /** Só onde há a Companhia agora (o app entra como aluno). */
   needsCompanion?: boolean;
+  /** Só para quem é destes campi (ou ainda não disse o seu). */
+  campuses?: readonly CampusId[];
   description: string;
   /** A descrição sem a verificação no portal (no iPhone, só os lembretes). */
   remindersOnly?: string;
+  /** A descrição de São Gonçalo, onde não há aviso de elevador. */
+  saoGoncalo?: string;
 }[];

@@ -28,6 +28,8 @@ import {
   type HowItWorksItem,
 } from '@features/HowItWorks/HowItWorksSheet';
 import { useSchedule } from '@root/modules/academics/presentation/queries';
+import { maracanaClasses } from '@root/modules/campus/domain/presence';
+import { useCampus } from '@root/modules/campus/presentation/useCampus';
 import { isCurrent } from '@root/modules/companion/domain/companion';
 import {
   canAnswer,
@@ -106,7 +108,11 @@ function DeparturePage({
 }) {
   const navigation = useNavigation();
   const schedule = useSchedule().data;
-  const { slots } = departureOptions(freeWindow(schedule ?? [], now), now);
+  const { campus } = useCampus();
+  const { slots } = departureOptions(
+    freeWindow(maracanaClasses(schedule ?? [], campus), now),
+    now,
+  );
   const controller = useDeparture(now);
   const { query, departure } = controller;
   const afterWalk =

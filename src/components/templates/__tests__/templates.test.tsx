@@ -14,7 +14,11 @@ import {
 } from 'react-native-keyboard-controller';
 
 import { ThemePreferences } from '@root/modules/appearance/application/ThemePreferences';
-import { renderWithProviders } from '@root/test-utils/render';
+import { academicKeys } from '@root/modules/academics/presentation/queryKeys';
+import {
+  createTestQueryClient,
+  renderWithProviders,
+} from '@root/test-utils/render';
 import { BottomSheet, Button, Text, TextField } from '@components/ui';
 import { ScreenPanel } from '../ScreenPanel';
 import { Header } from '../Header';
@@ -31,6 +35,9 @@ let mockAccount: {
   demo?: true;
 } | null;
 let mockBottomInset = 0;
+/** O campus salvo no aparelho; `null`: a pessoa ainda não respondeu. */
+let mockCampus: { campus: string; declined: string[] } | null;
+const mockSaveCampus = jest.fn(async () => undefined);
 const mockNativeAppearance = { apply: jest.fn() };
 const mockSavedTheme = new Map<string, unknown>();
 let mockAppearance: ThemePreferences;
@@ -41,6 +48,8 @@ beforeEach(() => {
     matricula: '209912345678',
     period: '2026.2',
   };
+  mockCampus = null;
+  mockSaveCampus.mockClear();
   mockSavedTheme.clear();
   mockAppearance = new ThemePreferences({
     store: {
@@ -77,6 +86,10 @@ jest.mock('@root/app/providers/AppServicesProvider', () => ({
   useAppServices: () => ({
     identity: { signOut: mockSignOut },
     appearance: mockAppearance,
+    preferences: {
+      read: async () => mockCampus,
+      write: mockSaveCampus,
+    },
   }),
 }));
 jest.mock('@services/rootNavigation', () => ({
@@ -293,6 +306,7 @@ it('lists the routes in groups, navigates and signs out from the drawer', async 
         navigation,
       } as any)}
     />,
+    { queryClient: createTestQueryClient() },
   );
   // as iniciais do avatar são decorativas: o nome vem logo ao lado
   expect(
@@ -334,6 +348,118 @@ it('lists the routes in groups, navigates and signs out from the drawer', async 
   expect(mockSignOut).toHaveBeenCalled();
 });
 
+describe('the campus in the drawer', () => {
+  const routeNames = [
+    'Início',
+    'Agora no campus',
+    'Companhia agora',
+    'Mapa',
+    'Mural de Mensagens',
+    'Sobre',
+  ];
+  const queryClient = createTestQueryClient();
+  beforeEach(() => queryClient.clear());
+  const openDrawer = () =>
+    renderWithProviders(
+      <DrawerNavigator
+        {...({
+          state: { routeNames, index: 0 },
+          navigation: { navigate: jest.fn(), closeDrawer: jest.fn() },
+        } as any)}
+      />,
+      { queryClient },
+    );
+  /** Os títulos dos grupos e os itens, na ordem da tela. */
+  const menu = () =>
+    screen.container
+      .queryAll(
+        node =>
+          node.props.accessibilityRole === 'header' ||
+          node.props.accessibilityRole === 'menuitem',
+      )
+      .map(node => node.props.accessibilityLabel);
+
+  it.each([
+    [
+      null,
+      [
+        'No campus',
+        'Agora no campus',
+        'Companhia agora',
+        'Mapa',
+        'Mural da turma',
+      ],
+    ],
+    [
+      'maracana',
+      [
+        'No campus',
+        'Agora no campus',
+        'Companhia agora',
+        'Mapa',
+        'Mural da turma',
+      ],
+    ],
+    [
+      'sao-goncalo',
+      [
+        'No campus',
+        'Agora no campus',
+        'Mural da turma',
+        'No Maracanã',
+        'Companhia agora',
+        'Mapa',
+      ],
+    ],
+    [
+      'resende',
+      [
+        'No campus',
+        'Mural da turma',
+        'No Maracanã',
+        'Agora no campus',
+        'Companhia agora',
+        'Mapa',
+      ],
+    ],
+  ])('groups what belongs to the campus of %s', async (campus, expected) => {
+    mockCampus = campus ? { campus, declined: [] } : null;
+    await openDrawer();
+    await screen.findByRole('button', {
+      name: campus ? /^Campus: / : 'Escolher campus',
+    });
+    expect(menu()).toEqual(['Início', ...expected, 'Sobre']);
+  });
+
+  it('changes the campus at once, and saves it', async () => {
+    mockCampus = { campus: 'maracana', declined: [] };
+    // a grade já salva diz que o palpite recusado era São Gonçalo
+    queryClient.setQueryData(academicKeys.resource('s', '2026.2', 'schedule'), [
+      { subject_id: 'FFP04-09757' },
+      { subject_id: 'FFP04-09758' },
+    ]);
+    await openDrawer();
+    const user = userEvent.setup();
+    await user.press(
+      await screen.findByRole('button', { name: 'Campus: Maracanã' }),
+    );
+    expect(screen.getByRole('header', { name: 'Campus' })).toBeOnTheScreen();
+    expect(screen.getAllByRole('radio')).toHaveLength(9);
+    expect(screen.getByRole('radio', { name: /^Maracanã/ })).toBeChecked();
+    await user.press(screen.getByRole('radio', { name: 'Resende' }));
+    expect(
+      await screen.findByRole('button', { name: 'Campus: Resende' }),
+    ).toBeOnTheScreen();
+    expect(
+      screen.getByRole('header', { name: 'No Maracanã' }),
+    ).toBeOnTheScreen();
+    expect(mockSaveCampus).toHaveBeenCalledWith('s', 'campus', {
+      campus: 'resende',
+      declined: ['sao-goncalo'],
+    });
+  });
+});
+
 it('names the demonstration account instead of its matricula', async () => {
   mockAccount = { ...mockAccount!, matricula: '123456', demo: true };
   await renderWithProviders(
@@ -343,6 +469,7 @@ it('names the demonstration account instead of its matricula', async () => {
         navigation: { navigate: jest.fn(), closeDrawer: jest.fn() },
       } as any)}
     />,
+    { queryClient: createTestQueryClient() },
   );
   expect(screen.getByText('Conta de demonstração')).toBeOnTheScreen();
   expect(screen.queryByText(/^Matrícula/)).toBeNull();
@@ -355,6 +482,7 @@ it('opens the theme options from the drawer footer and applies the choice', asyn
     <DrawerNavigator
       {...({ state: { routeNames: ['Início'], index: 0 }, navigation } as any)}
     />,
+    { queryClient: createTestQueryClient() },
   );
   const button = screen.getByRole('button', {
     name: 'Tema: Padrão do sistema',
@@ -386,6 +514,7 @@ it('wraps long drawer labels and sizes the highlight to the active item', async 
     <DrawerNavigator
       {...({ state: { routeNames, index: 1 }, navigation } as any)}
     />,
+    { queryClient: createTestQueryClient() },
   );
   // fonte grande: o rótulo quebra em duas linhas em vez de virar reticências
   expect(screen.getByText('Plano até a formatura')).toHaveProp(
@@ -415,6 +544,7 @@ it('keeps Disciplinas lit on any of its tabs, and goes back to the last tab', as
       <DrawerNavigator
         {...({ state: { routeNames, index: 2 }, navigation } as any)}
       />,
+      { queryClient: createTestQueryClient() },
     );
     const subjects = screen.getByRole('menuitem', { name: 'Disciplinas' });
     expect(subjects).toBeSelected();

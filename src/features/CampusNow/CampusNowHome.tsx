@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { useIsFocused, useNavigation } from '@react-navigation/native';
 import styled from 'styled-components/native';
 
@@ -12,8 +12,10 @@ import {
   Text,
   snackbar,
 } from '@components/ui';
+import type { RootDrawerParamList } from '@root/routes';
 import { useAppServices } from '@root/app/providers/AppServicesProvider';
 import type { AttendedClassesSchedule } from '@root/modules/academics/domain/models';
+import type { CampusId } from '@root/modules/campus/domain/campus';
 import {
   isLive,
   type CampusNotice,
@@ -24,7 +26,6 @@ import {
   classSpots,
   nearReason,
   onCampusToday,
-  roomClasses,
 } from '@root/modules/campus-now/domain/nearby';
 import {
   campusNowErrorMessage,
@@ -65,7 +66,14 @@ const Summary = styled(Text)`
 /** Quantos avisos o Início mostra antes de "Ver todos". */
 const HOME_LIMIT = 2;
 
-type Props = { schedule: readonly AttendedClassesSchedule[]; now: Date };
+type CampusNowParams = NonNullable<RootDrawerParamList['Agora no campus']>;
+
+type Props = {
+  schedule: readonly AttendedClassesSchedule[];
+  now: Date;
+  /** O campus da pessoa: quem é de outro só está de passagem no Maracanã. */
+  campus?: CampusId;
+};
 
 /**
  * "Agora no campus" no Início, sempre à vista (quem nunca abriu o menu também
@@ -74,7 +82,9 @@ type Props = { schedule: readonly AttendedClassesSchedule[]; now: Date };
  * os avisos confirmados de agora, os do caminho primeiro; sem aviso, uma
  * linha só ("Sem avisos recentes", com Avisar). Fora do campus ou sem
  * resposta do servidor, a linha diz para que serve, sem prometer nada. Na
- * primeira vez, uma apresentação curta toma o lugar da linha.
+ * primeira vez, uma apresentação curta toma o lugar da linha. Quem é de outro
+ * campus e tem aula no Maracanã hoje vê só o que há de verdade lá, sem a
+ * apresentação nem a linha.
  */
 export function CampusNowHome(props: Props) {
   const { campusNow } = useAppServices();
@@ -84,17 +94,14 @@ export function CampusNowHome(props: Props) {
   return <CampusSlot {...props} />;
 }
 
-function CampusSlot({ schedule, now }: Props) {
+function CampusSlot({ schedule, now, campus = 'maracana' }: Props) {
   const { campusNow } = useAppServices();
   const navigation = useNavigation();
   const focused = useIsFocused();
-  // a grade nova vale também para o "ainda está lá?" do celular
-  const classes = useMemo(() => roomClasses(schedule), [schedule]);
-  useEffect(() => {
-    void campusNow.rememberClasses(classes).catch(() => undefined);
-  }, [campusNow, classes]);
+  const visiting = campus !== 'maracana';
+  const heading = visiting ? 'Agora no Maracanã' : 'Agora no campus';
   const nowMs = now.getTime();
-  const onCampus = onCampusToday(schedule, now);
+  const onCampus = onCampusToday(schedule, now, { home: campus });
   const spots = useMemo(() => classSpots(schedule, now), [schedule, now]);
   const state = useCampusNowState();
   const online = useOnlineStatus();
@@ -108,15 +115,18 @@ function CampusSlot({ schedule, now }: Props) {
   const actions = useCampusActions();
   const [busy, setBusy] = useState<NoticeAnswer | null>(null);
 
-  const open = () => navigation.navigate('Agora no campus');
-  const report = () => navigation.navigate('Agora no campus', { report: true });
+  // a tela abre no campus da pessoa; daqui, sempre nos avisos do Maracanã
+  const go = (params: Omit<CampusNowParams, 'campus'> = {}) =>
+    navigation.navigate('Agora no campus', { ...params, campus: 'maracana' });
+  const open = () => go();
+  const report = () => go({ report: true });
 
   // a apresentação, até o aluno abrir a tela ou dispensar (só depois de ler
   // as escolhas da conta, para não piscar)
   const introducing =
     state.scope !== null && !state.visited && !state.introduced;
   const quiet = (line: 'calm' | 'about') =>
-    introducing ? (
+    visiting ? null : introducing ? (
       <Section
         title="Agora no campus"
         action={<Tag tone="accent" label="Novo" />}
@@ -244,11 +254,10 @@ function CampusSlot({ schedule, now }: Props) {
       onPress={report}
     />
   );
-  const openAlerts = () =>
-    navigation.navigate('Agora no campus', { view: 'alerts' });
+  const openAlerts = () => go({ view: 'alerts' });
   if (meal || change || elevator || live?.watches.length) {
     return (
-      <Section title="Agora no campus" action={trigger}>
+      <Section title={heading} action={trigger}>
         <Stack>
           {disabled ? (
             <Text tone="muted" variant="meta">
@@ -266,12 +275,8 @@ function CampusSlot({ schedule, now }: Props) {
               live={live}
               now={nowMs}
               disabled={disabled}
-              onDetails={item =>
-                navigation.navigate('Agora no campus', { noticeId: item.id })
-              }
-              onWait={() =>
-                navigation.navigate('Agora no campus', { view: 'wait' })
-              }
+              onDetails={item => go({ noticeId: item.id })}
+              onWait={() => go({ view: 'wait' })}
             />
           ) : null}
           {elevator ? (
@@ -320,7 +325,7 @@ function CampusSlot({ schedule, now }: Props) {
   }
   if (ask && !disabled)
     return (
-      <Section title="Agora no campus" action={trigger}>
+      <Section title={heading} action={trigger}>
         <StillThereCard
           notice={ask.notice}
           near={ask.near}
@@ -352,7 +357,7 @@ function CampusSlot({ schedule, now }: Props) {
   const summary = `${shown.length} ${shown.length === 1 ? 'aviso agora' : 'avisos agora'}${helpers ? ` · ${colleagues(helpers)} ${helpers === 1 ? 'ajudou' : 'ajudaram'} hoje` : ''}`;
 
   return (
-    <Section title="Agora no campus" action={trigger}>
+    <Section title={heading} action={trigger}>
       <Summary variant="meta" tone="muted">
         {summary}
       </Summary>

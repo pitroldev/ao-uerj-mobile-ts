@@ -22,6 +22,22 @@ export const UserText = styled.View`
   min-width: 0px;
 `;
 
+/** O seletor do campus, abaixo da matrícula: 36dp, com o toque de 48dp. */
+export const CampusButton = styled.Pressable`
+  align-self: flex-start;
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  min-height: ${({ theme }) => theme.sizes.chip}px;
+  margin-top: 10px;
+  padding: 4px 8px 4px 10px;
+  border-width: ${({ theme }) => theme.borders.hairline}px;
+  border-color: ${({ theme }) => theme.colors.onBrandMuted};
+  border-radius: ${({ theme }) => theme.radii.md}px;
+  border-top-right-radius: 0px;
+`;
+
 /** Navegação rolável com fio superior (".dr-nav"). */
 export const Nav = styled.ScrollView`
   flex: 1;

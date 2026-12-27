@@ -24,7 +24,13 @@ import {
 } from '@root/modules/academics/presentation/queries';
 import { QueryNotice } from '@root/modules/academics/presentation/QueryNotice';
 import { useOnlineStatus } from '@root/modules/academics/presentation/useOnlineStatus';
+import { useRemoteStatus } from '@root/modules/delivery/presentation/DeliveryProvider';
 import { RemoteNotices } from '@root/modules/delivery/presentation/RemoteNotices';
+import {
+  classesAt,
+  maracanaClasses,
+} from '@root/modules/campus/domain/presence';
+import { useCampus } from '@root/modules/campus/presentation/useCampus';
 import { ReminderPrompt } from '@root/modules/notifications/presentation/ReminderPrompt';
 import { useGoodNewsMoment } from '@root/modules/notifications/presentation/useGoodNewsMoment';
 import { toIsoDate } from '@root/modules/attendance/domain/attendance';
@@ -44,7 +50,6 @@ import type {
 import { ScreenPanel } from '@templates/ScreenPanel';
 import { Button, EmptyState, ErrorState, Notice } from '@components/ui';
 
-import { AppInfoModal } from '@features/AppInfoModal';
 import { RIDBoard } from '@features/PartialRID/RIDBoard';
 import { GradeBoard } from '@features/ClassGrades/GradeBoard';
 import { NextClassCard } from '@features/AttendedClassesSchedule/NextClassCard';
@@ -64,14 +69,17 @@ import { UntimedClasses } from '@features/AttendedClassesSchedule/UntimedClasses
 import { ClassCalendarAction } from '@features/ClassCalendar/ClassCalendarAction';
 import { CompanionNow } from '@features/Companion/CompanionNow';
 import { CampusContext } from '@features/CampusNow/CampusContext';
+import { hasNotices } from '@root/modules/campus-now/domain/campusNow';
 import { onCampusToday } from '@root/modules/campus-now/domain/nearby';
-import { CampusNowHome } from '@features/CampusNow/CampusNowHome';
+import { useCampusClasses } from '@root/modules/campus-now/presentation/useCampusNow';
+import { CampusSection } from '@features/CampusNow/CampusSection';
 import { HomeLayoutSheet } from '@features/HomeLayout/HomeLayoutSheet';
 import {
   HOME_SECTIONS,
   visibleSections,
   type HomeSectionId,
 } from '@root/modules/home/domain/homeLayout';
+import { sectionTexts } from '@root/modules/home/presentation/homeLayoutText';
 import { useHomeLayout } from '@root/modules/home/presentation/useHomeLayout';
 import {
   isCurrentPartialRid,
@@ -82,6 +90,7 @@ import { useNow } from '@features/AttendedClassesSchedule/useNow';
 import { HomeBlocked } from './components/HomeBlocked';
 import { HomeGreeting } from './components/HomeGreeting';
 import { HomeHelp } from './components/HomeHelp';
+import { HomePrompts } from './components/HomePrompts';
 import { HomeSkeleton } from './components/HomeSkeleton';
 import { styles } from './Home.styles';
 import { useGradesFocus } from './useGradesFocus';
@@ -173,17 +182,8 @@ export const HomePage = () => {
   const { keys: absenceKeys } = useAttendance();
   const { evaluations } = useEvaluations();
   const { notifications, companion, campusNow } = useAppServices();
-  // sem a sessão de aluno, a Companhia agora e o Agora no campus não existem
-  // neste aparelho
-  const availableSections = useMemo(
-    () =>
-      HOME_SECTIONS.filter(
-        id =>
-          (id !== 'companion' || companion.supported) &&
-          (id !== 'campus' || campusNow.supported),
-      ),
-    [companion.supported, campusNow.supported],
-  );
+  const { campus } = useCampus();
+  const { status: remoteStatus } = useRemoteStatus();
   // "Já fiz" tocado na barra com o app aberto não muda o AppState: a cada
   // minuto do relógio da tela, o Início lê o que o aparelho guardou
   useEffect(() => {
@@ -212,6 +212,27 @@ export const HomePage = () => {
     refetch: ridRefresh,
   } = ridQuery;
   const currentSchedule = scheduleQuery.data ?? [];
+  useCampusClasses(scheduleQuery.data);
+  // sem a sessão de aluno, a Companhia agora e o Agora no campus não existem
+  // neste aparelho. Antes de a pessoa dizer o campus, nada dele aparece; em
+  // outro campus, o que é do Maracanã só entra para quem tem aula lá
+  const restaurant = Boolean(
+    remoteStatus?.restaurants?.some(item => item.campus === campus),
+  );
+  const atMaracana =
+    campus === 'maracana' ||
+    (campus !== null &&
+      classesAt(currentSchedule, 'maracana', campus).length > 0);
+  const availableSections = HOME_SECTIONS.filter(id => {
+    if (id === 'companion') return companion.supported && atMaracana;
+    if (id === 'campus')
+      return (
+        campus !== null &&
+        (restaurant ||
+          (campusNow.supported && (atMaracana || hasNotices(campus))))
+      );
+    return true;
+  });
   const classGrades = gradesQuery.data ?? [];
   // a nota manda: a prova com nota (ou a PF que deixou de existir) sai da
   // semana e da próxima aula; o quadro de notas tem a regra própria
@@ -423,11 +444,14 @@ export const HomePage = () => {
         ) : null;
       case 'companion':
         return isScheduleAvailable ? (
-          <CompanionNow schedule={currentSchedule} now={now} />
+          <CompanionNow
+            schedule={maracanaClasses(currentSchedule, campus)}
+            now={now}
+          />
         ) : null;
       case 'campus':
-        return isScheduleAvailable ? (
-          <CampusNowHome schedule={currentSchedule} now={now} />
+        return isScheduleAvailable && campus ? (
+          <CampusSection schedule={currentSchedule} now={now} campus={campus} />
         ) : null;
       case 'evaluations':
         return isScheduleAvailable ? (
@@ -481,7 +505,7 @@ export const HomePage = () => {
     return (
       <>
         {/* a folha aberta no carregamento não some quando o bloqueio chega */}
-        <AppInfoModal />
+        <HomePrompts schedule={scheduleQuery} />
         <ScreenPanel refreshing={refreshing && !isPaused} onRefresh={onRefresh}>
           <RemoteNotices style={styles.notice} />
           {greeting}
@@ -541,7 +565,7 @@ export const HomePage = () => {
 
   return (
     <>
-      <AppInfoModal />
+      <HomePrompts schedule={scheduleQuery} />
       <ThemeProvider theme={homeTheme}>
         <ScreenPanel
           refreshing={refreshing && !isPaused}
@@ -571,7 +595,8 @@ export const HomePage = () => {
           ) : null}
           <CampusContext
             enabled={
-              sections.includes('campus') && onCampusToday(currentSchedule, now)
+              sections.includes('campus') &&
+              onCampusToday(currentSchedule, now, { home: campus })
             }
             poll={false}
           >
@@ -628,6 +653,7 @@ export const HomePage = () => {
         onClose={closeCustomize}
         layout={homeLayout}
         available={availableSections}
+        texts={sectionTexts(campus, { restaurant })}
         onChange={update => {
           void changeLayout(update);
         }}

@@ -13,6 +13,7 @@ Como cada funcionalidade se comporta, com as regras que o código segue. Serve p
 | Plano até a formatura                          | [Abaixo](#plano-até-a-formatura)                                                                          |
 | Atividades complementares                      | [Abaixo](#atividades-complementares)                                                                      |
 | Aviso de vaga nas turmas lotadas               | [Abaixo](#aviso-de-vaga)                                                                                  |
+| O campus do aluno                              | [No campus](no-campus.md#o-campus-do-aluno)                                                               |
 | Companhia agora e Agora no campus              | [No campus](no-campus.md)                                                                                 |
 | Lembretes, avisos do portal, widgets e atalhos | [Notificações e widget](notificacoes-e-widget.md)                                                         |
 | Emissão de documentos                          | [Emissão de documentos](emissao-de-documentos.md)                                                         |
@@ -98,7 +99,7 @@ O cartão do topo do Início sai da grade salva. Ele se atualiza na virada de ca
 
 No fim do Início, "Personalizar o Início" abre uma folha em que o aluno arruma a tela, e cada toque vale na hora:
 
-- **Seções:** mostrar ou esconder e mudar a ordem da Próxima aula, Companhia agora e Agora no campus (onde existem), Próximas avaliações, Notas e Semana. As setas sobem e descem; o leitor de tela anuncia a nova posição. Com tudo escondido, o Início oferece voltar à folha.
+- **Seções:** mostrar ou esconder e mudar a ordem da Próxima aula, Companhia agora e Agora no campus (onde existem), Próximas avaliações, Notas e Semana. As setas sobem e descem; o leitor de tela anuncia a nova posição. Com tudo escondido, o Início oferece voltar à folha. Fora do Maracanã, a seção do campus tem o nome e o conteúdo do [campus do aluno](no-campus.md#o-campus-do-aluno), e só entra na lista o que existe lá.
 - **Saudação:** "Olá" e a data, só a data ou nenhuma.
 - **Espaçamento:** normal (o espaço do app) ou compacto, com as seções mais juntas.
 - **Detalhes:** o botão "Ver no mapa" da próxima aula e quantas avaliações aparecem no Início (1, 3 ou 5).

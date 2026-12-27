@@ -1,9 +1,10 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useEffectEvent, useState } from 'react';
 import {
   useAppServices,
   useIdentity,
 } from '@root/app/providers/AppServicesProvider';
 import { version } from '@/package.json';
+import { useCampus } from '@root/modules/campus/presentation/useCampus';
 import { useNotificationSettings } from '@root/modules/notifications/presentation/useNotificationSettings';
 import {
   BottomSheet,
@@ -18,13 +19,22 @@ import {
 import { APP_INFO, APP_INFO_VERSION_KEY } from './info';
 import { Description } from './AppInfoModal.styles';
 
+type Props = {
+  /** Espera a vez: outra folha está aberta ou prestes a abrir. */
+  hold?: boolean;
+  onOpen?: () => void;
+  /** A folha terminou de descer. */
+  onClosed?: () => void;
+};
+
 /**
  * Folha "Funcionalidades exclusivas", mostrada uma vez por versão do app:
  * o que o AO UERJ faz além do Aluno Online.
  */
-export const AppInfoModal = () => {
+export const AppInfoModal = ({ hold = false, onOpen, onClosed }: Props) => {
   const { preferences, companion } = useAppServices();
   const { account } = useIdentity();
+  const { campus } = useCampus();
   // sem os avisos no aparelho (sem o módulo nativo) ou com eles desligados
   // pelo aviso remoto
   const { supported, remoteDisabled, backgroundChecks } =
@@ -32,15 +42,22 @@ export const AppInfoModal = () => {
   const items = APP_INFO.filter(
     info =>
       (!info.needsNotifications || (supported && !remoteDisabled)) &&
-      (!info.needsCompanion || companion.supported),
-  ).map(info =>
-    info.remindersOnly && !backgroundChecks
-      ? { ...info, description: info.remindersOnly }
-      : info,
-  );
+      (!info.needsCompanion || companion.supported) &&
+      (!campus || !info.campuses || info.campuses.includes(campus)),
+  ).map(info => ({
+    ...info,
+    description:
+      (!backgroundChecks && info.remindersOnly) ||
+      (campus === 'sao-goncalo' && info.saoGoncalo) ||
+      info.description,
+  }));
   // Conta para a qual a folha foi aberta: trocar de conta já a esconde.
   const [shownFor, setShownFor] = useState<typeof account>(null);
-  const visible = account != null && shownFor === account;
+  const visible = account != null && shownFor === account && !hold;
+  const opened = useEffectEvent(() => onOpen?.());
+  useEffect(() => {
+    if (visible) opened();
+  }, [visible]);
   useEffect(() => {
     let active = true;
     if (account)
@@ -67,6 +84,7 @@ export const AppInfoModal = () => {
     <BottomSheet
       visible={visible}
       onClose={handleClose}
+      onClosed={onClosed}
       title="Funcionalidades exclusivas"
       footer={<Button label="Entendi" onPress={handleClose} />}
     >

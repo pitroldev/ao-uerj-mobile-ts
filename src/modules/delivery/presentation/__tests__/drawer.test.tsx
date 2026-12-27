@@ -2,7 +2,10 @@ import React from 'react';
 import { Share } from 'react-native';
 import { screen, userEvent } from '@testing-library/react-native';
 
-import { renderWithProviders } from '@root/test-utils/render';
+import {
+  createTestQueryClient,
+  renderWithProviders,
+} from '@root/test-utils/render';
 import { DrawerNavigator } from '@root/components/templates/CustomDrawerNavigator';
 import { AppUpdates } from '../../application/AppUpdates';
 import { APP_STATUS_KEY, RemoteStatus } from '../../application/RemoteStatus';
@@ -35,6 +38,7 @@ jest.mock('@root/app/providers/AppServicesProvider', () => ({
     identity: { signOut: jest.fn() },
     // o botão de tema do rodapé só lê a escolha
     appearance: mockAppearance,
+    preferences: { read: async () => null, write: async () => undefined },
   }),
 }));
 const mockAppearance = {
@@ -94,6 +98,7 @@ async function mount({
         } as any)}
       />
     </DeliveryProvider>,
+    { queryClient: createTestQueryClient() },
   );
   return { navigation };
 }
