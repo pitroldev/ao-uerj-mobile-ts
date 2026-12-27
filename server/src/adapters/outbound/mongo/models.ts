@@ -382,11 +382,12 @@ studentSessionSchema.index({ student: 1 });
  * Os avisos de Agora no campus. O lugar fica achatado (`placeType`, bloco,
  * andar, sala, portão). Ficam 70 dias, para o resumo do mês anterior (o
  * índice TTL apaga em `purgeAt`); as consultas de "agora" filtram por
- * `expiresAt`.
+ * `expiresAt`. Sem `campus`, o aviso é do Maracanã.
  */
 const campusNoticeSchema = new mongoose.Schema(
   {
     _id: { required: true, type: String },
+    campus: { default: 'maracana', type: String },
     kind: { required: true, type: String },
     status: { required: true, type: String },
     placeType: { required: true, type: String },

@@ -145,6 +145,63 @@ test('each status asks for its own kind of place, with the floors the block has'
   );
 });
 
+test('São Gonçalo has its own kinds and places, and its place never matches the one of Maracanã', () => {
+  const there = (
+    kind: NoticeRequest['kind'],
+    status: NoticeRequest['status'],
+    place: unknown,
+  ) => {
+    try {
+      return checkNotice({
+        campus: 'sao-goncalo',
+        kind,
+        status,
+        place: place as NoticeRequest['place'],
+      }).place;
+    } catch (err) {
+      return (err as DomainError).code;
+    }
+  };
+  const block = (at: string) => ({ type: 'block', block: at });
+  assert.deepEqual(there('ru', 'no_queue', { type: 'ru', block: 'A' }), {
+    type: 'ru',
+  });
+  assert.deepEqual(there('power', 'no_power', block('C')), block('C'));
+  assert.deepEqual(there('internet', 'wifi_down', { type: 'campus' }), {
+    type: 'campus',
+  });
+  assert.equal(there('power', 'no_power', block('D')), 'invalid_place');
+  assert.equal(there('ru', 'closed', { type: 'campus' }), 'invalid_place');
+  assert.equal(
+    there('power', 'no_power', { type: 'floor', block: 'A', floor: '2' }),
+    'invalid_place',
+  );
+  assert.equal(
+    there('elevators', 'stopped', { type: 'elevators' }),
+    'invalid_request',
+  );
+  assert.equal(
+    there('access', 'gate_closed', { type: 'gate', gate: 'portao-metro' }),
+    'invalid_request',
+  );
+  // e o Maracanã não aceita os lugares de lá
+  assert.throws(
+    () =>
+      checkNotice({
+        kind: 'power',
+        status: 'no_power',
+        place: { type: 'block', block: 'A' },
+      }),
+    DomainError,
+  );
+  assert.equal(placeKey({ type: 'ru' }), 'ru');
+  assert.equal(placeKey({ type: 'ru' }, 'sao-goncalo'), 'sao-goncalo:ru');
+  assert.equal(
+    placeKey({ type: 'block', block: 'A' }, 'sao-goncalo'),
+    'sao-goncalo:block:A',
+  );
+});
+
 test('the levels follow the points, and a "Continua" only pushes the end within 12 hours', () => {
   assert.deepEqual(standing(0), {
     points: 0,
@@ -608,6 +665,64 @@ test('the community has this week and this month or the one before, never older'
   assert.equal(await code(service.community('2026-09')), 'invalid_request');
 });
 
+test('the notices of each campus stay apart: the list, the merge, the day, the numbers and the requests', async () => {
+  const { clock, service } = campus();
+  const there = { ...meal('long_queue'), campus: 'sao-goncalo' as const };
+  // quem esperava notícia do bandejão do Maracanã não recebe a de lá
+  await service.watch('ru', true, ana);
+  const far = await service.report(there, marina);
+  await service.answer(far.notice.id, 'confirm', lucas);
+  assert.equal(far.notice.campus, 'sao-goncalo');
+  assert.equal((await service.live(ana)).watches[0].answeredAt, null);
+  assert.equal(
+    await code(service.watch(far.notice.id, true, bia)),
+    'invalid_request',
+  );
+  // o mesmo aviso no Maracanã é outro
+  const here = await service.report(meal('long_queue'), marina);
+  assert.equal(here.merged, false);
+  assert.equal(here.replaced, null);
+  assert.equal((await service.report(there, bia)).merged, true);
+
+  const ids = async (at?: 'maracana' | 'sao-goncalo') =>
+    (await service.list(ana, at)).notices.map(notice => notice.id);
+  assert.deepEqual(await ids(), [here.notice.id]);
+  assert.deepEqual(await ids('sao-goncalo'), [far.notice.id]);
+
+  // os pontos somam os dois; os avisos de hoje e os números, não
+  const you = await service.you(marina, 'sao-goncalo');
+  assert.equal(you.counts.notices, 2);
+  assert.equal(you.week.notices, 2);
+  assert.deepEqual(
+    you.today.map(notice => notice.id),
+    [far.notice.id],
+  );
+  assert.deepEqual(
+    (await service.you(marina)).today.map(notice => notice.id),
+    [here.notice.id],
+  );
+  clock.advance(MINUTE);
+  const numbers = await service.community(null, 'sao-goncalo');
+  assert.equal(numbers.week.answers, 2);
+  assert.equal(numbers.month.notices, 1);
+  assert.equal((await service.community(null)).month.notices, 0);
+
+  // a moderação vê os dois, e a semana dela soma os dois
+  const moderation = await service.moderation();
+  assert.equal(moderation.active, 2);
+  assert.equal(moderation.week.notices, 2);
+  assert.equal(moderation.week.answers, 2);
+  assert.deepEqual(
+    moderation.places
+      .map(place => [place.campus, place.notices] as const)
+      .sort(([a], [b]) => a.localeCompare(b)),
+    [
+      ['maracana', 1],
+      ['sao-goncalo', 1],
+    ],
+  );
+});
+
 test('a banned student loses the notices that are still on, and the campus has a ceiling', async () => {
   const { memory, service } = campus();
   const posted = await service.report(lift(), marina);
@@ -892,6 +1007,76 @@ test('two students post, confirm, thank, see and read their week over HTTP', asy
   assert.equal(ended.body.notice.state, 'ended');
   const later = await call('GET', BASE, { headers: lucasIn.headers });
   assert.equal(later.body.notices.length, 0);
+});
+
+test('São Gonçalo has its own routes, and the ones of Maracanã never carry its notices', async () => {
+  const { call, signIn, adminSignIn } = await serve();
+  const { headers } = await signIn('201810012345', 'MARINA COSTA');
+  const peer = await signIn('201910054321', 'LUCAS SOUZA');
+  const THERE = `${BASE}/sao-goncalo`;
+  assert.equal((await call('GET', THERE)).status, 401);
+  assert.equal((await call('GET', `${BASE}/resende`, { headers })).status, 404);
+
+  const wifi = {
+    kind: 'internet',
+    status: 'wifi_down',
+    place: { type: 'block', block: 'A' },
+  };
+  const posted = await call('POST', `${THERE}/notices`, {
+    headers,
+    json: wifi,
+  });
+  assert.equal(posted.status, 201);
+  assert.equal(posted.body.notice.campus, 'sao-goncalo');
+  assert.deepEqual(posted.body.notice.place, { type: 'block', block: 'A' });
+  // cada caminho só conhece os lugares do campus dele
+  for (const [path, json] of [
+    [`${BASE}/notices`, wifi],
+    [`${THERE}/notices`, lift()],
+    [`${THERE}/notices`, { ...wifi, place: { type: 'block', block: 'D' } }],
+  ] as const) {
+    const refused = await call('POST', path, { headers, json });
+    assert.equal(refused.status, 400);
+    assert.equal(refused.body.error, 'invalid_request');
+  }
+
+  // a resposta vai pelo id, no mesmo caminho dos outros avisos
+  const { id } = posted.body.notice;
+  const confirmed = await call('POST', `${BASE}/notices/${id}/answer`, {
+    headers: peer.headers,
+    json: { answer: 'confirm' },
+  });
+  assert.equal(confirmed.body.notice.confirmed, true);
+
+  const list = (await call('GET', THERE, { headers })).body;
+  assert.deepEqual(
+    list.notices.map((notice: { id: string }) => notice.id),
+    [id],
+  );
+  assert.equal('live' in list, false);
+  const you = (await call('GET', `${THERE}/you`, { headers })).body;
+  assert.equal(you.today.length, 1);
+  const numbers = (await call('GET', `${THERE}/community`, { headers })).body;
+  assert.equal(numbers.month.problems[0].block, 'A');
+
+  // os apps que só conhecem o Maracanã não veem nada disso
+  for (const path of [BASE, `${BASE}?live=1`])
+    assert.deepEqual((await call('GET', path, { headers })).body.notices, []);
+  assert.deepEqual(
+    (await call('GET', `${BASE}/you?live=1`, { headers })).body.today,
+    [],
+  );
+  assert.deepEqual(
+    (await call('GET', `${BASE}/community`, { headers })).body.month.problems,
+    [],
+  );
+
+  // o admin diz de que campus é
+  await adminSignIn();
+  const { text } = await call('GET', '/aouerj/admin/agora?aba=noar', {
+    admin: true,
+  });
+  assert.match(text, /Bloco A, São Gonçalo/);
 });
 
 test('the admin tab lists the flagged notices with the reporter and takes them down with the csrf', async () => {

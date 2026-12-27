@@ -56,6 +56,7 @@ import {
   type ContributorChange,
   type DayField,
   type Notice,
+  type NoticeCampus,
 } from './domain.ts';
 import type {
   AnswerRepository,
@@ -315,9 +316,11 @@ export function createCampusNow({
 
   /**
    * O push silencioso, para o celular perguntar "ainda está lá?" com a grade
-   * dele: das 7h às 22h, enquanto houver aviso que vale e está confirmado
-   * (`confirmed`: quem chama já sabe que há), no máximo um a cada meia hora
-   * por aparelho. Em lotes, sem segurar a rodada por um aparelho lento.
+   * dele: das 7h às 22h, enquanto houver aviso do Maracanã que vale e está
+   * confirmado (`confirmed`: quem chama já sabe que há), no máximo um a cada
+   * meia hora por aparelho. Em São Gonçalo o celular não sabe o caminho do
+   * aluno e não pergunta. Em lotes, sem segurar a rodada por um aparelho
+   * lento.
    */
   async function wakeDevices(time: Date, confirmed = false) {
     if (!alerts?.push.wake || isQuietTime(time)) return 0;
@@ -325,7 +328,10 @@ export function createCampusNow({
     const live =
       confirmed ||
       (await activeNotices(time)).some(
-        notice => isActive(notice, time) && isConfirmed(notice),
+        notice =>
+          notice.campus === 'maracana' &&
+          isActive(notice, time) &&
+          isConfirmed(notice),
       );
     if (!live) return 0;
     const since = new Date(time.getTime() - WAKE_INTERVAL_MS);
@@ -480,7 +486,7 @@ export function createCampusNow({
           ALERT_EXPIRY_MS,
           time,
         );
-        await wakeDevices(time, true);
+        if (confirmed.campus === 'maracana') await wakeDevices(time, true);
       });
     }
     const you = await answerPoints(student, time);
@@ -528,12 +534,20 @@ export function createCampusNow({
     };
   }
 
-  async function buildCommunity(month: string, time: Date): Promise<Community> {
+  async function buildCommunity(
+    month: string,
+    campus: NoticeCampus,
+    time: Date,
+  ): Promise<Community> {
     const from = weekStart(time);
     const range = monthRange(month);
+    const created = async (since: Date, until: Date) =>
+      (await notices.listCreated(since, until)).filter(
+        notice => notice.campus === campus,
+      );
     const [week, inMonth] = await Promise.all([
-      notices.listCreated(startOfDay(from), time),
-      notices.listCreated(
+      created(startOfDay(from), time),
+      created(
         range.from,
         new Date(Math.min(range.to.getTime(), time.getTime())),
       ),
@@ -548,7 +562,7 @@ export function createCampusNow({
     };
   }
 
-  function community(month: string | null) {
+  function community(month: string | null, campus: NoticeCampus) {
     const time = at();
     const current = monthOf(time);
     const wanted = month ?? current;
@@ -556,13 +570,17 @@ export function createCampusNow({
       throw new InvalidInputError(
         'month must be the current month or the previous one',
       );
-    const entry = communities.get(wanted);
+    const cacheKey = `${campus}:${wanted}`;
+    const entry = communities.get(cacheKey);
     if (entry && time.getTime() - entry.at < communityCacheMs)
       return entry.value;
-    const fresh = { value: buildCommunity(wanted, time), at: time.getTime() };
-    communities.set(wanted, fresh);
+    const fresh = {
+      value: buildCommunity(wanted, campus, time),
+      at: time.getTime(),
+    };
+    communities.set(cacheKey, fresh);
     fresh.value.catch(() => {
-      if (communities.get(wanted) === fresh) communities.delete(wanted);
+      if (communities.get(cacheKey) === fresh) communities.delete(cacheKey);
     });
     return fresh.value;
   }
@@ -572,7 +590,7 @@ export function createCampusNow({
     watch: (source, enabled, { studentId }) =>
       extra.watch(studentId, source, enabled, at()),
     wait: ({ studentId }, command) => extra.wait(studentId, now(), command),
-    async list({ studentId }: StudentActor) {
+    async list({ studentId }: StudentActor, campus = 'maracana') {
       const time = at();
       const [all, contributor, helped] = await Promise.all([
         activeNotices(time),
@@ -580,7 +598,7 @@ export function createCampusNow({
         helpersToday(time),
       ]);
       const live = all
-        .filter(notice => isActive(notice, time))
+        .filter(notice => notice.campus === campus && isActive(notice, time))
         .sort((a, b) => earlier(b, a));
       const mine = await answers.forStudent(
         studentId,
@@ -603,7 +621,7 @@ export function createCampusNow({
       const checked = checkNotice(request);
       if (retired.has(checked.status))
         throw new InvalidInputError('This notice is no longer available');
-      const key = placeKey(checked.place);
+      const key = placeKey(checked.place, checked.campus);
       const same = await notices.listActiveAt(checked.kind, key, time);
       const identical = same
         .filter(notice => notice.status === checked.status)
@@ -662,7 +680,8 @@ export function createCampusNow({
         time,
       );
       // o aviso de quem é de confiança já vale para todos: os iPhones acordam
-      if (notice.trusted) later(() => wakeDevices(time, true));
+      if (notice.trusted && notice.campus === 'maracana')
+        later(() => wakeDevices(time, true));
       return {
         notice: noticeView(notice, studentId, null, time),
         merged: false,
@@ -809,7 +828,7 @@ export function createCampusNow({
         await contributors.add(reporter, { viewsReceived: views });
     },
 
-    async you({ studentId }) {
+    async you({ studentId }, campus = 'maracana') {
       const time = at();
       const today = saoPaulo(time).day;
       const [contributor, mine] = await Promise.all([
@@ -833,13 +852,17 @@ export function createCampusNow({
           thanks: counted.reduce((sum, notice) => sum + notice.thanks, 0),
         },
         today: mine
-          .filter(notice => saoPaulo(notice.createdAt).day === today)
+          .filter(
+            notice =>
+              notice.campus === campus &&
+              saoPaulo(notice.createdAt).day === today,
+          )
           .sort((a, b) => earlier(b, a))
           .map(notice => noticeView(notice, studentId, null, time)),
       };
     },
 
-    community: async month => community(month),
+    community: async (month, campus = 'maracana') => community(month, campus),
 
     async dropStudent(studentId) {
       const time = at();
@@ -888,13 +911,17 @@ export function createCampusNow({
       const time = at();
       const since = new Date(time.getTime() - FLAGGED_WINDOW_MS);
       const window = reviewDays(time);
-      const [flagged, recent, live, numbers, created] = await Promise.all([
+      const [flagged, recent, live, created] = await Promise.all([
         notices.listFlagged(since, MODERATION_PAGE),
         notices.listRecent(RECENT_PAGE + MODERATION_PAGE),
         notices.listActive(time),
-        community(null),
         notices.listCreated(startOfDay(window[0]), time),
       ]);
+      // a semana cabe nos dias dos números, que já vieram do banco
+      const monday = weekStart(time);
+      const week = created.filter(
+        notice => notice.createdAt >= startOfDay(monday),
+      );
       const shown = new Set(flagged.map(notice => notice.id));
       const perDay = window.map(day => ({
         day,
@@ -904,7 +931,7 @@ export function createCampusNow({
       const byDay = new Map(perDay.map(entry => [entry.day, entry]));
       const places = new Map<
         string,
-        { place: Notice['place']; notices: number }
+        Pick<Notice, 'campus' | 'place'> & { notices: number }
       >();
       for (const notice of created) {
         const entry = byDay.get(saoPaulo(notice.createdAt).day);
@@ -914,7 +941,12 @@ export function createCampusNow({
         }
         const place = places.get(notice.placeKey);
         if (place) place.notices += 1;
-        else places.set(notice.placeKey, { place: notice.place, notices: 1 });
+        else
+          places.set(notice.placeKey, {
+            campus: notice.campus,
+            place: notice.place,
+            notices: 1,
+          });
       }
       const valid = live
         .filter(notice => isActive(notice, time))
@@ -926,7 +958,7 @@ export function createCampusNow({
           .slice(0, RECENT_PAGE),
         active: valid.length,
         live: valid,
-        week: numbers.week,
+        week: { from: monday, ...weekSummary(week) },
         days: perDay,
         places: [...places.values()].sort((a, b) => b.notices - a.notices),
       };

@@ -506,6 +506,15 @@ export type DepartureEventRequest = {
  * listas fechadas. Os outros alunos não veem quem avisou; a moderação vê.
  * Os horários vão em ISO 8601.
  *
+ * Os caminhos abaixo são os do Maracanã. São Gonçalo tem os dele, com os
+ * mesmos corpos e respostas: `GET /aouerj/v2/campus-now/sao-goncalo` (sem
+ * `live`), `POST …/sao-goncalo/notices`, `GET …/sao-goncalo/you` e `GET
+ * …/sao-goncalo/community`. Lá só valem `ru`, `power`, `internet` e
+ * `restroom`, e o lugar é o bandejão, um bloco (A, B ou C) ou o campus
+ * todo. Responder, agradecer, denunciar e `seen` usam o id do aviso, que
+ * vale nos dois. Um servidor sem São Gonçalo responde 404 `not_found` a
+ * esses caminhos.
+ *
  * Um aviso nasce "novo" e passa a valer para todos (`confirmed`) com a
  * primeira confirmação de outro aluno ou, direto, se quem avisou tem nível 3
  * ou mais. Cada "Continua" empurra o fim; três "Acabou" encerram antes, e o
@@ -560,25 +569,32 @@ export type CampusGate =
   | 'portao-oeste'
   | 'portao-radial';
 
+/** De qual campus é o aviso. */
+export type CampusNoticeCampus = 'maracana' | 'sao-goncalo';
+
 /**
  * Onde: o hall dos elevadores (no bloco C), o bandejão, um portão, um andar
  * de um bloco ou uma sala (o código, como na grade: "6019"). Cada situação
  * pede um tipo de lugar: `elevators` o hall; `ru` o bandejão; `power`,
  * `internet`, `restroom` e `ramp_closed` um andar; `gate_closed` um portão;
- * `room_locked` uma sala.
+ * `room_locked` uma sala. Em São Gonçalo, `power`, `internet` e `restroom`
+ * pedem um bloco (`block`) ou o campus todo (`campus`).
  */
 export type CampusPlace =
   | { type: 'elevators' }
   | { type: 'ru' }
   | { type: 'gate'; gate: CampusGate }
   | { type: 'floor'; block: CampusBlock; floor: CampusFloor }
-  | { type: 'room'; block: CampusBlock; floor: CampusFloor; room: string };
+  | { type: 'room'; block: CampusBlock; floor: CampusFloor; room: string }
+  | { type: 'block'; block: CampusBlock }
+  | { type: 'campus' };
 
 /** `active` na lista; os outros só nos avisos do próprio aluno. */
 export type CampusNoticeState = 'active' | 'ended' | 'expired' | 'removed';
 
 export type CampusNotice = {
   id: string;
+  campus: CampusNoticeCampus;
   kind: CampusNoticeKind;
   status: CampusNoticeStatus;
   place: CampusPlace;
@@ -623,7 +639,7 @@ export type CampusEarned = CampusStanding & { earned: number };
 /**
  * `GET /aouerj/v2/campus-now`: os avisos que valem agora (os novos também),
  * do mais novo ao mais antigo; quantos alunos avisaram ou responderam hoje
- * (dia de São Paulo); e os pontos de quem pergunta.
+ * (dia de São Paulo, os dois campi juntos); e os pontos de quem pergunta.
  */
 export type CampusNowResponse = {
   live?: CampusLive;

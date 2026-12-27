@@ -8,11 +8,15 @@ import { z } from 'zod';
 import {
   BLOCKS,
   GATES,
+  NOTICE_CAMPUSES,
   NOTICE_ID,
   NOTICE_KINDS,
+  SAO_GONCALO_BLOCKS,
   SEEN_LIMIT,
   STATUS_IDS,
   retired,
+  type NoticeCampus,
+  type NoticeRequest,
   type NoticeView,
 } from '../../../../modules/campus-now/domain.ts';
 import type {
@@ -73,11 +77,42 @@ const placeSchema = z.discriminatedUnion(
   },
 );
 
-const noticeSchema = body({
+const saoGoncaloPlaceSchema = z.discriminatedUnion(
+  'type',
+  [
+    z.object({ type: z.literal('ru') }),
+    z.object({
+      type: z.literal('block'),
+      block: enumField('place.block', SAO_GONCALO_BLOCKS),
+    }),
+    z.object({ type: z.literal('campus') }),
+  ],
+  {
+    error: issue =>
+      issue.input === undefined
+        ? 'place is required'
+        : 'place.type must be one of ru, block, campus',
+  },
+);
+
+const noticeFields = {
   kind: enumField('kind', NOTICE_KINDS),
   status: enumField('status', STATUS_IDS),
-  place: placeSchema,
-});
+};
+const noticeSchemas: Record<NoticeCampus, z.ZodType<NoticeRequest>> = {
+  maracana: body({ ...noticeFields, place: placeSchema }),
+  'sao-goncalo': body({ ...noticeFields, place: saoGoncaloPlaceSchema }),
+};
+
+/**
+ * São Gonçalo tem caminho próprio, em vez de um parâmetro: os apps de antes
+ * não recebem lugares que não conhecem, e um servidor de antes responde 404
+ * ao aviso de lá, em vez de guardá-lo como se fosse do Maracanã.
+ */
+const CAMPUS_PATH: Record<NoticeCampus, string> = {
+  maracana: '/campus-now',
+  'sao-goncalo': '/campus-now/sao-goncalo',
+};
 
 const watchSchema = body({
   source: z.union([z.literal('ru'), z.string().regex(NOTICE_ID)]),
@@ -122,6 +157,7 @@ const iso = (date: Date) => date.toISOString();
 function toCampusNotice(view: NoticeView): CampusNotice {
   return {
     id: view.id,
+    campus: view.campus,
     kind: view.kind,
     status: view.status,
     place: view.place,
@@ -185,24 +221,71 @@ export function campusNowRoutes({
 }) {
   const routes = express.Router();
 
-  routes.get('/campus-now', session, withDatabase, async (req, res) => {
-    // As versões anteriores rejeitam a lista inteira ao ler uma situação desconhecida.
-    const current = req.query.live === '1';
-    const [list, live] = await Promise.all([
-      campusNow.list(actor(res)),
-      current ? campusNow.live(actor(res)) : undefined,
-    ]);
-    noStore(res).json({
-      live,
-      notices: list.notices
-        .filter(n =>
-          current ? !retired.has(n.status) : n.status !== 'no_queue',
-        )
-        .map(toCampusNotice),
-      helpersToday: list.helpersToday,
-      you: list.you,
-    } satisfies CampusNowResponse);
-  });
+  for (const campus of NOTICE_CAMPUSES) {
+    const path = CAMPUS_PATH[campus];
+    const main = campus === 'maracana';
+
+    routes.get(path, session, withDatabase, async (req, res) => {
+      // As versões anteriores rejeitam a lista inteira ao ler uma situação
+      // desconhecida; elas só pedem a do Maracanã.
+      const current = !main || req.query.live === '1';
+      const [list, live] = await Promise.all([
+        campusNow.list(actor(res), campus),
+        main && current ? campusNow.live(actor(res)) : undefined,
+      ]);
+      noStore(res).json({
+        live,
+        notices: list.notices
+          .filter(n =>
+            current ? !retired.has(n.status) : n.status !== 'no_queue',
+          )
+          .map(toCampusNotice),
+        helpersToday: list.helpersToday,
+        you: list.you,
+      } satisfies CampusNowResponse);
+    });
+
+    routes.post(
+      `${path}/notices`,
+      session,
+      studentLimit,
+      withDatabase,
+      async (req, res) => {
+        const result = await campusNow.report(
+          { ...parse(noticeSchemas[campus], req.body), campus },
+          actor(res),
+        );
+        noStore(res)
+          .status(201)
+          .json({
+            notice: toCampusNotice(result.notice),
+            merged: result.merged,
+            replaced: result.replaced,
+            you: toEarned(result.you),
+          } satisfies CampusNoticeResultResponse);
+      },
+    );
+
+    routes.get(`${path}/you`, session, withDatabase, async (req, res) => {
+      const summary = await campusNow.you(actor(res), campus);
+      noStore(res).json({
+        you: summary.you,
+        counts: summary.counts,
+        week: summary.week,
+        today: summary.today
+          .filter(
+            n => !main || req.query.live === '1' || n.status !== 'no_queue',
+          )
+          .map(toCampusNotice),
+      } satisfies CampusYouResponse);
+    });
+
+    routes.get(`${path}/community`, session, withDatabase, async (req, res) => {
+      const { month } = parse(monthSchema, req.query);
+      const community = await campusNow.community(month ?? null, campus);
+      noStore(res).json(community satisfies CampusCommunityResponse);
+    });
+  }
 
   routes.post(
     '/campus-now/watch',
@@ -235,27 +318,9 @@ export function campusNowRoutes({
       );
     },
   );
-  routes.post(
-    '/campus-now/notices',
-    session,
-    studentLimit,
-    withDatabase,
-    async (req, res) => {
-      const result = await campusNow.report(
-        parse(noticeSchema, req.body),
-        actor(res),
-      );
-      noStore(res)
-        .status(201)
-        .json({
-          notice: toCampusNotice(result.notice),
-          merged: result.merged,
-          replaced: result.replaced,
-          you: toEarned(result.you),
-        } satisfies CampusNoticeResultResponse);
-    },
-  );
 
+  // responder, agradecer, denunciar e "vistos" vão pelo id do aviso, que
+  // vale nos dois campi
   routes.post(
     '/campus-now/notices/:id/answer',
     session,
@@ -309,29 +374,6 @@ export function campusNowRoutes({
         actor(res),
       );
       noStore(res).json({ status: 'ok' } satisfies OkResponse);
-    },
-  );
-
-  routes.get('/campus-now/you', session, withDatabase, async (req, res) => {
-    const summary = await campusNow.you(actor(res));
-    noStore(res).json({
-      you: summary.you,
-      counts: summary.counts,
-      week: summary.week,
-      today: summary.today
-        .filter(n => req.query.live === '1' || n.status !== 'no_queue')
-        .map(toCampusNotice),
-    } satisfies CampusYouResponse);
-  });
-
-  routes.get(
-    '/campus-now/community',
-    session,
-    withDatabase,
-    async (req, res) => {
-      const { month } = parse(monthSchema, req.query);
-      const community = await campusNow.community(month ?? null);
-      noStore(res).json(community satisfies CampusCommunityResponse);
     },
   );
 

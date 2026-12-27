@@ -121,8 +121,7 @@ const floorText = (floor: string) =>
       ? 'semienterrado'
       : `${floor}º andar`;
 
-/** "Hall dos elevadores, bloco C", "Bloco B, 6º andar", "Sala 6019, bloco B". */
-export function placeText(place: Place): string {
+function spotText(place: Place): string {
   switch (place.type) {
     case 'elevators':
       return 'Hall dos elevadores, bloco C';
@@ -134,7 +133,23 @@ export function placeText(place: Place): string {
       return `Bloco ${place.block}, ${floorText(place.floor)}`;
     case 'room':
       return `Sala ${place.room}, bloco ${place.block}`;
+    case 'block':
+      return `Bloco ${place.block}`;
+    case 'campus':
+      return 'Campus todo';
   }
+}
+
+/**
+ * "Hall dos elevadores, bloco C", "Bloco B, 6º andar", "Sala 6019, bloco B".
+ * O campus só aparece quando não é o Maracanã: "Bloco A, São Gonçalo".
+ */
+export function placeText({
+  campus,
+  place,
+}: Pick<Notice, 'campus' | 'place'>): string {
+  if (campus === 'maracana') return spotText(place);
+  return `${place.type === 'ru' ? 'Bandejão' : spotText(place)}, São Gonçalo`;
 }
 
 const count = (value: number) => value.toLocaleString('pt-BR');
@@ -171,11 +186,11 @@ export const levelName = (level: number) =>
 
 /** O aviso do aluno ganhou a primeira confirmação. */
 export function confirmedText(
-  notice: Pick<Notice, 'kind' | 'status' | 'place'>,
+  notice: Pick<Notice, 'campus' | 'kind' | 'status' | 'place'>,
 ): AlertText {
   return {
     title: 'Seu aviso foi confirmado',
-    body: `${noticeTitle(notice)}: ${placeText(notice.place)}. Agora vale para todo mundo.`,
+    body: `${noticeTitle(notice)}: ${placeText(notice)}. Agora vale para todo mundo.`,
   };
 }
 

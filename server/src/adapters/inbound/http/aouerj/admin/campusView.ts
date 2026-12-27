@@ -124,8 +124,8 @@ export function campusPage(
 
   const meta = (notice: Notice) =>
     !isActive(notice, now)
-      ? `${placeText(notice.place)} · ${notice.removedBy === 'flags' ? `saiu do ar com ${count(notice.flags, 'denúncia', 'denúncias')}` : stateText(notice, now)}`
-      : `${placeText(notice.place)} · ${pending(notice) ? `${count(notice.flags, 'denúncia', 'denúncias')} · ` : ''}some às ${hour(notice.expiresAt)}`;
+      ? `${placeText(notice)} · ${notice.removedBy === 'flags' ? `saiu do ar com ${count(notice.flags, 'denúncia', 'denúncias')}` : stateText(notice, now)}`
+      : `${placeText(notice)} · ${pending(notice) ? `${count(notice.flags, 'denúncia', 'denúncias')} · ` : ''}some às ${hour(notice.expiresAt)}`;
   const lampOf = (notice: Notice) =>
     isActive(notice, now) ? 'on' : pending(notice) ? 'ask' : null;
 
@@ -139,7 +139,7 @@ export function campusPage(
     const left = html`<h1 class="ttl">${noticeTitle(notice)}</h1>
       <div class="sub">
         <span class="tag"
-          >${icon(NOTICE_ICON[notice.kind], true)}${placeText(notice.place)}</span
+          >${icon(NOTICE_ICON[notice.kind], true)}${placeText(notice)}</span
         ><span>avisado às ${hour(notice.createdAt)}</span
         ><span>${stateText(notice, now)}</span>
       </div>
@@ -211,7 +211,7 @@ export function campusPage(
           ${icon(NOTICE_ICON[notice.kind])}${noticeTitle(notice)}
         </div>
         <div class="ac-m">
-          ${placeText(notice.place)} · há ${ago(notice.createdAt, now)}
+          ${placeText(notice)} · há ${ago(notice.createdAt, now)}
         </div>
         <div class="ac-b">
           <span>Continua ${notice.confirmations}</span
@@ -289,7 +289,7 @@ export function campusPage(
       body: html`<h1 class="ttl">${noticeTitle(notice)}</h1>
         <div class="sub">
           <span class="tag"
-            >${icon(NOTICE_ICON[notice.kind], true)}${placeText(notice.place)}</span
+            >${icon(NOTICE_ICON[notice.kind], true)}${placeText(notice)}</span
           ><span>avisado às ${hour(notice.createdAt)}</span
           ><span>${count(notice.flags, 'denúncia', 'denúncias')}</span>
         </div>
@@ -371,7 +371,7 @@ export function campusPage(
         countLine: 'últimos 7 dias, o mais novo primeiro',
         cuts: false,
         body: done.length
-          ? html`${done.map(notice => row({ href: href('feitos', notice.id), selected: notice === selected, lamp: null, title: `${noticeTitle(notice)} · ${placeText(notice.place)}`, meta: decision(notice, now), age: ago(decidedAt(notice), now) }))}`
+          ? html`${done.map(notice => row({ href: href('feitos', notice.id), selected: notice === selected, lamp: null, title: `${noticeTitle(notice)} · ${placeText(notice)}`, meta: decision(notice, now), age: ago(decidedAt(notice), now) }))}`
           : emptyState('history', 'Nada feito nos últimos 7 dias'),
       })}
       ${selected ? donePreview(selected, ids) : emptyPreview('Nada aqui agora')}
@@ -522,7 +522,7 @@ function numbersView(moderation: Moderation, stats: CampusDayStats[]) {
               top.length
                 ? horizontalBars([
                     ...top.map(place => ({
-                      label: placeText(place.place),
+                      label: placeText(place),
                       total: place.notices,
                     })),
                     ...(rest ? [{ label: 'Outros lugares', total: rest }] : []),

@@ -117,6 +117,41 @@ test('the place goes flat into the database and comes back, and the states chang
   assert.equal(await notices.restore(gate.id, now), false);
 });
 
+test('the campus of a notice is kept, and one without it is of Maracanã', async () => {
+  const { models, repositories } = await open();
+  const notices = repositories.campusNotices;
+  const now = new Date();
+  const wifi = (id: string, place: NoticeRequest['place']) =>
+    planNotice(
+      checkNotice({
+        campus: 'sao-goncalo',
+        kind: 'internet',
+        status: 'wifi_down',
+        place,
+      }),
+      { id, reporter: 'marina', level: 1, now },
+    );
+  const block = wifi('CCCCCCCCCCCCCCCC', { type: 'block', block: 'A' });
+  const whole = wifi('DDDDDDDDDDDDDDDD', { type: 'campus' });
+  await notices.create(block);
+  await notices.create(whole);
+  assert.deepEqual(await notices.find(block.id), block);
+  assert.deepEqual(await notices.find(whole.id), whole);
+
+  const old = planNotice(checkNotice(room), {
+    id: 'EEEEEEEEEEEEEEEE',
+    reporter: 'lucas',
+    level: 1,
+    now,
+  });
+  await notices.create(old);
+  await models.campusNotices.updateOne(
+    { _id: old.id },
+    { $unset: { campus: 1 } },
+  );
+  assert.equal((await notices.find(old.id))?.campus, 'maracana');
+});
+
 test('each student answers, thanks, flags and sees a notice once, even at the same time', async () => {
   const { repositories } = await open();
   const answers = repositories.campusAnswers;

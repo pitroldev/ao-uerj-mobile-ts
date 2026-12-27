@@ -5,7 +5,8 @@ import { DomainError, InvalidInputError } from '../../shared/errors.ts';
 /*
  * Agora no campus: avisos curtos dos próprios alunos sobre o campus (a fila
  * dos elevadores, o bandejão, a luz, o Wi-Fi, os banheiros, um portão
- * fechado), que somem sozinhos. Quem está no lugar avisa; quem passa por ali
+ * fechado), que somem sozinhos. Valem no Maracanã e em São Gonçalo, cada
+ * campus com a lista dele. Quem está no lugar avisa; quem passa por ali
  * confirma ("Continua") ou diz que acabou. Não há texto livre: o tipo, a
  * situação e o lugar vêm de listas fechadas, então não há o que moderar além
  * de um aviso falso. Os outros alunos não veem quem avisou; o servidor sabe
@@ -26,7 +27,11 @@ export const NOTICE_KINDS = [
 ] as const;
 export type NoticeKind = (typeof NOTICE_KINDS)[number];
 
-/** O tipo de lugar que cada situação pede. */
+/** Os campi com avisos. */
+export const NOTICE_CAMPUSES = ['maracana', 'sao-goncalo'] as const;
+export type NoticeCampus = (typeof NOTICE_CAMPUSES)[number];
+
+/** O tipo de lugar que cada situação pede no Maracanã. */
 export type PlaceType = 'elevators' | 'ru' | 'gate' | 'floor' | 'room';
 
 /**
@@ -94,6 +99,19 @@ export const GATES = [
 ] as const;
 export type Gate = (typeof GATES)[number];
 
+/**
+ * O que se avisa em São Gonçalo (a FFP): o bandejão, a luz, o Wi-Fi e os
+ * banheiros, nos três blocos de lá. Não há a planta dos andares, então o
+ * lugar é o bloco ou o campus todo.
+ */
+export const SAO_GONCALO_KINDS: readonly NoticeKind[] = [
+  'ru',
+  'power',
+  'internet',
+  'restroom',
+];
+export const SAO_GONCALO_BLOCKS: readonly Block[] = ['A', 'B', 'C'];
+
 /** Térreo e os andares de 1 a 12; o subsolo só existe no bloco F. */
 const FLOORS = ['T', ...Array.from({ length: 12 }, (_, i) => String(i + 1))];
 const floorsOf = (block: Block) => (block === 'F' ? ['SE', ...FLOORS] : FLOORS);
@@ -106,9 +124,14 @@ export type Place =
   | { type: 'ru' }
   | { type: 'gate'; gate: Gate }
   | { type: 'floor'; block: Block; floor: string }
-  | { type: 'room'; block: Block; floor: string; room: string };
+  | { type: 'room'; block: Block; floor: string; room: string }
+  /** Só em São Gonçalo. */
+  | { type: 'block'; block: Block }
+  | { type: 'campus' };
 
 export type NoticeRequest = {
+  /** Sem ele, o Maracanã. */
+  campus?: NoticeCampus;
   kind: NoticeKind;
   status: NoticeStatus;
   place: Place;
@@ -168,10 +191,11 @@ export type RemovedBy = 'flags' | 'moderation' | 'ban';
 /** O aviso como fica guardado. */
 export type Notice = {
   id: string;
+  campus: NoticeCampus;
   kind: NoticeKind;
   status: NoticeStatus;
   place: Place;
-  /** O lugar numa chave ("floor:B:6"), para achar o mesmo aviso. */
+  /** O campus e o lugar numa chave ("floor:B:6"), para achar o mesmo aviso. */
   placeKey: string;
   /** O aluno que avisou (a moderação vê; os outros alunos, não). */
   reporter: string;
@@ -291,55 +315,66 @@ export const NOTICE_ID = /^[A-Za-z0-9_-]{16}$/;
 const invalidPlace = (message: string) =>
   new DomainError('invalid_place', message);
 
+/** O lugar em São Gonçalo: o bandejão, um dos três blocos ou o campus todo. */
+function saoGoncaloPlace(kind: NoticeKind, place: Place): Place {
+  if (!SAO_GONCALO_KINDS.includes(kind))
+    throw new InvalidInputError(`${kind} is not for sao-goncalo`);
+  if (kind === 'ru') {
+    if (place.type === 'ru') return { type: 'ru' };
+    throw invalidPlace('ru needs a place of type ru');
+  }
+  if (place.type === 'campus') return { type: 'campus' };
+  if (place.type !== 'block')
+    throw invalidPlace(`${kind} needs a block or the campus in sao-goncalo`);
+  if (!SAO_GONCALO_BLOCKS.includes(place.block))
+    throw invalidPlace('Unknown block');
+  return { type: 'block', block: place.block };
+}
+
 /**
  * Confere o pedido: a situação é do tipo, e o lugar é do tipo que a
- * situação pede (com o andar que o bloco tem). Devolve o lugar só com os
- * campos dele.
+ * situação pede no campus (com o andar que o bloco tem). Devolve o lugar só
+ * com os campos dele.
  */
-export function checkNotice(request: NoticeRequest): NoticeRequest {
-  const { kind, status, place } = request;
+export function checkNotice(request: NoticeRequest): Required<NoticeRequest> {
+  const { campus = 'maracana', kind, status, place } = request;
   const statuses = STATUSES[kind] as Record<
     string,
     { place: PlaceType; minutes: number }
   >;
   const rule = Object.hasOwn(statuses, status) ? statuses[status] : undefined;
   if (!rule) throw new InvalidInputError(`status ${status} is not for ${kind}`);
+  const checked = (where: Place) => ({ campus, kind, status, place: where });
+  if (campus === 'sao-goncalo') return checked(saoGoncaloPlace(kind, place));
   if (place.type !== rule.place)
     throw invalidPlace(`${kind} ${status} needs a place of type ${rule.place}`);
   switch (place.type) {
     case 'elevators':
     case 'ru':
-      return { kind, status, place: { type: place.type } };
+      return checked({ type: place.type });
     case 'gate':
       if (!GATES.includes(place.gate)) throw invalidPlace('Unknown gate');
-      return { kind, status, place: { type: 'gate', gate: place.gate } };
+      return checked({ type: 'gate', gate: place.gate });
     case 'floor':
     case 'room': {
-      if (!BLOCKS.includes(place.block)) throw invalidPlace('Unknown block');
-      if (!floorsOf(place.block).includes(place.floor))
-        throw invalidPlace(`Block ${place.block} has no floor ${place.floor}`);
+      const { block, floor } = place;
+      if (!BLOCKS.includes(block)) throw invalidPlace('Unknown block');
+      if (!floorsOf(block).includes(floor))
+        throw invalidPlace(`Block ${block} has no floor ${floor}`);
       if (place.type === 'floor')
-        return {
-          kind,
-          status,
-          place: { type: 'floor', block: place.block, floor: place.floor },
-        };
+        return checked({ type: 'floor', block, floor });
       const room = place.room.trim().toUpperCase();
       if (!ROOM.test(room)) throw invalidPlace('The room code is malformed');
-      return {
-        kind,
-        status,
-        place: { type: 'room', block: place.block, floor: place.floor, room },
-      };
+      return checked({ type: 'room', block, floor, room });
     }
   }
 }
 
-/** O lugar numa chave, para achar o mesmo aviso. */
-export function placeKey(place: Place): string {
+function spotKey(place: Place): string {
   switch (place.type) {
     case 'elevators':
     case 'ru':
+    case 'campus':
       return place.type;
     case 'gate':
       return `gate:${place.gate}`;
@@ -347,8 +382,17 @@ export function placeKey(place: Place): string {
       return `floor:${place.block}:${place.floor}`;
     case 'room':
       return `room:${place.block}:${place.room}`;
+    case 'block':
+      return `block:${place.block}`;
   }
 }
+
+/**
+ * O campus e o lugar numa chave, para achar o mesmo aviso. A do Maracanã
+ * vai sem o campus, como nos avisos guardados antes de haver outro.
+ */
+export const placeKey = (place: Place, campus: NoticeCampus = 'maracana') =>
+  campus === 'maracana' ? spotKey(place) : `${campus}:${spotKey(place)}`;
 
 /** Quanto a situação vale, em ms. */
 export function lifetimeMs(kind: NoticeKind, status: NoticeStatus): number {
@@ -371,7 +415,7 @@ export function extendedExpiry(notice: Notice, now: Date): Date {
 
 /** O aviso novo, a partir do pedido já conferido. */
 export function planNotice(
-  request: NoticeRequest,
+  request: Required<NoticeRequest>,
   {
     id,
     reporter,
@@ -382,10 +426,11 @@ export function planNotice(
   const created = now.getTime();
   return {
     id,
+    campus: request.campus,
     kind: request.kind,
     status: request.status,
     place: request.place,
-    placeKey: placeKey(request.place),
+    placeKey: placeKey(request.place, request.campus),
     reporter,
     level,
     trusted: level >= TRUSTED_LEVEL,
@@ -435,6 +480,7 @@ export const earlier = (a: Notice, b: Notice) =>
 /** O aviso como um aluno o vê: os números de todos e o que ele fez. */
 export type NoticeView = {
   id: string;
+  campus: NoticeCampus;
   kind: NoticeKind;
   status: NoticeStatus;
   place: Place;
@@ -463,6 +509,7 @@ export function noticeView(
   const mine = notice.reporter === student;
   return {
     id: notice.id,
+    campus: notice.campus,
     kind: notice.kind,
     status: notice.status,
     place: notice.place,
@@ -623,13 +670,11 @@ export function weekSummary(notices: readonly Notice[]) {
   };
 }
 
-/** A área de um lugar: o bloco (andar ou sala), o portão ou nada. */
-function areaOf(place: Place): { block: Block | null; gate: Gate | null } {
-  if (place.type === 'floor' || place.type === 'room')
-    return { block: place.block, gate: null };
-  if (place.type === 'gate') return { block: null, gate: place.gate };
-  return { block: null, gate: null };
-}
+/** A área de um lugar: o bloco, o portão ou nada (o hall, o bandejão, o campus todo). */
+const areaOf = (place: Place): { block: Block | null; gate: Gate | null } => ({
+  block: 'block' in place ? place.block : null,
+  gate: 'gate' in place ? place.gate : null,
+});
 
 /**
  * O mês somado: só os avisos confirmados que não saíram do ar, juntados por

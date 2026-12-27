@@ -665,6 +665,17 @@ veem as situações e as contagens, sem nome, matrícula ou localização pessoa
   banheiro sem água ou interditado e portão fechado. A combinação de
   `kind`, `status` e lugar é validada no servidor. A leitura de avisos
   históricos continua compatível com as situações retiradas.
+- **Dois campi.** Os avisos valem no Maracanã e em São Gonçalo, e as listas
+  não se misturam (`campus` no aviso; sem ele, é do Maracanã). Em São Gonçalo
+  só há bandejão, luz, Wi-Fi e banheiros, e o lugar é um bloco (A, B ou C) ou
+  o campus todo, porque não há a planta dos andares. Lá não valem os pedidos,
+  os alertas, a medição da fila nem o "ainda está lá?" do iPhone. Os pontos,
+  os limites e a moderação somam os dois campi. São Gonçalo tem caminho
+  próprio (`/campus-now/sao-goncalo`): os apps antigos recusam a lista inteira
+  ao ler um lugar que não conhecem, e um servidor antigo responde 404 em vez
+  de guardar o aviso como do Maracanã. Para voltar o servidor a uma versão de
+  antes disso, tire do ar no admin os avisos de São Gonçalo que valem: essa
+  versão os poria na lista do Maracanã.
 - **Confirmação.** O primeiro "Continua" de outro aluno confirma o relato
   e dá 5 pontos ao autor. A partir do nível 3 um relato pode sair confirmado,
   exceto ao mudar uma situação já confirmada. A última confirmação
@@ -758,6 +769,10 @@ veem as situações e as contagens, sem nome, matrícula ou localização pessoa
 | `POST /aouerj/v2/campus-now/seen`                   | Os avisos que apareceram na tela                                         |
 | `GET /aouerj/v2/campus-now/you`                     | Os pontos, as contagens, a semana e os avisos de hoje do aluno           |
 | `GET /aouerj/v2/campus-now/community?month=AAAA-MM` | O campus somado: a semana e o mês                                        |
+| `GET /aouerj/v2/campus-now/sao-goncalo`             | A lista de São Gonçalo, sem pedidos nem alertas                          |
+| `POST /aouerj/v2/campus-now/sao-goncalo/notices`    | Avisa em São Gonçalo                                                     |
+| `GET /aouerj/v2/campus-now/sao-goncalo/you`         | O mesmo de `/you`, com os avisos de hoje de lá                           |
+| `GET /aouerj/v2/campus-now/sao-goncalo/community`   | O mesmo de `/community`, com os avisos de lá                             |
 | `GET /aouerj/v2/campus-now/push`                    | `available` (o servidor manda push) e `registered` (o iPhone do aluno)   |
 | `POST /aouerj/v2/campus-now/push`                   | Registra o iPhone (`platform`, `token`), 204                             |
 | `POST /aouerj/v2/campus-now/push/cancel`            | Tira o iPhone, 204                                                       |
@@ -1175,7 +1190,7 @@ O que mudou de propósito:
   das chamadas que ele via e o token do APNs do aparelho até o aviso sair ou
   até `until` (no máximo um dia). Sem IP e sem localização.
 - **O que fica guardado em Agora no campus:** cada aviso (tipo, situação,
-  lugar, o id de quem avisou, as contagens e as datas) por 70 dias, para o
+  campus, lugar, o id de quem avisou, as contagens e as datas) por 70 dias, para o
   resumo do mês anterior; o que cada aluno fez com cada aviso (a resposta, o
   "Valeu", a denúncia e se viu) até 2 dias depois do fim mais longe possível
   do aviso; as contagens do dia de cada aluno, por 3 dias; e os pontos e as

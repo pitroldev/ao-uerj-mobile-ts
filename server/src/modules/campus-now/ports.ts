@@ -18,6 +18,7 @@ import type {
   DayField,
   EndedBy,
   Notice,
+  NoticeCampus,
   NoticeKind,
   NoticeRequest,
   NoticeView,
@@ -99,12 +100,17 @@ export type Moderation = {
   /** Os últimos `MODERATION_DAYS` dias, do mais antigo a hoje. */
   days: ModerationDay[];
   /** Onde mais avisaram nesses dias, do lugar com mais avisos ao com menos. */
-  places: Array<{ place: Place; notices: number }>;
+  places: Array<{ campus: NoticeCampus; place: Place; notices: number }>;
 };
 
-/** Porta de entrada: Agora no campus. Toda ação vem de um aluno identificado. */
+/**
+ * Porta de entrada: Agora no campus. Toda ação vem de um aluno identificado.
+ * Sem `campus`, vale o Maracanã; a moderação vê os dois campi juntos, e os
+ * pontos do aluno também somam os dois. Os pedidos de atualização, os
+ * alertas e a medição da fila são só do Maracanã.
+ */
 export interface CampusNow {
-  list(actor: StudentActor): Promise<NowList>;
+  list(actor: StudentActor, campus?: NoticeCampus): Promise<NowList>;
   live(actor: StudentActor): Promise<CampusLive>;
   watch(
     source: string,
@@ -128,9 +134,10 @@ export interface CampusNow {
   flag(id: string, actor: StudentActor): Promise<void>;
   /** Os avisos que apareceram na tela do aluno (para "quantos viram"). */
   seen(ids: readonly string[], actor: StudentActor): Promise<void>;
-  you(actor: StudentActor): Promise<YouSummary>;
+  /** `today` traz só os avisos do campus pedido. */
+  you(actor: StudentActor, campus?: NoticeCampus): Promise<YouSummary>;
   /** `month` (AAAA-MM): o de agora (com `null`) ou o anterior. */
-  community(month: string | null): Promise<Community>;
+  community(month: string | null, campus?: NoticeCampus): Promise<Community>;
   /** O aluno foi banido: os avisos dele que valem saem do ar. */
   dropStudent(studentId: string): Promise<void>;
   /** Para a moderação. */

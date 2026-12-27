@@ -17,7 +17,9 @@ import { createServer, type Server } from '../src/composition.ts';
 import { createCampusNow } from '../src/modules/campus-now/application.ts';
 import {
   emptyContributor,
+  type NoticeCampus,
   type NoticeRequest,
+  type Place,
 } from '../src/modules/campus-now/domain.ts';
 import {
   clockText,
@@ -129,6 +131,7 @@ function campusAt(start = MONDAY, push: PushSender | null = null) {
 test('the pushes say what the app says (campusNowText.ts), with the time of São Paulo', () => {
   assert.deepEqual(
     confirmedText({
+      campus: 'maracana',
       kind: 'elevators',
       status: 'long_queue',
       place: { type: 'elevators' },
@@ -174,21 +177,33 @@ test('the pushes say what the app says (campusNowText.ts), with the time of São
     body: 'Valeu por cuidar do campus.',
   });
   // os lugares como o app (o admin diz menos: sem a rua, "subsolo")
+  const at = (place: Place, campus: NoticeCampus = 'maracana') =>
+    placeText({ campus, place });
   assert.equal(
-    placeText({ type: 'gate', gate: 'portao-metro' }),
+    at({ type: 'gate', gate: 'portao-metro' }),
     'Portão 1, Radial Oeste, do metrô',
   );
   assert.equal(
-    placeText({ type: 'floor', block: 'F', floor: 'SE' }),
+    at({ type: 'floor', block: 'F', floor: 'SE' }),
     'Bloco F, semienterrado',
   );
   assert.equal(
-    placeText({ type: 'floor', block: 'B', floor: 'T' }),
+    at({ type: 'floor', block: 'B', floor: 'T' }),
     'Bloco B, térreo',
   );
   assert.equal(
-    placeText({ type: 'room', block: 'B', floor: '6', room: '6019' }),
+    at({ type: 'room', block: 'B', floor: '6', room: '6019' }),
     'Sala 6019, bloco B',
+  );
+  // fora do Maracanã, o campus vai junto
+  assert.equal(at({ type: 'ru' }, 'sao-goncalo'), 'Bandejão, São Gonçalo');
+  assert.equal(
+    at({ type: 'block', block: 'A' }, 'sao-goncalo'),
+    'Bloco A, São Gonçalo',
+  );
+  assert.equal(
+    at({ type: 'campus' }, 'sao-goncalo'),
+    'Campus todo, São Gonçalo',
   );
   assert.equal(clockText(new Date(Date.UTC(2026, 10, 24, 2, 0))), '23:00');
 });
@@ -353,6 +368,30 @@ test('the round wakes each iPhone at most every half hour, only while a notice i
   clock.advance(MINUTE);
   await campus.deliverPush();
   assert.equal(push.wakes.length, 2);
+});
+
+test('a notice of São Gonçalo reaches its reporter with the campus and wakes no iPhone', async () => {
+  const push = fakePush();
+  const { campus } = campusAt(MONDAY, push.sender);
+  await campus.registerPush(DEVICE, marina);
+  const posted = await campus.report(
+    {
+      campus: 'sao-goncalo',
+      kind: 'power',
+      status: 'no_power',
+      place: { type: 'block', block: 'A' },
+    },
+    marina,
+  );
+  await campus.answer(posted.notice.id, 'confirm', lucas);
+  await settle();
+  assert.deepEqual(
+    push.alerts.map(item => item.message.body),
+    ['Sem luz: Bloco A, São Gonçalo. Agora vale para todo mundo.'],
+  );
+  // o "ainda está lá?" usa o caminho do aluno, que o app só sabe no Maracanã
+  await campus.deliverPush();
+  assert.equal(push.wakes.length, 0);
 });
 
 test('from 22h to 7h nothing goes out, and the event is not kept for later', async () => {

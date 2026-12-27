@@ -1,5 +1,6 @@
 import type {
   Gate,
+  Notice,
   NoticeKind,
   NoticeStatus,
   Place,
@@ -142,7 +143,7 @@ const GATE_LABEL: Record<Gate, string> = {
 const floorText = (floor: string) =>
   floor === 'T' ? 'térreo' : floor === 'SE' ? 'subsolo' : `${floor}º andar`;
 
-export function placeText(place: Place) {
+function spotText(place: Place) {
   switch (place.type) {
     case 'elevators':
       return 'Hall dos elevadores, bloco C';
@@ -154,8 +155,21 @@ export function placeText(place: Place) {
       return `Bloco ${place.block}, ${floorText(place.floor)}`;
     case 'room':
       return `Sala ${place.room}, bloco ${place.block}`;
+    case 'block':
+      return `Bloco ${place.block}`;
+    case 'campus':
+      return 'Campus todo';
   }
 }
+
+/** O lugar; fora do Maracanã, com o campus ("Bloco A, São Gonçalo"). */
+export const placeText = ({
+  campus,
+  place,
+}: Pick<Notice, 'campus' | 'place'>) =>
+  campus === 'maracana'
+    ? spotText(place)
+    : `${place.type === 'ru' ? 'Bandejão' : spotText(place)}, São Gonçalo`;
 
 /* ---------------------------------------------------------------- relatos */
 

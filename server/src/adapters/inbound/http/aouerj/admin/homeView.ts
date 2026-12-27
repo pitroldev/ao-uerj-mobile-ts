@@ -94,7 +94,7 @@ export function homePage(
       selected: false,
       lamp: isActive(notice, now) ? 'on' : 'ask',
       title: noticeTitle(notice),
-      meta: `${placeText(notice.place)} · ${count(notice.flags, 'denúncia', 'denúncias')}`,
+      meta: `${placeText(notice)} · ${count(notice.flags, 'denúncia', 'denúncias')}`,
       age: ago(notice.createdAt, now),
     }),
   );

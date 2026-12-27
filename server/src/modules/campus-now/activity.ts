@@ -127,10 +127,13 @@ function interest(row: Subscription): Interest {
     noticeId,
   };
 }
+/** Os pedidos e os alertas são só do Maracanã. */
 function topic(
   notice: Notice,
 ): Pick<Subscription, 'channel' | 'reason' | 'label'> {
   const { kind, status, id } = notice;
+  if (notice.campus !== 'maracana')
+    throw new InvalidInputError('This notice has no change alert');
   if (kind === 'ru' && (status === 'short_queue' || status === 'long_queue'))
     return { reason: 'queue', channel: status, label: 'Bandejão' };
   if (kind === 'elevators' && status === 'stopped')
@@ -143,15 +146,17 @@ function topic(
     return {
       reason: 'gate',
       channel: id,
-      label: placeText(notice.place).split(',')[0],
+      label: placeText(notice).split(',')[0],
     };
   if (status === 'no_power')
-    return { reason: 'power', channel: id, label: placeText(notice.place) };
+    return { reason: 'power', channel: id, label: placeText(notice) };
   throw new InvalidInputError('This notice has no change alert');
 }
 
 /** A expiração de um aviso nunca é evidência de que o problema acabou. */
 export function change(notice: Notice, now: number): Resolution | null {
+  // o bandejão de São Gonçalo não responde a quem perguntou do Maracanã
+  if (notice.campus !== 'maracana') return null;
   const { id: noticeId, kind, status } = notice;
   const base = { noticeId, answeredAt: now };
   if (notice.endedBy === 'answers') {
@@ -171,7 +176,7 @@ export function change(notice: Notice, now: number): Resolution | null {
       return {
         ...base,
         channels: [noticeId],
-        message: `A luz voltou. ${placeText(notice.place)}.`,
+        message: `A luz voltou. ${placeText(notice)}.`,
       };
     return null;
   }

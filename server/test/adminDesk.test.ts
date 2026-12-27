@@ -233,6 +233,7 @@ test('the reports of a call ask you while it is alive and some report has no dec
 
 const notice = (extra: Partial<Notice>): Notice => ({
   id: `n-${Math.random()}`,
+  campus: 'maracana',
   kind: 'elevators',
   status: 'stopped',
   place: { type: 'elevators' },

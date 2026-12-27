@@ -8,6 +8,7 @@ import {
   type DayCounts,
   type Gate,
   type Notice,
+  type NoticeCampus,
   type Place,
 } from '../../../modules/campus-now/domain.ts';
 import type {
@@ -22,8 +23,10 @@ import { guarded, isDuplicateKey } from './guarded.ts';
 import type { Models } from './models.ts';
 
 /** O aviso no banco: o lugar achatado. */
-type NoticeDoc = Omit<Notice, 'id' | 'place'> & {
+type NoticeDoc = Omit<Notice, 'id' | 'campus' | 'place'> & {
   _id: string;
+  /** Falta nos avisos de quando só havia o Maracanã. */
+  campus?: NoticeCampus | null;
   placeType: Place['type'];
   block: Block | null;
   floor: string | null;
@@ -48,6 +51,8 @@ function toPlace(doc: NoticeDoc): Place {
         floor: doc.floor ?? '',
         room: doc.room ?? '',
       };
+    case 'block':
+      return { type: 'block', block: doc.block as Block };
     default:
       return { type: doc.placeType };
   }
@@ -56,6 +61,7 @@ function toPlace(doc: NoticeDoc): Place {
 function toNotice(doc: NoticeDoc): Notice {
   return {
     id: doc._id,
+    campus: doc.campus ?? 'maracana',
     kind: doc.kind,
     status: doc.status,
     place: toPlace(doc),
