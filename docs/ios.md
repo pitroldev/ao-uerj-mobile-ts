@@ -34,10 +34,10 @@ Roda só por `workflow_dispatch`, num runner `macos-15` (Actions > iOS simulator
 2. Compila em **Release**, como vai para a loja: o Xcode empacota o JS de iOS (o que só quebra nessa plataforma: resolução de módulos, assets) e o Hermes o compila.
 3. Assina para rodar localmente ("Sign to Run Locally", `CODE_SIGN_IDENTITY=-`, sem conta da Apple). Sem assinatura, o app fica sem os entitlements, e o Keychain do simulador recusa tudo (`-34018`), o que o iPhone de verdade não faz.
 4. Confere que o app leva o `Expo.plist` e o `EXUpdates.bundle`, com o manifesto do JS embutido e o mesmo runtime version que o publicador calcula.
-5. Guarda o app do simulador no artefato `ios-simulator-app` por 7 dias. O `scripts/ci/ios-store-screenshots.sh` gera um projeto XCTest separado, abre esse Release, toca em **Explorar o mapa** e confirma os controles do mapa antes de capturar a tela. As imagens reais, sem dados de alunos, ficam em `ios-store-screenshots` por 14 dias. O runner de testes não entra no app distribuído.
+5. Guarda o app do simulador no artefato `ios-simulator-app` por 7 dias. O `scripts/ci/ios-store-screenshots.sh` gera um projeto XCTest separado, abre esse Release, toca em **Explorar o mapa** e confirma os controles do mapa antes de capturar a tela. Depois entra com a [conta de demonstração](funcionalidades.md#conta-de-demonstração), leva as aulas para o Calendário, aceita o pedido de acesso do iOS e as tira de lá: é o único teste que passa pelo EventKit. As imagens reais, sem dados de alunos, ficam em `ios-store-screenshots` por 14 dias, também quando um dos testes falha. O runner de testes não entra no app distribuído.
 6. O `scripts/ci/ios-smoke.sh` abre o app num iPhone Pro com Dynamic Island e tela média, formato exigido pela App Store, e confere que ele não cai: na abertura (o login), no tema escuro, no link `aouerj://open?target=home`, numa segunda abertura e numa rodada da verificação em segundo plano. As capturas e o log ficam no artefato `ios-smoke` por 14 dias. O `simctl openurl` pode exibir uma confirmação do iOS; as imagens de navegação da loja vêm do XCTest, não desse comando.
 
-O que depende do login fica nos testes do Jest, que rodam como iOS (ver [Testes](#testes)).
+O resto do que depende do login fica nos testes do Jest, que rodam como iOS (ver [Testes](#testes)).
 
 ## Envio à App Store
 
@@ -102,7 +102,7 @@ Brasil e com lançamento automático após aprovação.
 
 ## Módulos nativos
 
-As specs de `src/specs` com implementação no iPhone ficam em `ios/AOUerjMobile/Native/*.mm`, registradas pelo `codegenConfig.ios.modulesProvider` do `package.json`. São 4 das 6: `DeviceTrust` (Play Integrity) e `InAppUpdates` (Play) só existem no Android.
+As specs de `src/specs` com implementação no iPhone ficam em `ios/AOUerjMobile/Native/*.mm`, registradas pelo `codegenConfig.ios.modulesProvider` do `package.json`. São 5 das 7: `DeviceTrust` (Play Integrity) e `InAppUpdates` (Play) só existem no Android.
 
 - **`SecureVault`:** o cofre cifrado, com ECIES (P-256 no Keychain, só deste aparelho) e arquivos em Application Support fora do backup. Dá o cache de 180 dias e "Guardar no aparelho" nos documentos.
 - **`AppNotifications`:** permissão e lembretes no `UNUserNotificationCenter`, como avisos de data única até a validade do plano.
@@ -110,6 +110,9 @@ As specs de `src/specs` com implementação no iPhone ficam em `ios/AOUerjMobile
   - Também lê o destino das aberturas, guardado pela `LaunchCenter.swift`, e leva a verificação em segundo plano ao `BGTaskScheduler` (abaixo).
   - E dá o token de push do aparelho (`remoteNotificationToken`), pedido à `PushToken` do `AppDelegate.swift`, para o aviso de formação do grupo (abaixo).
 - **`HomeWidget`:** grava a grade no App Group `group.com.aouerjmobile`, que a extensão `ios/NextClassWidget` (WidgetKit) lê para os widgets "Próxima aula" e "Hoje". A `WidgetStore.swift` (a grade, a regra da próxima aula e os textos) entra nos dois alvos.
+- **`ClassCalendar`:** as aulas no calendário do iPhone (ver [Funcionalidades](funcionalidades.md#aulas-no-calendário-do-celular)), com o EventKit. O `EventKit.framework` é ligado à mão no alvo.
+  - Pede o acesso total. Com o "só adicionar" (`requestWriteOnlyAccessToEvents`), o app não alcança nem os eventos que criou, e uma troca de sala ficaria errada. O iOS 17 em diante lê a `NSCalendarsFullAccessUsageDescription`, e o 16, a `NSCalendarsUsageDescription`; sem a chave certa, o pedido fecha o app.
+  - Só busca eventos no calendário "Aulas da UERJ" e só mexe nos que têm o endereço do app (`aouerj://open?target=home&aula=…`). Tocar no endereço abre o Início.
 - **`AppAttest`:** a sessão de aluno (ver [Arquitetura](arquitetura.md#sessão-de-aluno)), com o App Attest do DeviceCheck no lugar da Play Integrity, mais o SHA-2 do CommonCrypto e o `SecRandomCopyBytes`. O `DeviceCheck.framework` é ligado à mão no alvo, e o entitlement `com.apple.developer.devicecheck.appattest-environment` é `production`. No simulador, o App Attest não existe e o app não entra como aluno.
 
 ## Widgets, atalhos e App Intents
@@ -180,4 +183,4 @@ No Android, o WorkManager consulta o próprio pedido de volta enquanto o aviso e
 
 O projeto `native` do Jest (os `*.test.tsx`) roda como iOS (`defaultPlatform: 'ios'` no preset do React Native), sem os módulos nativos. Os testes que dependem do sistema trocam `Platform.OS`. O projeto `unit` (os `*.test.ts`) roda no Node, sem o preset.
 
-O `pnpm test:tooling` também confere o projeto do Xcode (`scripts/__tests__/ios-project.test.cjs`): o scheme e os alvos, os recursos e o manifesto de privacidade, os módulos do `codegenConfig` contra as specs, o App Attest, a tarefa em segundo plano no `Info.plist` e o nome do módulo na `SceneDelegate.swift`. O `scripts/__tests__/ota-runtime.test.cjs` confere o `Expo.plist` (o endereço, o certificado e o runtime version) e o que entra no runtime version.
+O `pnpm test:tooling` também confere o projeto do Xcode (`scripts/__tests__/ios-project.test.cjs`): o scheme e os alvos, os recursos e o manifesto de privacidade, os módulos do `codegenConfig` contra as specs, o App Attest, o EventKit e os textos do pedido do calendário, a tarefa em segundo plano no `Info.plist` e o nome do módulo na `SceneDelegate.swift`. O `scripts/__tests__/ota-runtime.test.cjs` confere o `Expo.plist` (o endereço, o certificado e o runtime version) e o que entra no runtime version.

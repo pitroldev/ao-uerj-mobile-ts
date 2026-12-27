@@ -28,6 +28,7 @@ Alguns param mais que a tela:
 
 - **`notifications`:** cancela também os lembretes de aula e para a verificação no portal, na abertura do app ou na próxima verificação em segundo plano. Só com o lembrete de aula ligado não há verificação em segundo plano, e o cancelamento espera a abertura do app. Tudo volta quando o aluno abre o app depois da correção.
 - **`companion`** oculta a tela e o convite, suspende os lembretes e interrompe a consulta do Android. A pausa do app não desfaz pedidos nem grupos no servidor.
+- **`class-calendar`** não é uma tela do menu: esconde "Levar para o calendário" e para de corrigir as aulas de quem já as levou. Tirá-las continua funcionando.
 - **`campus`:** para também as leituras do Agora no campus em segundo plano.
 
 ### `minSupportedVersion`
@@ -41,6 +42,18 @@ Abaixo dessa versão (MAJOR.MINOR.PATCH, a do `package.json`), o app fica na tel
 ### `enrollment`
 
 A época de inscrição: de `from` até `until` (datas ISO 8601, com o fuso, como `2026-11-03T00:00:00-03:00`), o grupo Inscrição do menu ganha a etiqueta "Época de inscrição". Fora dela, ou sem o campo, nada muda. O app ignora o campo se `until` não vier depois de `from` ou se a época passar de 60 dias.
+
+### `terms`
+
+As datas dos períodos letivos, do calendário acadêmico que a UERJ publica. O portal não as informa, e as [aulas no calendário do celular](funcionalidades.md#aulas-no-calendário-do-celular) dependem delas para ir até o fim do período e pular os dias sem aula. Cada período tem:
+
+- **`period`:** como o Aluno Online escreve (`2026.2`).
+- **`from` e `until`:** o primeiro e o último dia de aula (`2027-04-17`, sem hora). Os exames finais ficam de fora.
+- **`breaks`:** os feriados, o recesso e as férias, com `from` e `until` (iguais num dia só). O `name` é só para quem lê o arquivo. Num feriado municipal, `city` diz a cidade: ele vale só para as aulas de lá. A lista de cidades fica em `CITIES` (`src/modules/academics/domain/rules/term.ts`).
+
+Inclua o período novo assim que o calendário dele sair. Sem ele, o app põe só as próximas 4 semanas de aula, até a data chegar. Uma mudança aqui corrige o calendário de quem já levou as aulas, na próxima abertura do app.
+
+O app lê até 4 períodos, com até 40 `breaks` cada. Ele ignora um período com as datas trocadas, com um dia que não existe ou com mais de 300 dias, e um feriado malformado sai sozinho.
 
 ### `tokenKeys`
 

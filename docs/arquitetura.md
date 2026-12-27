@@ -30,7 +30,7 @@ Cada módulo de `src/modules/<nome>/` tem até três pastas:
 | `src/app/dev/`                              | Deep links de debug (`aouerj-dev://`); ver [scripts/dev/README.md](../scripts/dev/README.md)                                                                                                                                |
 | `src/modules/`                              | Os módulos, um por assunto (tabela abaixo)                                                                                                                                                                                  |
 | `src/adapters/outbound/`                    | `aluno-online` (o portal), `private-api` (o servidor próprio), `schedule-generator`, `delivery` (aviso remoto e lojas), `persistence` (armazenamento), `native` (recursos nativos) e `campus-map` (o atlas do mapa offline) |
-| `src/specs/`                                | Specs do codegen para os TurboModules locais: In-App Updates, avisos, widget, cofre, Play Integrity e App Attest                                                                                                            |
+| `src/specs/`                                | Specs do codegen para os TurboModules locais: In-App Updates, avisos, widget, cofre, calendário, Play Integrity e App Attest                                                                                                |
 | `src/pages/`                                | Uma pasta por tela do menu                                                                                                                                                                                                  |
 | `src/features/`                             | Componentes de apresentação usados pelas telas (quadro de notas, folhas, blocos do Início)                                                                                                                                  |
 | `src/components/ui/`                        | O design system "Agenda limpa"; ver [o README dele](../src/components/ui/README.md)                                                                                                                                         |
@@ -38,7 +38,7 @@ Cada módulo de `src/modules/<nome>/` tem até três pastas:
 | `src/themes/`                               | Tokens e os temas claro e escuro                                                                                                                                                                                            |
 | `src/shared/`                               | Erros compartilhados (`AppError`)                                                                                                                                                                                           |
 | `src/hooks/`, `src/utils/`, `src/services/` | Hooks de tela, formatação e constantes, navegação fora dos componentes (`rootNavigation`)                                                                                                                                   |
-| `android/`, `ios/`                          | Os projetos nativos, com os módulos próprios (cofre, avisos, widget, atalhos)                                                                                                                                               |
+| `android/`, `ios/`                          | Os projetos nativos, com os módulos próprios (cofre, avisos, widget, calendário, atalhos)                                                                                                                                   |
 | `server/`                                   | O backend próprio; ver [server/README.md](../server/README.md)                                                                                                                                                              |
 
 ### Módulos
@@ -49,6 +49,7 @@ Cada módulo de `src/modules/<nome>/` tem até três pastas:
 | `academics`     | Modelos, regras acadêmicas (PF, CR, progresso), consultas e compartilhamento                                                                  |
 | `attendance`    | Faltas marcadas pelo aluno, só no aparelho                                                                                                    |
 | `evaluations`   | Provas e trabalhos anotados pelo aluno, só no aparelho                                                                                        |
+| `calendar`      | As aulas no calendário do celular                                                                                                             |
 | `graduation`    | Plano até a formatura (pré-requisitos, carga e prazo)                                                                                         |
 | `planning`      | Preparação e geração de grades                                                                                                                |
 | `documents`     | Emissão de documentos; ver [Emissão de documentos](emissao-de-documentos.md)                                                                  |
