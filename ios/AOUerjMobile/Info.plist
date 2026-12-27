@@ -53,6 +53,11 @@
     </dict>
     <key>ITSAppUsesNonExemptEncryption</key>
     <false />
+    <!-- As aulas no calendário (ClassCalendarModule.mm). O iOS 17 em diante lê a primeira; o 16, a segunda. -->
+    <key>NSCalendarsFullAccessUsageDescription</key>
+    <string>O AO UERJ põe as suas aulas num calendário só delas e corrige quando a sala ou o horário muda. Os seus outros compromissos ficam como estão.</string>
+    <key>NSCalendarsUsageDescription</key>
+    <string>O AO UERJ põe as suas aulas num calendário só delas e corrige quando a sala ou o horário muda. Os seus outros compromissos ficam como estão.</string>
     <key>NSPhotoLibraryAddUsageDescription</key>
     <string>O AO UERJ salva na galeria a imagem da grade quando você escolhe "Salvar imagem" ao compartilhar.</string>
     <key>NSPhotoLibraryUsageDescription</key>

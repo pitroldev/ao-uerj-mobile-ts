@@ -1,3 +1,8 @@
+import type {
+  AcademicTerm,
+  TermBreak,
+} from '@root/modules/academics/domain/rules/term';
+
 /**
  * Aviso remoto (config/app-status.json, servido pelo GitHub). Versão 1 do
  * esquema; campos novos opcionais não mudam a versão, e um documento com outra
@@ -50,6 +55,12 @@ export type AppStatus = {
    * do menu ganha a etiqueta "Época de inscrição". Sem o campo, nada muda.
    */
   enrollment?: { from: string; until: string };
+  /**
+   * As datas dos períodos letivos, até 4: dizem até quando vão as aulas no
+   * calendário do celular e em que dias não há. Sem o período do aluno, elas
+   * vão só pelas próximas semanas.
+   */
+  terms?: AcademicTerm[];
 };
 
 /**
@@ -60,6 +71,7 @@ export type AppStatus = {
  */
 export type FeatureId =
   | 'notifications'
+  | 'class-calendar'
   | 'documents'
   | 'progress'
   | 'graduation-plan'
@@ -87,6 +99,13 @@ const TOKEN_KEY = /^[0-9a-f]{64}$/;
 const MAX_TOKEN_KEYS = 8;
 /** Uma época de inscrição maior que isso é erro de digitação: o campo sai. */
 const MAX_ENROLLMENT_DAYS = 60;
+const PERIOD = /^\d{4}\.\d$/;
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+const MAX_TERMS = 4;
+const MAX_BREAKS = 40;
+/** Um período letivo maior que isso é erro de digitação: ele sai. */
+const MAX_TERM_DAYS = 300;
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 type LinkDestination = {
   host: string;
@@ -228,6 +247,8 @@ export function parseAppStatus(raw: unknown): AppStatus | null {
   }
   const enrollment = parseEnrollment(raw.enrollment);
   if (enrollment) status.enrollment = enrollment;
+  if (Array.isArray(raw.terms))
+    status.terms = raw.terms.slice(0, MAX_TERMS).flatMap(parseTerm);
   return status;
 }
 
@@ -239,8 +260,36 @@ function parseEnrollment(raw: unknown): AppStatus['enrollment'] | null {
   const start = Date.parse(from);
   const end = Date.parse(until);
   if (Number.isNaN(start) || Number.isNaN(end) || end <= start) return null;
-  if (end - start > MAX_ENROLLMENT_DAYS * 24 * 60 * 60 * 1000) return null;
+  if (end - start > MAX_ENROLLMENT_DAYS * DAY_MS) return null;
   return { from, until };
+}
+
+/** "2027-04-17", um dia que existe. */
+function isDay(value: unknown): value is string {
+  if (typeof value !== 'string' || !DAY.test(value)) return false;
+  const time = Date.parse(`${value}T00:00:00Z`);
+  // há motores de JS em que 30 de fevereiro vira 2 de março
+  return !Number.isNaN(time) && new Date(time).toISOString().startsWith(value);
+}
+
+/** Um feriado malformado sai sozinho. */
+function parseBreak(raw: unknown): TermBreak[] {
+  if (!isRecord(raw)) return [];
+  const { from, until, city } = raw;
+  if (!isDay(from) || !isDay(until) || until < from) return [];
+  if (city === undefined) return [{ from, until }];
+  return typeof city === 'string' ? [{ from, until, city }] : [];
+}
+
+/** As duas datas em ordem e com no máximo `MAX_TERM_DAYS`; senão, nada. */
+function parseTerm(raw: unknown): AcademicTerm[] {
+  if (!isRecord(raw)) return [];
+  const { period, from, until, breaks } = raw;
+  if (typeof period !== 'string' || !PERIOD.test(period)) return [];
+  if (!isDay(from) || !isDay(until) || until < from) return [];
+  if (Date.parse(until) - Date.parse(from) > MAX_TERM_DAYS * DAY_MS) return [];
+  const pauses = Array.isArray(breaks) ? breaks.slice(0, MAX_BREAKS) : [];
+  return [{ period, from, until, breaks: pauses.flatMap(parseBreak) }];
 }
 
 /** Agora é a época de inscrição do aviso remoto. */

@@ -61,6 +61,10 @@ jest.mock('@root/adapters/outbound/native/NativeSecureVault', () => ({
 jest.mock('../createWidget', () => ({
   createWidget: jest.fn(() => ({ sync: {} })),
 }));
+// as aulas no calendário também leem o AppState
+jest.mock('../createClassCalendar', () => ({
+  createClassCalendar: jest.fn(() => ({})),
+}));
 // a sessão de aluno lê o AppState do React Native, que este teste não carrega
 jest.mock('../createStudentSession', () => ({
   createStudentSession: jest.fn(() => ({ supported: false })),

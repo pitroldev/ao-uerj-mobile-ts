@@ -72,6 +72,7 @@
       "items": {
         "enum": [
           "notifications",
+          "class-calendar",
           "progress",
           "graduation-plan",
           "schedule-generator",
@@ -102,6 +103,68 @@
       "properties": {
         "from": { "type": "string", "format": "date-time" },
         "until": { "type": "string", "format": "date-time" }
+      }
+    },
+    "terms": {
+      "description": "As datas dos períodos letivos, do calendário acadêmico da UERJ (no máximo 4). As aulas no calendário do celular vão de from a until e pulam os dias de breaks. Sem o período do aluno, elas vão só pelas próximas 4 semanas. Uma mudança aqui corrige o calendário de quem já adicionou, na próxima vez que o app abrir. O app ignora um período com datas trocadas ou com mais de 300 dias.",
+      "type": "array",
+      "maxItems": 4,
+      "items": {
+        "type": "object",
+        "required": ["period", "from", "until", "breaks"],
+        "properties": {
+          "period": {
+            "description": "Como o Aluno Online escreve: 2026.2.",
+            "type": "string",
+            "pattern": "^\\d{4}\\.\\d$"
+          },
+          "from": {
+            "description": "Primeiro dia de aula.",
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+          },
+          "until": {
+            "description": "Último dia de aula, antes dos exames finais.",
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+          },
+          "breaks": {
+            "description": "Dias sem aula: feriados, recesso e férias.",
+            "type": "array",
+            "maxItems": 40,
+            "items": {
+              "type": "object",
+              "required": ["name", "from", "until"],
+              "properties": {
+                "name": {
+                  "description": "Só para quem lê este arquivo: o app não mostra.",
+                  "type": "string"
+                },
+                "from": {
+                  "type": "string",
+                  "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                },
+                "until": {
+                  "type": "string",
+                  "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                },
+                "city": {
+                  "description": "Feriado municipal: vale só para as aulas nesta cidade. A lista fica em CITIES (src/modules/academics/domain/rules/term.ts).",
+                  "enum": [
+                    "Rio de Janeiro",
+                    "Duque de Caxias",
+                    "São Gonçalo",
+                    "Resende",
+                    "Nova Friburgo",
+                    "Petrópolis",
+                    "Teresópolis",
+                    "Cabo Frio"
+                  ]
+                }
+              }
+            }
+          }
+        }
       }
     }
   }

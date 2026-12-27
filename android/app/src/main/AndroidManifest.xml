@@ -8,6 +8,9 @@
   <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
   <!-- Refaz os lembretes depois de reiniciar o aparelho. -->
   <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+  <!-- As aulas no calendário do celular, pedida em "Adicionar aulas". Só gravar: sem READ_CALENDAR,
+       o app não lê a agenda do aluno (ClassCalendar.kt). -->
+  <uses-permission android:name="android.permission.WRITE_CALENDAR" />
 
   <!--
     A MainActivity fica em retrato, e o NetInfo pede ACCESS_WIFI_STATE: sem estas linhas, a Play
@@ -17,6 +20,18 @@
   -->
   <uses-feature android:name="android.hardware.screen.portrait" android:required="false" />
   <uses-feature android:name="android.hardware.wifi" android:required="false" />
+
+  <!-- Os apps que abrem o calendário do celular: o Google Agenda só mostra as aulas depois que o
+       aluno liga a conta do app, e a folha das aulas diz isso a quem o usa (GoogleCalendar.kt). -->
+  <queries>
+    <intent>
+      <action android:name="android.intent.action.VIEW" />
+      <data
+        android:scheme="content"
+        android:host="com.android.calendar"
+        android:mimeType="time/epoch" />
+    </intent>
+  </queries>
 
   <application
     android:name=".MainApplication"

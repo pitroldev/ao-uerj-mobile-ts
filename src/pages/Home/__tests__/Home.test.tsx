@@ -20,6 +20,9 @@ import {
   createTestQueryClient,
   renderWithProviders,
 } from '@root/test-utils/render';
+import type { ClassCalendarSnapshot } from '@root/modules/calendar/application/ClassCalendar';
+import { buildClassCalendar } from '@root/modules/calendar/domain/classCalendar';
+import { calendarText } from '@root/modules/calendar/presentation/calendarText';
 import type { Evaluation } from '@root/modules/evaluations/domain/evaluations';
 import { DEFAULT_NOTIFICATION_PREFERENCES } from '@root/modules/notifications/domain/preferences';
 import { HomePage } from '../Home';
@@ -124,10 +127,24 @@ const mockServices = {
   },
   // sem aberturas nativas (widget e atalhos)
   launches: null as object | null,
+  // sem o calendário do celular, salvo no teste dele
+  classCalendar: {
+    subscribe: () => () => undefined,
+    getSnapshot: () => mockCalendar,
+  },
   // sem tokens anônimos: o Início não mostra a Companhia agora
   companion: { supported: false },
   campusNow: { supported: false },
 };
+const NO_CALENDAR: ClassCalendarSnapshot = {
+  available: false,
+  plan: null,
+  enabled: false,
+  blocked: false,
+  google: 'none',
+  busy: false,
+};
+let mockCalendar = NO_CALENDAR;
 const mockNotifications = {
   supported: false,
   backgroundChecks: false,
@@ -310,6 +327,7 @@ beforeEach(() => {
   mockOnline = true;
   mockRouteParams = undefined;
   mockAbsenceKeys = new Set();
+  mockCalendar = NO_CALENDAR;
   mockSchedule = makeQuery(schedule);
   mockGrades = makeQuery(grades);
   mockRid = makeQuery<PartialRidResult>({ subjects: [], updatedAt: '' });
@@ -536,6 +554,27 @@ describe('controle de faltas', () => {
       within(open).queryByText(/Terça, 13 de outubro/),
     ).not.toBeOnTheScreen();
   });
+});
+
+it('takes the week to the calendar of the phone, where the device has one', async () => {
+  const take = { name: 'Levar para o calendário' };
+  await renderHome();
+  expect(screen.queryByRole('button', take)).toBeNull();
+  mockCalendar = {
+    ...NO_CALENDAR,
+    available: true,
+    plan: buildClassCalendar(schedule, {
+      today: '2026-10-13',
+      term: null,
+      text: calendarText,
+    }),
+  };
+  await renderHome();
+  await userEvent.setup().press(screen.getByRole('button', take));
+  expect(
+    // a Computação Gráfica está cancelada e não vai
+    within(sheet(take.name)!).getByText('3 disciplinas, com sala'),
+  ).toBeOnTheScreen();
 });
 
 it('shares the week with the teachers of each subject', async () => {

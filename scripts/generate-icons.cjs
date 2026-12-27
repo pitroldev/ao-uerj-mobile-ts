@@ -151,6 +151,7 @@ const OUTLINED = [
   'swap_horiz',
   'timer',
   'today',
+  'toggle_on',
   'touch_app',
   'trending_down',
   'trending_up',
