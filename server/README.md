@@ -7,8 +7,8 @@ O backend próprio do app, servido em `https://pitrol.dev`:
   vista do servidor. Veio da parte da UERJ do `server-pitroldev`; as rotas de
   rede (`/api/vpn`, `/api/isPortReachable`) e o site do pitrol.dev ficaram lá;
 - em `/aouerj/v2`, a [identificação do aluno](#identificação-do-aluno-v2), a
-  [Companhia agora](#companhia-agora), o [Agora no campus](#agora-no-campus)
-  e o [aviso de vaga](#aviso-de-vaga);
+  [Companhia agora](#companhia-agora), o [Agora no campus](#agora-no-campus),
+  o [aviso de vaga](#aviso-de-vaga) e as [salas da turma](#salas-da-turma);
 - em `/aouerj/ota`, as [atualizações pelo ar](#atualizações-pelo-ar-ota): o
   JavaScript novo que o `expo-updates` do app baixa sem passar pela loja;
 - em `/schedules`, o gerador de grades, que veio do `class-schedule-generator`.
@@ -112,6 +112,8 @@ Os testes:
 | `campusNow.mongo.test.ts`  | Agora no campus num mongod: o lugar guardado e as gravações de uma vez só        |
 | `seatAlerts.test.ts`       | Aviso de vaga: as regras, a vez de ler, os avisos ao iPhone e as rotas           |
 | `seatAlerts.mongo.test.ts` | Aviso de vaga num mongod: um por turma, a vez de um celular só e o que vence     |
+| `rooms.test.ts`            | Salas da turma: as regras, a contagem, os limites, as rotas e a área do admin    |
+| `rooms.mongo.test.ts`      | Salas da turma num mongod: uma resposta por aula, o que vence e a moderação      |
 | `ota.test.ts`              | Atualizações pelo ar: o protocolo, os arquivos, as recusas e a limpeza           |
 | `ota.mongo.test.ts`        | Atualizações pelo ar num mongod: a ordem, os índices únicos e o que fica         |
 
@@ -212,8 +214,8 @@ dias. A página de login não diz o que protege nem onde fica o token, e cada IP
 tem 10 tentativas erradas a cada 15 minutos (acertar não conta).
 
 Uma área para cada coisa, na barra lateral: **Moderação** (Companhia agora,
-Agora no campus e Alunos), **Suporte** (Relatos e Sugestões) e **Sistema**
-(Status). Cada área mostra quantas coisas pedem você, com uma lâmpada
+Agora no campus, Salas e Alunos), **Suporte** (Relatos e Sugestões) e
+**Sistema** (Status). Cada área mostra quantas coisas pedem você, com uma lâmpada
 vermelha quando algo denunciado ainda está no ar. Dentro da área, as abas
 separam o que pede você, o que está no ar agora, o que já foi feito (7 dias)
 e os números; a lista fica à esquerda e a prévia do item escolhido, à
@@ -268,6 +270,11 @@ direita. O Início mostra um cartão por área.
   Sem denúncia, quem avisou não aparece. Os números: os avisos por dia (14
   dias) e os que saíram pelas denúncias, onde mais avisam, a semana e quantos
   pedidos, alertas e medições de fila houve e tiveram resposta.
+- **Salas:** as salas que a turma anotou, a dita por último primeiro (as 300
+  respostas mais novas). A prévia mostra a aula, a sala, quem disse e quantas
+  outras respostas há naquela aula. "Segure para tirar da lista" apaga todas
+  as respostas iguais daquela aula, e quem anotou pode anotar de novo. Os
+  alunos não denunciam salas, então a área nunca pede você.
 - **Alunos:** os banidos e os que entraram por último, com a busca pela
   matrícula (por POST, para ela não ficar nos logs; achou, vai para a página
   do aluno pelo id). A prévia do aluno mostra matrícula, nome, aparelhos, o
@@ -286,7 +293,7 @@ escuro da administração: vermelho só no que os alunos estão vendo agora,
 verde no item em prévia, âmbar no que pede você. Tudo funciona sem script;
 `/aouerj/admin/admin.js` (um arquivo à parte, para a CSP `script-src 'self'`
 do helmet valer) acrescenta os atalhos (J/K andam, E faz a ação principal, 0
-a 6 trocam de área, Ctrl K abre o "Ir para"), o banir que só libera com o
+a 7 trocam de área, Ctrl K abre o "Ir para"), o banir que só libera com o
 motivo e o corte por segurar: 0,9 s, e 1,5 s no que não tem volta. As fontes
 Inter (OFL) vêm de `/aouerj/admin/fonts/`. Os relatos antigos que chegaram
 sem a tela aparecem como "Sem tela".
@@ -876,6 +883,47 @@ Sem a sessão, 401. Os `POST` contam no limite por aluno
 lista, não. Sem a chave do APNs, o pedido de um iPhone recebe 503
 `push_unavailable`, e o Android segue igual.
 
+### Salas da turma
+
+O módulo `modules/rooms` guarda a sala que o aluno anota para a turma quando o
+Aluno Online não a informa. Os colegas veem a sala e quantos disseram o mesmo,
+nunca quem: isso é só da moderação.
+
+- **A resposta** (`roomanswers`, `_id`
+  `<período>:<disciplina>:<turma>:<dia>:<início>:<aluno>`): uma por aluno e
+  aula da semana. Escrever, confirmar e corrigir são a mesma coisa, e a nova
+  troca a anterior. Sem trechos (`segments: []`), a resposta é retirada.
+- **Os trechos:** cada um diz a partir de que hora a aula fica em quais salas.
+  Uma sala só; duas trocando às 16:10 (dois trechos); ou duas que variam (um
+  trecho com as duas). São até 3 salas por aula.
+- **O texto da sala:** até 40 caracteres, com pelo menos um número, só com
+  letras, números e pontuação simples, e sem contato nem link. O que não passa
+  recebe 400, e o app o guarda só no celular.
+- **Salas iguais** são as que mudam só na caixa, no acento, na pontuação, no
+  "Sala" ou no zero à esquerda: "Sala 5098-f" e "5098 F". O jeito de escrever é
+  o de quem anotou primeiro. A regra (`segmentsKey`) é a mesma no app, em
+  `src/modules/rooms/domain/rooms.ts`: mude as duas juntas.
+- **A leitura** traz a lista do período inteiro, igual para todos, e o app acha
+  nela as aulas do aluno. Assim o pedido não diz quais são. De cada aula vão as
+  3 respostas mais dadas e a do próprio aluno. A lista fica 30 segundos na
+  memória, e uma gravação a esquece. Um período que não é o de agora (o ano
+  atual, o anterior ou o seguinte) vem vazio.
+- **Até quando:** o app manda o último dia de aula (`until`), e o índice TTL
+  apaga a resposta no fim dele, no horário de Brasília. Vale de 1 a 215 dias, e
+  180 quando o app não sabe a data.
+- **Limites:** 60 aulas por aluno no período (409 `room_limit`) e 60 por pedido.
+  O banimento apaga as respostas do aluno.
+
+| Rota                               | O que faz                                                           |
+| ---------------------------------- | ------------------------------------------------------------------- |
+| `GET /aouerj/v2/rooms?term=2026.2` | As aulas com sala anotada no período, com as respostas de cada uma  |
+| `POST /aouerj/v2/rooms`            | Grava ou retira as respostas do aluno, várias aulas de uma vez, 204 |
+
+Sem a sessão, 401. O `POST` conta no limite por aluno
+(`COMPANION_MEMBER_LIMIT_PER_MINUTE`); a leitura, não. Para desligar a parte da
+turma nos apps, inclua `class-rooms` em `disabledFeatures` do
+[aviso remoto](../docs/aviso-remoto.md#disabledfeatures).
+
 ### Sugestões do app (v2)
 
 O "Sugerir uma ideia" do app (`modules/ideas`). O aluno identificado manda a
@@ -1221,6 +1269,11 @@ O que mudou de propósito:
   leu, até 15 dias depois da última leitura. Os outros alunos recebem só os
   códigos das disciplinas esperadas, sem quem nem quantos. O push leva o
   nome da disciplina, a turma e os números.
+- **O que fica guardado das salas da turma:** o id do aluno com o período, a
+  disciplina, a turma, o dia, o início da aula, as salas e a hora da resposta,
+  até o último dia de aula do período (180 dias, sem essa data). Apagar a sala
+  no app, a moderação e o banimento a tiram antes; sair da conta, não. Os
+  outros alunos recebem a sala e quantos disseram o mesmo, sem quem.
 - **O que fica guardado dos alunos identificados:** a matrícula e o nome do
   portal, cifrados, o HMAC da matrícula, os HMACs das instalações e as datas
   de entrada, sem prazo de remoção; as sessões, pelo hash, até vencerem; o id

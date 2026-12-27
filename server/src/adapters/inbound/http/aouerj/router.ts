@@ -6,6 +6,7 @@ import type { Ideas } from '../../../../modules/ideas/ports.ts';
 import type { Mural } from '../../../../modules/mural/ports.ts';
 import type { PortalWatch } from '../../../../modules/portal/ports.ts';
 import type { ErrorReports } from '../../../../modules/reports/ports.ts';
+import type { Rooms } from '../../../../modules/rooms/ports.ts';
 import type { ScheduleGenerator } from '../../../../modules/schedules/ports.ts';
 import type { StudentIdentity } from '../../../../modules/students/ports.ts';
 import type { Suggestions } from '../../../../modules/suggestions/ports.ts';
@@ -51,6 +52,8 @@ export type AoUerjServices = {
     | 'removeByModerator'
     | 'restoreByModerator'
   >;
+  /** As salas que a turma anota, para a moderação. */
+  rooms: Pick<Rooms, 'review' | 'remove'>;
 };
 
 /**
@@ -113,6 +116,7 @@ export function createAoUerjRouter({
         ideas: services.ideas,
         companion: services.companion,
         campusNow: services.campusNow,
+        rooms: services.rooms,
         students: services.students,
         session,
         isDatabaseReady: () => database.isReady(),

@@ -8,6 +8,7 @@ import {
 import { IDEA_LIMITS } from '../../../modules/ideas/domain.ts';
 import { MESSAGE_LIMITS } from '../../../modules/mural/domain.ts';
 import { REPORT_LIMITS } from '../../../modules/reports/domain.ts';
+import { ROOM_LIMITS } from '../../../modules/rooms/domain.ts';
 import { SEAT_ALERT_LIMITS } from '../../../modules/seat-alerts/domain.ts';
 import { STUDENT_LIMITS } from '../../../modules/students/domain.ts';
 import { SUGGESTION_LIMITS } from '../../../modules/suggestions/domain.ts';
@@ -630,6 +631,44 @@ const seatReadingSchema = new mongoose.Schema(
 seatReadingSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
 
 /**
+ * As salas que a turma anota: uma resposta por aluno e aula da semana (os
+ * dois no `_id`), apagada no fim do período. Quem respondeu só a moderação vê.
+ */
+const roomAnswerSchema = new mongoose.Schema(
+  {
+    _id: { required: true, type: String },
+    term: { required: true, type: String },
+    subject: { required: true, type: String },
+    classNumber: { required: true, type: Number },
+    day: { required: true, type: Number },
+    start: { required: true, type: Number },
+    student: { required: true, type: String },
+    segments: {
+      required: true,
+      type: [
+        new mongoose.Schema(
+          {
+            from: { required: true, type: Number },
+            rooms: {
+              required: true,
+              type: [{ maxlength: ROOM_LIMITS.room, type: String }],
+            },
+          },
+          { _id: false },
+        ),
+      ],
+    },
+    answeredAt: { required: true, type: Date },
+    expiresAt: { required: true, type: Date },
+  },
+  { versionKey: false, bufferCommands: false },
+);
+roomAnswerSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
+roomAnswerSchema.index({ term: 1 });
+roomAnswerSchema.index({ student: 1 });
+roomAnswerSchema.index({ answeredAt: -1 });
+
+/**
  * As publicações das atualizações pelo ar: cada manifesto ou diretiva como o
  * CI assinou (o texto exato e a assinatura), sem prazo. Os arquivos ficam em
  * disco (`OTA_DIR`); aqui só os hashes, para a limpeza saber quais guardar.
@@ -820,6 +859,12 @@ export function defineModels(connection: Connection) {
       'SeatReadings',
       seatReadingSchema,
       'seatreadings',
+    ),
+    // as salas que a turma anota
+    roomAnswers: connection.model(
+      'RoomAnswers',
+      roomAnswerSchema,
+      'roomanswers',
     ),
     otaEntries: connection.model('OtaEntries', otaEntrySchema, 'otaentries'),
     // as sugestões do app que viram issue no GitHub

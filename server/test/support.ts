@@ -4,6 +4,7 @@ import { pino } from 'pino';
 import { loadConfig, type Config } from '../src/config.ts';
 import { memoryDepartures } from './departureSupport.ts';
 import { memoryIdeas } from './ideasSupport.ts';
+import { memoryRooms } from './roomsSupport.ts';
 import type { Overrides } from '../src/composition.ts';
 import type {
   IssuanceCounter,
@@ -265,6 +266,7 @@ export function memoryRepositories(clock = manualClock()) {
   const campusStats = memoryDailyStats<CampusStatKey>();
   const portal = memoryPortalAlerts();
   const seats = memorySeatAlerts();
+  const rooms = memoryRooms();
   const ota = memoryOtaEntries();
 
   return {
@@ -292,6 +294,7 @@ export function memoryRepositories(clock = manualClock()) {
       portalPushDevices: portal.pushDevices,
       seatAlerts: seats.alerts,
       seatReadings: seats.readings,
+      roomAnswers: rooms.answers,
       otaEntries: ota.entries,
       ideas: appIdeas.ideas,
       ideaVotes: appIdeas.votes,
@@ -322,6 +325,7 @@ export function memoryRepositories(clock = manualClock()) {
       portalPushDevices: portal.pushDeviceRepository,
       seatAlerts: seats.alertRepository,
       seatReadings: seats.readingRepository,
+      roomAnswers: rooms.repository,
       students: people.studentRepository,
       studentSessions: people.sessionRepository,
       otaEntries: ota.repository,

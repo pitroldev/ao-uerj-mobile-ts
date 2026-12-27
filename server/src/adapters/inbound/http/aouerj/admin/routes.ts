@@ -13,6 +13,7 @@ import type { Companion } from '../../../../../modules/companion/ports.ts';
 import type { Ideas } from '../../../../../modules/ideas/ports.ts';
 import type { PortalStatus } from '../../../../../modules/portal/domain.ts';
 import type { ErrorReports } from '../../../../../modules/reports/ports.ts';
+import type { Rooms } from '../../../../../modules/rooms/ports.ts';
 import {
   BAN_DAYS,
   STUDENT_LIMITS,
@@ -49,6 +50,7 @@ import { homePage, portalTrouble, statusPage } from './homeView.ts';
 import { callTitle, groupTitle, noticeTitle, REASON_LABEL } from './labels.ts';
 import { icon } from './pieces.ts';
 import { REPORTS_TABS, reportsPage, type ReportsTab } from './reportsView.ts';
+import { roomsPage } from './roomsView.ts';
 import { ADMIN_SCRIPT } from './script.ts';
 import {
   AREAS,
@@ -109,7 +111,7 @@ const tabOf = <T extends string>(
 
 /**
  * A administração no navegador (`/aouerj/admin`): uma área para cada coisa
- * (a Companhia agora, Agora no campus e os alunos; os relatos e as
+ * (a Companhia agora, Agora no campus, as salas e os alunos; os relatos e as
  * sugestões; o status), com o login por token, que grava o cookie. Sem o
  * ADMIN_TOKEN, nada disto existe (404), como as listagens em JSON.
  */
@@ -119,6 +121,7 @@ export function adminRoutes({
   ideas,
   companion,
   campusNow,
+  rooms,
   students,
   session,
   isDatabaseReady,
@@ -152,6 +155,8 @@ export function adminRoutes({
     | 'removeByModerator'
     | 'restoreByModerator'
   >;
+  /** As salas que a turma anota: ver quem disse e tirar da lista. */
+  rooms: Pick<Rooms, 'review' | 'remove'>;
   /** Os alunos identificados: abrir, banir e desbanir. */
   students: StudentIdentity;
   session: AdminSession | null;
@@ -514,6 +519,13 @@ export function adminRoutes({
           error: true,
         },
       },
+      salas: {
+        tirada: {
+          text: 'Saiu da lista',
+          sub: 'a turma não vê mais essa sala',
+        },
+        sumiu: { text: 'Essa sala já não estava na lista', error: true },
+      },
       relatos: {
         resolvidos: {
           text: n > 1 ? `${n} relatos resolvidos` : 'Relato resolvido',
@@ -695,6 +707,27 @@ export function adminRoutes({
           tab,
           item: textOf(req.query.item, 64),
           stats,
+        }),
+      );
+    }),
+  );
+
+  routes.get(
+    '/admin/salas',
+    configured,
+    signedIn,
+    withDatabase,
+    page(async (req, res) => {
+      const [desk, review] = await Promise.all([loadDesk(), rooms.review()]);
+      const item = textOf(req.query.item, 64);
+      const selected = review.find(room => room.id === item) ?? review[0];
+      const ids = selected?.said.map(({ student }) => student);
+      send(
+        res,
+        200,
+        roomsPage(await contextFor(req, 'salas', desk, ids), {
+          rooms: review,
+          selected,
         }),
       );
     }),
@@ -1099,6 +1132,16 @@ export function adminRoutes({
         id,
         { stay: tab === 'noar' || !keep },
       ),
+    );
+  });
+
+  // tirar uma sala da lista: some para a turma, e quem anotou pode de novo
+  action('/admin/salas/:id/tirar', async (req, res) => {
+    const id = String(req.params.id);
+    const removed = await rooms.remove(id);
+    res.redirect(
+      303,
+      backTo(req, 'salas', [''], '', removed ? 'tirada' : 'sumiu', id),
     );
   });
 

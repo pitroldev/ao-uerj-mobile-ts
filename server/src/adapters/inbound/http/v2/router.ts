@@ -10,6 +10,7 @@ import type { Ideas } from '../../../../modules/ideas/ports.ts';
 import type { Mural } from '../../../../modules/mural/ports.ts';
 import type { PortalAlerts } from '../../../../modules/portal/ports.ts';
 import type { ErrorReports } from '../../../../modules/reports/ports.ts';
+import type { Rooms } from '../../../../modules/rooms/ports.ts';
 import type { SeatAlerts } from '../../../../modules/seat-alerts/ports.ts';
 import type { StudentIdentity } from '../../../../modules/students/ports.ts';
 import type { TeacherDirectory } from '../../../../modules/teachers/ports.ts';
@@ -24,6 +25,7 @@ import { companionRoutes } from './companion.ts';
 import { companionWatchRoutes } from './companionWatch.ts';
 import { ideaRoutes } from './ideas.ts';
 import { portalRoutes } from './portal.ts';
+import { roomRoutes } from './rooms.ts';
 import { seatAlertRoutes } from './seatAlerts.ts';
 import { requireStudent } from './studentAuth.ts';
 import {
@@ -50,6 +52,7 @@ export function createV2Router({
   campusNow,
   portalAlerts,
   seatAlerts,
+  rooms,
   ideas,
   students,
   mural,
@@ -72,6 +75,8 @@ export function createV2Router({
   portalAlerts: PortalAlerts;
   /** O aviso de vaga nas turmas lotadas, só com a sessão. */
   seatAlerts: SeatAlerts;
+  /** As salas que a turma anota, só com a sessão. */
+  rooms: Rooms;
   /** As sugestões do app ("Sugerir uma ideia"), só com a sessão. */
   ideas: Ideas;
   students: StudentIdentity;
@@ -222,6 +227,18 @@ export function createV2Router({
   routes.use(
     seatAlertRoutes({
       seatAlerts,
+      withDatabase,
+      session: requireStudentSession,
+      studentLimit: perKeyLimit(companionLimits.perMember, (req: Request) =>
+        req.res ? actorOf(req.res)?.studentId : undefined,
+      ),
+    }),
+  );
+
+  // as salas que a turma anota: só com a sessão, contadas por aluno
+  routes.use(
+    roomRoutes({
+      rooms,
       withDatabase,
       session: requireStudentSession,
       studentLimit: perKeyLimit(companionLimits.perMember, (req: Request) =>

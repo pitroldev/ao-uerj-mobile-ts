@@ -4,7 +4,7 @@
  * que o HTML já faz: sem ele, as listas são links e as ações, formulários.
  *
  * - J/K (ou as setas) andam pela lista, E faz a ação principal, segurar T
- *   (ou o botão) corta, 0 a 6 trocam de área, Ctrl K ou / abrem o "Ir para".
+ *   (ou o botão) corta, 0 a 7 trocam de área, Ctrl K ou / abrem o "Ir para".
  * - O corte só sai depois de segurar o botão (0,9 s; o que não tem volta, 1,5 s).
  * - O formulário de banir diz o prazo e só libera com o motivo.
  *
@@ -127,7 +127,7 @@ export const ADMIN_SCRIPT = String.raw`(function () {
     } else if (key === '/') {
       event.preventDefault();
       openPalette();
-    } else if (/^[0-6]$/.test(key)) {
+    } else if (/^[0-7]$/.test(key)) {
       var area = document.querySelector('[data-key="' + key + '"]');
       if (area) location.assign(area.href);
     }

@@ -966,6 +966,74 @@ export type SeatTurnResponse = SeatAlertsResponse & {
   read: string[];
 };
 
+/* --------------------------------------------- salas da turma (v2, sessão) */
+
+/*
+ * As salas que a turma anota (`/aouerj/v2/rooms`), só com a sessão de aluno:
+ * o Aluno Online nem sempre informa a sala, e quem a viu conta para os
+ * colegas. Nenhuma resposta diz quem anotou.
+ *
+ * - `GET /aouerj/v2/rooms?term=2026.2` → `RoomsResponse`: a lista do período
+ *   inteiro. O app procura as turmas do aluno nela, então ler não diz quais
+ *   são. Um período que não é o de agora vem vazio.
+ * - `POST /aouerj/v2/rooms` com `RoomAnswersRequest` → 204: anota, confirma
+ *   (a mesma sala de um colega), corrige ou, sem trechos, retira. Cada aluno
+ *   tem uma resposta por aula da semana.
+ *
+ * Só vai sala com número (até 40 caracteres, sem contato nem link), até três
+ * por aula. Tudo se apaga em `until`, o último dia de aula do período.
+ *
+ * Erros: 400 `invalid_request`, 409 `room_limit` (60 aulas no período) e 429
+ * `rate_limited`.
+ */
+
+/** Um trecho da aula: a partir de `from`, nestas salas. */
+export type RoomSegment = {
+  /** Minutos desde 0h: o início da aula ou de um tempo dela. */
+  from: number;
+  /** Uma sala; duas ou três quando varia sem hora certa. */
+  rooms: string[];
+};
+
+/** Uma aula da semana de uma turma. */
+export type RoomClassDay = {
+  /** O código do AO sem a unidade ("1388"). */
+  subject: string;
+  class: number;
+  /** 1 = segunda … 7 = domingo. */
+  day: number;
+  /** O início da aula, em minutos desde 0h. */
+  start: number;
+};
+
+export type RoomOption = {
+  /**
+   * Em ordem. Se o primeiro começa depois da aula, a sala do começo não foi
+   * informada.
+   */
+  segments: RoomSegment[];
+  /** Quantos colegas disseram o mesmo, sem contar este aluno. */
+  others: number;
+  /** É a resposta deste aluno. */
+  mine: boolean;
+};
+
+export type RoomDay = RoomClassDay & {
+  /** As mais dadas primeiro: até três, e a deste aluno. */
+  options: RoomOption[];
+};
+
+export type RoomsResponse = { days: RoomDay[] };
+
+export type RoomAnswersRequest = {
+  /** "2026.2". */
+  term: string;
+  /** O último dia de aula do período ("AAAA-MM-DD"), se o app sabe. */
+  until?: string;
+  /** De 1 a 60 aulas. Sem trechos, a resposta daquela aula é retirada. */
+  answers: (RoomClassDay & { segments: RoomSegment[] })[];
+};
+
 /* --------------------------------------------- identificação do aluno (v2) */
 
 /** `GET /aouerj/v2/students/challenge`: o desafio de entrada (uso único, 5 min). */

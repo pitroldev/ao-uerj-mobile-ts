@@ -269,6 +269,7 @@ test('the areas share the side bar with what asks you in each, and the page runs
   for (const area of [
     'Companhia agora',
     'Agora no campus',
+    'Salas',
     'Alunos',
     'Relatos',
     'Sugestões',

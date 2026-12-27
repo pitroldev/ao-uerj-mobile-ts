@@ -11,6 +11,7 @@ import type { CampusNow } from '../../../modules/campus-now/ports.ts';
 import type { Companion } from '../../../modules/companion/ports.ts';
 import type { OtaUpdates } from '../../../modules/ota/ports.ts';
 import type { PortalAlerts } from '../../../modules/portal/ports.ts';
+import type { Rooms } from '../../../modules/rooms/ports.ts';
 import type { ScheduleGenerator } from '../../../modules/schedules/ports.ts';
 import type { SeatAlerts } from '../../../modules/seat-alerts/ports.ts';
 import type { StudentIdentity } from '../../../modules/students/ports.ts';
@@ -38,6 +39,8 @@ export type Services = AoUerjServices & {
   portalAlerts: PortalAlerts;
   /** O aviso de vaga nas turmas lotadas, na v2. */
   seatAlerts: SeatAlerts;
+  /** As salas que a turma anota, na v2, e a moderação delas. */
+  rooms: Rooms;
   /** A identificação do aluno (v2) e a moderação dos alunos. */
   students: StudentIdentity;
   /** As atualizações pelo ar (expo-updates). */
@@ -136,6 +139,7 @@ export function createHttpApp({
       campusNow: services.campusNow,
       portalAlerts: services.portalAlerts,
       seatAlerts: services.seatAlerts,
+      rooms: services.rooms,
       ideas: services.ideas,
       students: services.students,
       mural: services.mural,

@@ -102,6 +102,7 @@ test('the connection opens on the old collections, with the indexes the queries 
       'otaentries',
       'portalpushdevices',
       'portalreturnalerts',
+      'roomanswers',
       'seatalerts',
       'seatreadings',
       'spenttokens',
@@ -176,6 +177,14 @@ test('the connection opens on the old collections, with the indexes the queries 
       0,
     );
   }
+  // as salas da turma: a lista do período, as do aluno e a moderação; vencem no
+  // fim das aulas
+  assert.deepEqual(await indexesOf(models.roomAnswers), [
+    { expiresAt: 1 },
+    { term: 1 },
+    { student: 1 },
+    { answeredAt: -1 },
+  ]);
   // as atualizações pelo ar: a mais recente de cada runtime, o mesmo texto e o
   // mesmo update uma vez só, e o bundle de cada plataforma
   assert.deepEqual(await indexesOf(models.otaEntries), [

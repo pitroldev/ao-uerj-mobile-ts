@@ -10,6 +10,7 @@ export type AreaKey =
   | 'inicio'
   | 'companhia'
   | 'agora'
+  | 'salas'
   | 'alunos'
   | 'relatos'
   | 'sugestoes'
@@ -22,22 +23,23 @@ export const AREAS: Record<
   inicio: { label: 'Início', icon: 'home', path: '' },
   companhia: { label: 'Companhia agora', icon: 'groups', path: '/companhia' },
   agora: { label: 'Agora no campus', icon: 'campaign', path: '/agora' },
+  salas: { label: 'Salas', icon: 'door_front', path: '/salas' },
   alunos: { label: 'Alunos', icon: 'person', path: '/alunos' },
   relatos: { label: 'Relatos', icon: 'bug_report', path: '/relatos' },
   sugestoes: { label: 'Sugestões', icon: 'lightbulb', path: '/sugestoes' },
   status: { label: 'Status', icon: 'monitoring', path: '/status' },
 };
 
-/** A barra lateral, em grupos; as teclas 0 a 6 seguem esta ordem. */
+/** A barra lateral, em grupos; as teclas 0 a 7 seguem esta ordem. */
 const NAV: Array<[string | null, AreaKey[]]> = [
   [null, ['inicio']],
-  ['Moderação', ['companhia', 'agora', 'alunos']],
+  ['Moderação', ['companhia', 'agora', 'salas', 'alunos']],
   ['Suporte', ['relatos', 'sugestoes']],
   ['Sistema', ['status']],
 ];
 const ORDER: AreaKey[] = NAV.flatMap(([, keys]) => keys);
 
-/** A tecla (0 a 6) de cada área. */
+/** A tecla (0 a 7) de cada área. */
 export const ORDER_OF = (area: AreaKey) => ORDER.indexOf(area);
 
 export const areaHref = (base: string, area: AreaKey) =>
@@ -187,7 +189,7 @@ function sidebar(
       <div class="keys-hint no-js-hide">
         <span><kbd>J</kbd><kbd>K</kbd> andar</span><span><kbd>E</kbd> ação</span
         ><span><kbd>T</kbd> segurar</span
-        ><span><kbd>0</kbd>–<kbd>6</kbd> áreas</span>
+        ><span><kbd>0</kbd>–<kbd>7</kbd> áreas</span>
       </div>
     </div>
   </aside>`;

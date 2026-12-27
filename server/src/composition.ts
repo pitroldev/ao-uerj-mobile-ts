@@ -56,6 +56,7 @@ import {
 import type { PortalWatch } from './modules/portal/ports.ts';
 import { createErrorReports } from './modules/reports/application.ts';
 import type { AttachmentStore } from './modules/reports/ports.ts';
+import { createRooms } from './modules/rooms/application.ts';
 import { createScheduleGenerator } from './modules/schedules/application.ts';
 import { createStudentIdentity } from './modules/students/application.ts';
 import { STUDENT_CHALLENGE_TTL_MS } from './modules/students/domain.ts';
@@ -361,6 +362,7 @@ export function createServer(
     portalDown: () => portal.snapshot().state === 'down',
     onPushError: err => logger.warn({ err }, 'seat alert push failed'),
   });
+  const rooms = createRooms({ answers: repositories.roomAnswers });
   const ideas = createIdeas({
     ideas: repositories.ideas,
     votes: repositories.ideaVotes,
@@ -408,6 +410,7 @@ export function createServer(
     campusNow,
     portalAlerts,
     seatAlerts,
+    rooms,
     students: createStudentIdentity({
       students: repositories.students,
       sessions: repositories.studentSessions,
@@ -425,13 +428,15 @@ export function createServer(
           : overrides.appAttest,
       dataKey: config.students.dataKey,
       // o banido sai das mesas na hora, sem esperar ninguém denunciar de
-      // novo, os avisos dele que valem saem do ar, e o iPhone dele deixa de
-      // receber os avisos do portal e os de vaga
+      // novo, os avisos dele que valem saem do ar, o iPhone dele deixa de
+      // receber os avisos do portal e os de vaga, e as salas que ele anotou
+      // saem da lista da turma
       onBan: async studentId => {
         await companion.dropStudent(studentId);
         await campusNow.dropStudent(studentId);
         await portalAlerts.dropStudent(studentId);
         await seatAlerts.dropStudent(studentId);
+        await rooms.dropStudent(studentId);
       },
     }),
     ota: otaFor(config, logger, repositories, overrides.ota),
