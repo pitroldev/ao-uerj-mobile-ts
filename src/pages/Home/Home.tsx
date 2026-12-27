@@ -42,6 +42,11 @@ import {
 } from '@root/modules/evaluations/domain/evaluations';
 import { gradesBySubject } from '@root/modules/evaluations/presentation/scheduleLookup';
 import { useEvaluations } from '@root/modules/evaluations/presentation/useEvaluations';
+import {
+  useClassRooms,
+  useRoomsRefresh,
+  type RoomRequest,
+} from '@root/modules/rooms/presentation/useRooms';
 import type {
   AttendedClassesSchedule,
   AttendedSubjectInfo,
@@ -56,6 +61,7 @@ import { NextClassCard } from '@features/AttendedClassesSchedule/NextClassCard';
 import { ClassScheduleBoard } from '@features/AttendedClassesSchedule/ClassScheduleBoard';
 import { AttendedClassesBoard } from '@features/AttendedClassesSchedule/AttendedClassesBoard';
 import { AttendanceSheet } from '@features/AttendedClassesSchedule/AttendanceSheet';
+import { RoomSheet } from '@features/Rooms/RoomSheet';
 import {
   EvaluationSheet,
   type EvaluationRequest,
@@ -110,6 +116,13 @@ type EvaluationState = {
   request: EvaluationRequest | null;
 };
 
+/** A folha das salas, com a mesma `key` a cada abertura. */
+type RoomState = {
+  visible: boolean;
+  key: number;
+  request: RoomRequest | null;
+};
+
 type AttendanceState = {
   visible: boolean;
   subject: AttendedSubjectInfo | null;
@@ -142,15 +155,27 @@ export const HomePage = () => {
     subject: null,
     focus: null,
   });
-  // "Faltas" em Disciplinas em Curso: a folha das faltas só abre depois que
-  // a outra termina de descer (no iOS, um modal não abre enquanto outro sai)
-  const pendingAttendance = useRef<AttendedSubjectInfo | null>(null);
+  // "Faltas" e "Anotar sala" em Disciplinas em Curso: a folha pedida só abre
+  // depois que a outra termina de descer (no iOS, um modal não abre enquanto
+  // outro sai)
+  const afterClasses = useRef<(() => void) | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [evaluationSheet, setEvaluationSheet] = useState<EvaluationState>({
     visible: false,
     key: 0,
     request: null,
   });
+  const [roomSheet, setRoomSheet] = useState<RoomState>({
+    visible: false,
+    key: 0,
+    request: null,
+  });
+  const openRooms = useCallback((request: RoomRequest) => {
+    setRoomSheet(sheet => ({ visible: true, key: sheet.key + 1, request }));
+  }, []);
+  const closeRooms = useCallback(() => {
+    setRoomSheet(sheet => ({ ...sheet, visible: false }));
+  }, []);
   const now = useNow();
   // vaga confirmada ou aprovação achadas em segundo plano: um momento bom
   useGoodNewsMoment();
@@ -211,8 +236,18 @@ export const HomePage = () => {
     error: ridError,
     refetch: ridRefresh,
   } = ridQuery;
-  const currentSchedule = scheduleQuery.data ?? [];
-  useCampusClasses(scheduleQuery.data);
+  // a sala que o aluno ou a turma anotou entra na grade que o Início mostra; a
+  // do Aluno Online continua como veio (é dela que sai o que falta anotar)
+  const portalSchedule = scheduleQuery.data;
+  const {
+    schedule,
+    controls: roomControls,
+    memory: roomsMemory,
+    canShare,
+  } = useClassRooms(portalSchedule, openRooms);
+  const refreshRooms = useRoomsRefresh(portalSchedule);
+  const currentSchedule = schedule ?? [];
+  useCampusClasses(schedule);
   // sem a sessão de aluno, a Companhia agora e o Agora no campus não existem
   // neste aparelho. Antes de a pessoa dizer o campus, nada dele aparece; em
   // outro campus, o que é do Maracanã só entra para quem tem aula lá
@@ -337,12 +372,13 @@ export const HomePage = () => {
       return;
     }
     setRefreshing(true);
+    refreshRooms();
     // `.finally` da promessa: o React Compiler 1.0 não compila try/finally.
     void refetchAll().finally(() => setRefreshing(false));
   };
 
   const openClasses = useCallback((item?: AttendedClassesSchedule) => {
-    pendingAttendance.current = null;
+    afterClasses.current = null;
     setClassesSheet({ visible: true, focusId: item?.class?.id ?? null });
   }, []);
   const closeClasses = useCallback(() => {
@@ -359,12 +395,19 @@ export const HomePage = () => {
     [],
   );
   const queueAttendance = useCallback((subject: AttendedSubjectInfo) => {
-    pendingAttendance.current = subject;
+    afterClasses.current = () =>
+      setAttendance({ visible: true, subject, focus: null });
   }, []);
+  const queueRooms = useCallback(
+    (request: RoomRequest) => {
+      afterClasses.current = () => openRooms(request);
+    },
+    [openRooms],
+  );
   const classesClosed = useCallback(() => {
-    const subject = pendingAttendance.current;
-    pendingAttendance.current = null;
-    if (subject) setAttendance({ visible: true, subject, focus: null });
+    const next = afterClasses.current;
+    afterClasses.current = null;
+    next?.();
   }, []);
   const closeAttendance = useCallback(() => {
     setAttendance(sheet => ({ ...sheet, visible: false }));
@@ -438,6 +481,7 @@ export const HomePage = () => {
               onPress={openClasses}
               evaluations={openEvaluations}
               showMap={homeLayout.nextClassMap}
+              rooms={roomControls}
             />
             <ReminderPrompt style={styles.prompt} />
           </>
@@ -639,6 +683,8 @@ export const HomePage = () => {
         onClosed={classesClosed}
         data={currentSchedule}
         onAttendancePress={queueAttendance}
+        roomsFor={roomControls.roomsFor}
+        onRoomPress={queueRooms}
       />
       <AttendanceSheet
         visible={attendance.visible}
@@ -670,6 +716,17 @@ export const HomePage = () => {
           schedule={currentSchedule}
           grades={classGrades}
           now={now}
+        />
+      ) : null}
+      {roomSheet.request && portalSchedule ? (
+        <RoomSheet
+          key={roomSheet.key}
+          visible={roomSheet.visible}
+          request={roomSheet.request}
+          onClose={closeRooms}
+          portal={portalSchedule}
+          memory={roomsMemory}
+          canShare={canShare}
         />
       ) : null}
     </>

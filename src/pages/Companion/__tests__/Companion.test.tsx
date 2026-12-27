@@ -18,6 +18,7 @@ import {
   createTestQueryClient,
   renderWithProviders,
 } from '@root/test-utils/render';
+import { roomsFixture } from '@root/test-utils/rooms';
 import { CompanionPage } from '../Companion';
 
 let mockNow = new Date(at(21, 45));
@@ -26,10 +27,12 @@ let mockCanInvite = false;
 let mockWatch: CompanionWatch | null = null;
 const mockNavigate = jest.fn();
 const mockAtlas = new CampusMap(bundledCampusMap);
+const mockRooms = roomsFixture();
 jest.mock('@root/app/providers/AppServicesProvider', () => ({
   useAppServices: () => ({
     ...mockData.services,
     campusMap: mockAtlas,
+    rooms: mockRooms,
     notifications: { companionWatch: mockWatch },
   }),
   useIdentity: () => ({ status: 'signedIn', account: mockData.account }),

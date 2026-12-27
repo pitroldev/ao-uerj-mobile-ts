@@ -11,9 +11,11 @@ import {
   Easing,
   Modal,
   Pressable,
+  ScrollView,
   StyleSheet,
   useAnimatedValue,
   useWindowDimensions,
+  View,
   type GestureResponderEvent,
   type ModalProps,
   type StyleProp,
@@ -29,6 +31,7 @@ import { IconButton } from '../Button/IconButton';
 import { SnackbarHost } from '../Snackbar/SnackbarHost';
 import { Text } from '../Text';
 import { useReducedMotion } from '../hooks/useReducedMotion';
+import { KeepInViewContext, useKeepInView } from './KeepInView';
 import { trackOpenSheet } from './openSheets';
 
 export type BottomSheetProps = {
@@ -55,6 +58,8 @@ export type BottomSheetProps = {
   bodyStyle?: StyleProp<ViewStyle>;
   testID?: string;
 };
+
+const styles = StyleSheet.create({ scroll: { flexGrow: 0, flexShrink: 1 } });
 
 /** Folga entre o topo da folha e a barra de status quando o teclado a empurra. */
 const TOP_GAP = 8;
@@ -131,11 +136,6 @@ const Title = styled(Text)`
   flex: 1;
 `;
 
-const Scroll = styled.ScrollView`
-  flex-grow: 0;
-  flex-shrink: 1;
-`;
-
 const Static = styled.View`
   flex-shrink: 1;
 `;
@@ -188,6 +188,11 @@ export function BottomSheet({
   const reduced = useReducedMotion();
   const { height } = useWindowDimensions();
   const titleRef = useRef<TextInstance>(null);
+  // sem rodapé, é o corpo que chega até a borda de baixo da tela
+  const { scrollRef, contentRef, keep, onScroll, onLayout } = useKeepInView(
+    !reduced,
+    footer ? 0 : insets.bottom,
+  );
 
   // o Modal continua montado enquanto a folha desce
   const [mounted, setMounted] = useState(visible);
@@ -376,9 +381,19 @@ export function BottomSheet({
                   </Head>
                 </Top>
                 {scrollable ? (
-                  <Scroll bounces={false} keyboardShouldPersistTaps="handled">
-                    {body}
-                  </Scroll>
+                  <ScrollView
+                    ref={scrollRef}
+                    style={styles.scroll}
+                    bounces={false}
+                    keyboardShouldPersistTaps="handled"
+                    scrollEventThrottle={16}
+                    onScroll={onScroll}
+                    onLayout={onLayout}
+                  >
+                    <KeepInViewContext.Provider value={keep}>
+                      <View ref={contentRef}>{body}</View>
+                    </KeepInViewContext.Provider>
+                  </ScrollView>
                 ) : (
                   <Static>{body}</Static>
                 )}

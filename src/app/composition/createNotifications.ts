@@ -26,10 +26,7 @@ import type {
   RemoteSwitch,
 } from '@root/modules/notifications/application/ports';
 import { reminderText } from '@root/modules/notifications/presentation/reminderText';
-import type {
-  AttendedClassesSchedule,
-  ClassGrade,
-} from '@root/modules/academics/domain/models';
+import type { ClassGrade } from '@root/modules/academics/domain/models';
 import type { EvaluationRecords } from '@root/modules/evaluations/application/EvaluationRecords';
 import { buildEvaluationReminderPlan } from '@root/modules/evaluations/domain/reminders';
 import type { Departures } from '@root/modules/companion/application/Departures';
@@ -62,6 +59,8 @@ import {
   activeAccount,
   onSavedResourceChange,
   onSavedScheduleChange,
+  readSavedSchedule,
+  type ScheduleRooms,
 } from './savedSchedule';
 import { createSeatAlerts } from './createSeatAlerts';
 
@@ -74,6 +73,8 @@ type Dependencies = {
   evaluations: Pick<EvaluationRecords, 'read' | 'setDone'>;
   documents: Pick<DocumentsPort, 'list'>;
   remoteStatus: Pick<RemoteStatus, 'getSnapshot' | 'subscribe'>;
+  /** As salas anotadas: os lembretes saem com elas. */
+  rooms: ScheduleRooms;
   flushCache: () => Promise<void>;
   /** Conta salva (keychain), lida sem o portal. */
   savedScope: () => Promise<string | null>;
@@ -172,6 +173,7 @@ export function createNotifications({
   evaluations,
   documents,
   remoteStatus,
+  rooms,
   flushCache,
   savedScope,
   probePortal,
@@ -250,9 +252,8 @@ export function createNotifications({
     account,
     subscribeAccount: identity.subscribe,
     remote,
-    schedule: owner => cache.read(owner, 'schedule'),
+    schedule: owner => readSavedSchedule(queryClient, owner, rooms),
     reminderText,
-    // a sala do dia vem da grade salva; sem ela, o aviso sai sem a sala
     // a sala do dia vem da grade salva e as notas decidem o que não vale
     // mais (a PF de quem foi dispensado); sem elas, o aviso sai sem a sala
     evaluationReminders: async owner => {
@@ -263,8 +264,7 @@ export function createNotifications({
         {
           now: new Date(),
           text: evaluationReminderText(
-            cache.read<AttendedClassesSchedule[]>(owner, 'schedule')?.data ??
-              [],
+            readSavedSchedule(queryClient, owner, rooms)?.data ?? [],
           ),
           grades: gradesBySubject(
             cache.read<ClassGrade[]>(owner, 'grades')?.data ?? [],
@@ -455,9 +455,9 @@ export function createNotifications({
       : null;
 
   if (device) {
-    // A grade salva mudou (tela, cache restaurado ou verificação): os
-    // lembretes acompanham.
-    onSavedScheduleChange(queryClient, account, () => {
+    // A grade salva mudou (tela, cache restaurado, verificação ou sala
+    // anotada): os lembretes acompanham.
+    onSavedScheduleChange(queryClient, account, rooms, () => {
       void settings.scheduleChanged();
     });
     // notas novas podem dispensar a PF: os lembretes dela saem

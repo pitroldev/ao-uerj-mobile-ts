@@ -57,11 +57,12 @@ function timed(item: AttendedClassesSchedule): boolean {
   );
 }
 
-/** A sala de uma aula no Pavilhão (os outros prédios não têm bloco). */
+/** Uma sala no Pavilhão (os outros prédios não têm bloco). */
 function roomOf(
-  item: AttendedClassesSchedule,
+  text: string | undefined,
+  subjectId: string | undefined,
 ): { room: string; block: NoticeBlock; floor: NoticeFloor } | null {
-  const location = parseLocation(item.class?.uerjLocation, item.class?.id);
+  const location = parseLocation(text, subjectId);
   if (
     location.kind !== 'room' ||
     location.building !== 'pjlf' ||
@@ -72,24 +73,32 @@ function roomOf(
   return { room: location.code, block: location.block, floor: location.floor };
 }
 
+/** Os trechos da aula, cada um na sua sala: ela pode mudar no meio. */
+function spansOf(item: AttendedClassesSchedule) {
+  const { start_time_in_minutes: start, end_time_in_minutes: end } = item;
+  return item.rooms?.length
+    ? item.rooms.map(({ from, rooms }, index, all) => ({
+        start: from,
+        end: all[index + 1]?.from ?? end,
+        text: rooms[0],
+      }))
+    : [{ start, end, text: item.class?.uerjLocation }];
+}
+
 /** As aulas da semana em salas do Pavilhão, na ordem do dia e da hora. */
 export function roomClasses(
   schedule: readonly AttendedClassesSchedule[],
 ): RoomClass[] {
   return schedule
     .filter(timed)
-    .map(item => {
-      const room = roomOf(item);
-      return room
-        ? {
-            weekday: item.dayNumber % 7,
-            start: item.start_time_in_minutes,
-            end: item.end_time_in_minutes,
-            ...room,
-          }
-        : null;
-    })
-    .filter((item): item is RoomClass => item !== null)
+    .flatMap(item =>
+      spansOf(item).flatMap(({ start, end, text }) => {
+        const room = roomOf(text, item.class?.id);
+        return room
+          ? [{ weekday: item.dayNumber % 7, start, end, ...room }]
+          : [];
+      }),
+    )
     .sort(
       (a, b) => a.weekday - b.weekday || a.start - b.start || a.end - b.end,
     );

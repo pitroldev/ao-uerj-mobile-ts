@@ -9,6 +9,7 @@ import {
   floorLabel,
   parseClassLocations,
 } from '@root/modules/campus-map/domain/parseLocation';
+import { portalText, readRoom } from '@root/modules/rooms/domain/roomReading';
 
 export const WEEKDAY_NAMES = [
   'Domingo',
@@ -70,6 +71,11 @@ export function clockLabel(date: Date): string {
   return `${date.getHours()}:${String(date.getMinutes()).padStart(2, '0')}`;
 }
 
+/** "16:10", a partir dos minutos desde 00:00. */
+export function minutesLabel(minutes: number): string {
+  return `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, '0')}`;
+}
+
 /** "T1–T2" ou "T1" quando começa e termina no mesmo tempo. */
 export function slotRange(item: AttendedClassesSchedule): string {
   const start = item.periodAlias;
@@ -77,6 +83,17 @@ export function slotRange(item: AttendedClassesSchedule): string {
     TIME_VALUES.find(t => t.end_time_in_minutes === item.end_time_in_minutes)
       ?.periodAlias ?? start;
   return !end || start === end ? start : `${start}–${end}`;
+}
+
+/** Os tempos de um trecho da aula ("T5–T6"); vazio fora da tabela. */
+export function slotsBetween(from: number, until: number): string {
+  const slots = TIME_VALUES.filter(
+    slot =>
+      slot.start_time_in_minutes >= from && slot.end_time_in_minutes <= until,
+  );
+  const first = slots[0]?.periodAlias ?? '';
+  const last = slots[slots.length - 1]?.periodAlias ?? '';
+  return first === last ? first : `${first}–${last}`;
 }
 
 /** "12:20–14:10". */
@@ -181,6 +198,136 @@ export function locationText(
   return portal.place ? `${portal.room} · ${portal.place}` : portal.room;
 }
 
+/** Uma sala da aula e o trecho em que ela vale. */
+export type ClassRoom = {
+  /** Minutos desde 00:00. */
+  from: number;
+  until: number;
+  /** "Sala 5098 F", "Sala 5098 F ou LEE 09", "Sala não informada". */
+  room: string;
+  /** "Pav. João Lyra Filho · 5º andar · Bloco F". */
+  place: string;
+};
+
+/** O que é comum a todos os lugares, na ordem ("Pav. … · 5º andar"). */
+function commonPlace(places: readonly string[]): string {
+  const [first = [], ...rest] = places.map(place => place.split(' · '));
+  return first
+    .filter(part => rest.every(other => other.includes(part)))
+    .join(' · ');
+}
+
+/** "5098 F": o nome sem o "Sala", para o meio de uma frase. */
+export const bareRoom = (name: string): string =>
+  name.replace(/^Sala (?=\S*\d)/, '');
+
+/** "Sala 5098 F ou LEE 09": só a primeira leva o "Sala". */
+export function roomNames(
+  rooms: readonly string[],
+  subjectId?: string | null,
+): string {
+  return (
+    rooms
+      .map((room, index) => {
+        const { name } = readRoom(room, subjectId);
+        return index ? bareRoom(name) : name;
+      })
+      .join(' ou ') || ROOM_NOT_INFORMED
+  );
+}
+
+/**
+ * As salas de uma aula, em ordem. Quase sempre uma só, a do portal; a que o
+ * aluno ou a turma anotou pode mudar no meio da aula ou variar.
+ */
+export function classRooms(item: AttendedClassesSchedule): ClassRoom[] {
+  const { start_time_in_minutes: start, end_time_in_minutes: end } = item;
+  const segments = item.rooms ?? [];
+  if (!segments.length)
+    return [
+      {
+        from: start,
+        until: end,
+        ...splitLocation(item.class?.uerjLocation, item.class?.id),
+      },
+    ];
+  return segments.map(({ from, rooms }, index) => ({
+    from,
+    until: segments[index + 1]?.from ?? end,
+    room: roomNames(rooms, item.class.id),
+    place: commonPlace(rooms.map(room => readRoom(room, item.class.id).place)),
+  }));
+}
+
+/**
+ * As salas da aula numa linha: "Sala 5098 F, depois LEE 09". Com `hours`, diz
+ * também quando muda: "Sala 5098 F, depois LEE 09 às 16:10".
+ */
+export function roomLine(
+  item: AttendedClassesSchedule,
+  { hours = false }: { hours?: boolean } = {},
+): string {
+  return classRooms(item)
+    .map(({ from, room }, index) =>
+      index
+        ? `, depois ${bareRoom(room)}${hours ? ` às ${minutesLabel(from)}` : ''}`
+        : room,
+    )
+    .join('');
+}
+
+/**
+ * A sala e o resto do local, numa linha: "Sala 5098 F · Pav. João Lyra Filho
+ * · 5º andar · Bloco F". O lugar só traz o que é comum às salas da aula;
+ * `null` quando ninguém informou a sala.
+ */
+export function classAddress(item: AttendedClassesSchedule): string | null {
+  const rooms = classRooms(item);
+  if (rooms.every(({ room, place }) => room === ROOM_NOT_INFORMED && !place))
+    return null;
+  const informed = rooms.filter(({ room }) => room !== ROOM_NOT_INFORMED);
+  return [
+    roomLine(item, { hours: true }),
+    commonPlace(informed.map(({ place }) => place)),
+  ]
+    .filter(Boolean)
+    .join(' · ');
+}
+
+/** A posição em `classRooms` da sala daquela hora; antes da aula, a primeira. */
+export const roomIndexAt = (
+  rooms: readonly ClassRoom[],
+  minutes: number,
+): number =>
+  Math.max(
+    0,
+    rooms.findIndex(({ from, until }) => minutes >= from && minutes < until),
+  );
+
+/** A sala num horário da aula ("Sala 3025 F"); `null` se ninguém a informou. */
+export function roomAt(
+  item: AttendedClassesSchedule,
+  minutes: number,
+): string | null {
+  const rooms = classRooms(item);
+  const { room } = rooms[roomIndexAt(rooms, minutes)];
+  return room === ROOM_NOT_INFORMED ? null : room;
+}
+
+/** O local para abrir no mapa, com a sala daquela hora na frente. */
+export function mapLocation(
+  item: AttendedClassesSchedule,
+  minutes: number,
+): string {
+  const { rooms = [] } = item;
+  const index = roomIndexAt(classRooms(item), minutes);
+  if (!index) return item.class.uerjLocation;
+  const texts = [...rooms.slice(index), ...rooms.slice(0, index)].flatMap(
+    segment => segment.rooms.map(room => portalText(room, item.class.id)),
+  );
+  return [...new Set(texts)].join(' / ');
+}
+
 export type Shift = 'morning' | 'afternoon' | 'night';
 
 /** Turno pela hora de início (mesma regra da grade antiga e da imagem). */
@@ -211,7 +358,7 @@ export function hasClassTime(item: AttendedClassesSchedule): boolean {
 }
 
 /** "Ter e Qui", "Seg, Qua e Sex". */
-function joinPt(parts: string[]): string {
+export function joinPt(parts: string[]): string {
   if (parts.length < 2) return parts.join('');
   return `${parts.slice(0, -1).join(', ')} e ${parts[parts.length - 1]}`;
 }

@@ -41,6 +41,7 @@ function fakeBackend(name: string) {
     companionWatch: port('status', 'put', 'remove'),
     campus: port('list', 'report', 'you', 'community'),
     campusPush: port('status', 'register', 'unregister'),
+    rooms: port('list', 'answer'),
     portalReturn: port('status', 'request', 'cancel'),
     portalPush: port('status', 'register', 'unregister'),
     ideas: port('mine', 'similar', 'submit', 'vote'),

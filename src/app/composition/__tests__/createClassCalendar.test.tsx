@@ -9,6 +9,7 @@ import {
 import type { RemoteStatusSnapshot } from '@root/modules/delivery/application/RemoteStatus';
 import type { IdentityState } from '@root/modules/identity/domain/types';
 import { createTestQueryClient } from '@root/test-utils/render';
+import { roomsFixture } from '@root/test-utils/rooms';
 import { createClassCalendar } from '../createClassCalendar';
 
 const ACCOUNT = {
@@ -72,8 +73,10 @@ function setup() {
   const queryClient = createTestQueryClient();
   const device = fakeDevice();
   const load = jest.fn(async () => undefined);
+  const rooms = roomsFixture();
   const calendar = createClassCalendar({
     queryClient,
+    rooms,
     identity: { getSnapshot: () => identity, subscribe: follow(onIdentity) },
     preferences: {
       read: async <T,>(scope: string, key: string) =>
@@ -97,6 +100,7 @@ function setup() {
     calendar,
     device,
     load,
+    rooms,
     saved,
     readSchedule: async (...schedule: ReturnType<typeof meeting>[]) => {
       queryClient.setQueryData(SCHEDULE, schedule);
@@ -195,6 +199,7 @@ it('stays quiet where the native module does not exist', async () => {
       remove: jest.fn(),
     },
     remoteStatus: { load: jest.fn(), getSnapshot: jest.fn(), subscribe },
+    rooms: { apply: jest.fn(), subscribe },
     device: null,
   });
   expect(subscribe).not.toHaveBeenCalled();

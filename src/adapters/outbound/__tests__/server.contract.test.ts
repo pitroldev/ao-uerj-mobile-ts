@@ -53,6 +53,7 @@ import {
   createDepartureServer,
 } from '../private-api/companion';
 import { createIdeasServer } from '../private-api/ideas';
+import { createRoomsServer } from '../private-api/rooms';
 import { createSeatAlertsServer } from '../private-api/seatAlerts';
 import { createSessionClient } from '../private-api/sessionClient';
 import { createStudentSessionApi } from '../private-api/studentSession';
@@ -866,6 +867,57 @@ describe('the student session (/aouerj/v2)', () => {
     await expect(
       marina.ask({ ...request, subjectId: 'IME01-01388' }),
     ).rejects.toBeInstanceOf(AppError);
+  });
+
+  it('runs the room of a class end to end with two students: one writes, the other confirms', async () => {
+    const rooms = (matricula: string, name: string) =>
+      createRoomsServer(studentSession(matricula, name).student);
+    const marina = rooms('209900000031', 'MARINA COSTA');
+    const lucas = rooms('209900000032', 'LUCAS LIMA');
+    // o período de agora, com o relógio de verdade do servidor
+    const period = `${new Date().getUTCFullYear()}.2`;
+    const term = { period, until: null };
+    const day = { subject: '1388', classNumber: 1, day: 4, start: 860 };
+    const segments = [
+      { from: 860, rooms: ['5098 F'] },
+      { from: 970, rooms: ['LEE 09', 'LEE 11'] },
+    ];
+    await expect(marina.list(period)).resolves.toEqual([]);
+
+    await marina.answer(term, [{ ...day, segments }]);
+    await expect(marina.list(period)).resolves.toEqual([
+      { ...day, options: [{ segments, others: 0, mine: true }] },
+    ]);
+    // o colega vê a sala e quantos a disseram, nunca quem
+    await expect(lucas.list(period)).resolves.toEqual([
+      { ...day, options: [{ segments, others: 1, mine: false }] },
+    ]);
+
+    await lucas.answer(term, [{ ...day, segments }]);
+    await expect(marina.list(period)).resolves.toEqual([
+      { ...day, options: [{ segments, others: 1, mine: true }] },
+    ]);
+
+    // só a segunda parte da aula, e depois a resposta retirada
+    const late = [{ from: 970, rooms: ['LEE 09'] }];
+    await lucas.answer(term, [{ ...day, segments: late }]);
+    const [split] = await marina.list(period);
+    expect(split.options).toHaveLength(2);
+    await marina.answer(term, [{ ...day, segments: [] }]);
+    await expect(marina.list(period)).resolves.toEqual([
+      { ...day, options: [{ segments: late, others: 1, mine: false }] },
+    ]);
+
+    // o app não manda sala sem número, nem de um período que passou
+    for (const [given, room] of [
+      [term, 'sala do DA'],
+      [{ ...term, period: '2020.1' }, '5098 F'],
+    ] as const)
+      await expect(
+        lucas.answer(given, [
+          { ...day, segments: [{ from: 860, rooms: [room] }] },
+        ]),
+      ).rejects.toEqual(new AppError('INVALID_INPUT'));
   });
 
   it('tells a seat that opened with the same words on Android and on the iPhone', () => {

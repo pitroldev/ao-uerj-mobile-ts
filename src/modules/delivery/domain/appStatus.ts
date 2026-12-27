@@ -76,8 +76,8 @@ export type AppStatus = {
 };
 
 /**
- * Recursos que o aviso remoto pode desligar (um por tela do menu, e o aviso
- * de vaga, que vive na página da disciplina).
+ * Recursos que o aviso remoto pode desligar (um por tela do menu; o aviso de
+ * vaga, que vive na página da disciplina; e as salas da turma, no Início).
  * `notifications` também cancela os lembretes e para a verificação no portal
  * e o aviso de vaga.
  */
@@ -96,7 +96,8 @@ export type FeatureId =
   | 'teacher-search'
   | 'companion'
   | 'campus'
-  | 'seat-alerts';
+  | 'seat-alerts'
+  | 'class-rooms';
 
 const LEVELS: readonly NoticeLevel[] = ['info', 'warning', 'critical'];
 const PLATFORMS: readonly AppPlatform[] = ['android', 'ios'];

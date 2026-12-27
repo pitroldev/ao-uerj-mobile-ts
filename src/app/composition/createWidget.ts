@@ -9,11 +9,13 @@ import {
   activeAccount,
   onSavedScheduleChange,
   readSavedSchedule,
+  type ScheduleRooms,
 } from './savedSchedule';
 
 type Dependencies = {
   queryClient: QueryClient;
   identity: Pick<IdentityController, 'getSnapshot' | 'subscribe'>;
+  rooms: ScheduleRooms;
   device?: WidgetDevicePort | null;
 };
 
@@ -25,6 +27,7 @@ type Dependencies = {
 export function createWidget({
   queryClient,
   identity,
+  rooms,
   device = createNativeHomeWidget(),
 }: Dependencies) {
   const account = activeAccount(identity);
@@ -32,11 +35,11 @@ export function createWidget({
     device,
     account,
     subscribeAccount: identity.subscribe,
-    schedule: owner => readSavedSchedule(queryClient, owner),
+    schedule: owner => readSavedSchedule(queryClient, owner, rooms),
     text: widgetText,
   });
   if (device)
-    onSavedScheduleChange(queryClient, account, () => {
+    onSavedScheduleChange(queryClient, account, rooms, () => {
       void sync.scheduleChanged();
     });
   sync.start();

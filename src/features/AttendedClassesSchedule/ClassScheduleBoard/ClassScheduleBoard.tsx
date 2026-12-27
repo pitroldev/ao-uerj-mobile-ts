@@ -41,15 +41,17 @@ import {
 
 import {
   CLASS_DAYS,
+  classRooms,
   clockLabel,
   dateLabel,
   hasClassTime,
   isCanceled,
+  minutesLabel,
   minutesOfDay,
   plural,
+  roomLine,
   shiftOf,
   slotRange,
-  splitLocation,
   timeRange,
   WEEKDAY_SHORT,
   weekDates,
@@ -244,9 +246,10 @@ export const ClassScheduleBoard = React.memo(function ClassScheduleBoard({
     .join(' · ');
 
   // Aulas de um tempo só (50 min) precisam de mais altura para as duas
-  // linhas; a escala cresce também com o tamanho de fonte do sistema.
+  // linhas, e cada sala da mesma aula também; a escala cresce ainda com o
+  // tamanho de fonte do sistema.
   const durations = safeData
-    .map(item => item.end_time_in_minutes - item.start_time_in_minutes)
+    .flatMap(item => classRooms(item).map(({ from, until }) => until - from))
     .filter(d => d > 0);
   const shortest = durations.length ? Math.min(...durations) : 0;
   const needed = 22 + 38 * Math.min(fontScale || 1, 2);
@@ -272,7 +275,7 @@ export const ClassScheduleBoard = React.memo(function ClassScheduleBoard({
         }),
       );
     const shift = shiftOf(start);
-    const { room } = splitLocation(item.class?.uerjLocation, item.class?.id);
+    const [{ room }, ...later] = classRooms(item);
     const slots = slotRange(item);
     const exam = classEvaluation(
       evaluations,
@@ -314,6 +317,12 @@ export const ClassScheduleBoard = React.memo(function ClassScheduleBoard({
       meta: canceled
         ? `${timeRange(item)} · ${slots}`
         : `${timeRange(item)} · ${slots} · ${room}`,
+      changes: canceled
+        ? undefined
+        : later.map(next => ({
+            at: next.from,
+            text: `${minutesLabel(next.from)} · ${next.room}`,
+          })),
       status,
       state: canceled || past ? 'past' : live ? 'live' : 'upcoming',
       onPress:
@@ -324,7 +333,7 @@ export const ClassScheduleBoard = React.memo(function ClassScheduleBoard({
         item.class?.name ?? item.subject_id,
         `${item.startTimeAlias} às ${item.endTimeAlias}`,
         slots,
-        canceled ? null : room,
+        canceled ? null : roomLine(item, { hours: true }),
         statusText,
       ]
         .filter(Boolean)

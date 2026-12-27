@@ -1,6 +1,10 @@
 import type { AttendedClassesSchedule } from '@root/modules/academics/domain/models';
+import { lesson, room, T3, T5 } from '@root/test-utils/rooms';
 import {
+  bareRoom,
+  classAddress,
   classProgress,
+  classRooms,
   dateLabel,
   duration,
   findNextClass,
@@ -8,8 +12,12 @@ import {
   leftVerb,
   locationLabel,
   locationText,
+  mapLocation,
   meetingSummary,
+  roomAt,
+  roomLine,
   slotRange,
+  slotsBetween,
   splitLocation,
   weekDates,
 } from '../scheduleFormat';
@@ -229,4 +237,83 @@ it('says when a subject has no time in the grid', () => {
     'Sem horário fixo na grade',
   ]);
   expect(meetingSummary([])).toEqual([]);
+});
+
+describe('the rooms of a class', () => {
+  const LYRA = 'Pav. João Lyra Filho · 5º andar · Bloco F';
+  const portal = lesson({ location: 'Sala 5.098/F (Pav. João Lira Filho)' });
+  /** Quinta, 14:20–17:50, com a sala que o aluno ou a turma anotou. */
+  const noted = (...rooms: ReturnType<typeof room>[]) => ({
+    ...lesson({ day: 4, end: 1070 }),
+    rooms,
+  });
+  const both = noted(room('5098 F'), room('LEE 09', T5));
+
+  it('is the one of the portal when nobody wrote another', () => {
+    expect(classRooms(portal)).toEqual([
+      { from: T3, until: 960, room: 'Sala 5098 F', place: LYRA },
+    ]);
+    expect(roomLine(portal)).toBe('Sala 5098 F');
+    expect(classAddress(portal)).toBe(`Sala 5098 F · ${LYRA}`);
+    expect(classAddress(lesson())).toBeNull();
+    expect(roomAt(lesson(), T3)).toBeNull();
+  });
+
+  it('changes in the middle of the class', () => {
+    expect(classRooms(both)).toEqual([
+      { from: T3, until: T5, room: 'Sala 5098 F', place: LYRA },
+      { from: T5, until: 1070, room: 'LEE 09', place: LYRA },
+    ]);
+    expect(roomLine(both)).toBe('Sala 5098 F, depois LEE 09');
+    expect(classAddress(both)).toBe(
+      `Sala 5098 F, depois LEE 09 às 16:10 · ${LYRA}`,
+    );
+    expect(roomAt(both, T5 - 1)).toBe('Sala 5098 F');
+    expect(roomAt(both, T5)).toBe('LEE 09');
+    // antes da aula, a primeira
+    expect(roomAt(both, 0)).toBe('Sala 5098 F');
+  });
+
+  it('says only what the places have in common', () => {
+    expect(classAddress(noted(room('5098 F'), room('6019 B', T5)))).toBe(
+      'Sala 5098 F, depois 6019 B às 16:10 · Pav. João Lyra Filho',
+    );
+    expect(
+      classRooms(noted({ from: T3, rooms: ['5098 F', '5030 D'] })),
+    ).toMatchObject([
+      {
+        room: 'Sala 5098 F ou 5030 D',
+        place: 'Pav. João Lyra Filho · 5º andar',
+      },
+    ]);
+  });
+
+  it('keeps the place of the known room when another part has none', () => {
+    // o colega só sabe a sala da segunda parte
+    const late = noted({ from: T3, rooms: [] }, room('LEE 09', T5));
+    expect(roomLine(late)).toBe('Sala não informada, depois LEE 09');
+    expect(classAddress(late)).toBe(
+      `Sala não informada, depois LEE 09 às 16:10 · ${LYRA}`,
+    );
+    expect(roomAt(late, T3)).toBeNull();
+  });
+
+  it('opens the map on the room of that hour', () => {
+    const moving = {
+      ...both,
+      class: { ...both.class, uerjLocation: 'as duas, em ordem' },
+    };
+    expect(mapLocation(moving, T3)).toBe('as duas, em ordem');
+    expect(mapLocation(moving, T5)).toBe(
+      'LEE 09 (Pav. João Lyra Filho) / Sala 5098 F (Pav. João Lyra Filho)',
+    );
+  });
+
+  it('names the slots and the room in the middle of a sentence', () => {
+    expect(slotsBetween(T5, 1070)).toBe('T5–T6');
+    expect(slotsBetween(T3, 910)).toBe('T3');
+    expect(slotsBetween(1, 2)).toBe('');
+    expect(bareRoom('Sala 5098 F')).toBe('5098 F');
+    expect(bareRoom('Sala do DA')).toBe('Sala do DA');
+  });
 });

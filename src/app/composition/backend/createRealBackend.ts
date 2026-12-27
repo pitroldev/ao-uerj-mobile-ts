@@ -24,6 +24,7 @@ import {
   createCompanionWatchServer,
 } from '@root/adapters/outbound/private-api/companion';
 import { createIdeasServer } from '@root/adapters/outbound/private-api/ideas';
+import { createRoomsServer } from '@root/adapters/outbound/private-api/rooms';
 import { createSeatAlertsServer } from '@root/adapters/outbound/private-api/seatAlerts';
 import { createSessionClient } from '@root/adapters/outbound/private-api/sessionClient';
 import { createStudentSessionApi } from '@root/adapters/outbound/private-api/studentSession';
@@ -93,6 +94,7 @@ export function createRealBackend({
     companionWatch: createCompanionWatchServer(student),
     campus: createCampusNowServer(student),
     campusPush: createCampusPushServer(student),
+    rooms: createRoomsServer(student),
     seatAlerts: createSeatAlertsServer(student),
     portalReturn: createPortalReturnServer(student),
     portalPush: createPortalPushServer(student),

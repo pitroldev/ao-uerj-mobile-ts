@@ -50,8 +50,8 @@ export const MetaRow = styled.View`
   margin-top: 2px;
 `;
 
-/** "P2 nesta aula", abaixo da sala. */
-export const ExamTag = styled(Tag)`
+/** "Você anotou", "P2 nesta aula": abaixo da sala. */
+export const RowTag = styled(Tag)`
   margin-top: 6px;
 `;
 
@@ -63,4 +63,17 @@ export const Chevron = styled.View`
 /** Quanto da aula já passou, no topo do card, de ponta a ponta. */
 export const ElapsedBar = styled(ProgressBar)`
   border-radius: 0px;
+`;
+
+/** O aviso de outra sala, entre o card e os botões. */
+export const News = styled.View`
+  margin-top: ${({ theme }) => theme.spacing.md}px;
+`;
+
+/** "Ver no mapa" e o botão da sala, juntos no meio. */
+export const Actions = styled.View`
+  flex-direction: row;
+  flex-wrap: wrap;
+  justify-content: center;
+  column-gap: ${({ theme }) => theme.spacing.xs}px;
 `;

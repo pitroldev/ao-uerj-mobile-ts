@@ -47,6 +47,7 @@ import { useAppServices } from '@root/app/providers/AppServicesProvider';
 import { classesAt } from '@root/modules/campus/domain/presence';
 import { useCampus } from '@root/modules/campus/presentation/useCampus';
 import { useSchedule } from '@root/modules/academics/presentation/queries';
+import { useRoomSchedule } from '@root/modules/rooms/presentation/useRooms';
 import { QueryNotice } from '@root/modules/academics/presentation/QueryNotice';
 import { useNotificationSettings } from '@root/modules/notifications/presentation/useNotificationSettings';
 import { useCanInvite } from '@root/modules/delivery/presentation/DeliveryProvider';
@@ -180,7 +181,7 @@ export function CampusNowPage() {
   const navigation = useNavigation();
   const { campusNow } = useAppServices();
   const { campus: home } = useCampus();
-  const schedule = useSchedule().data;
+  const schedule = useRoomSchedule(useSchedule().data);
   const requestedCampus = route.params?.campus;
   const [picked, setPicked] = useState<NoticeCampus | null>(
     requestedCampus ?? null,
@@ -292,7 +293,7 @@ function LiveView({
   const { campusNow } = useAppServices();
   const focused = useIsFocused();
   const nowMs = now.getTime();
-  const schedule = useSchedule().data;
+  const schedule = useRoomSchedule(useSchedule().data);
   const here = campus === 'maracana';
   const board = boardText(campus);
   const spots = useMemo(

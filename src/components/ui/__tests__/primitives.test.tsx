@@ -226,6 +226,7 @@ it('renders every primitive with the light theme (styles parse at render time)',
             start: 740,
             end: 850,
             title: 'Otimização Combinatória',
+            changes: [{ at: 800, text: '13:20 · LEE 09' }],
             status: <StatusLabel tone="afternoon" label="Tarde" />,
           },
         ]}

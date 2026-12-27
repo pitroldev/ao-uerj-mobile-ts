@@ -34,6 +34,7 @@ O app está na Google Play e, desde 18/11/2026, na App Store do Brasil (iPhone c
 |     | Funcionalidade         | O que faz                                                                                             | Android |         iPhone         |
 | :-: | ---------------------- | ----------------------------------------------------------------------------------------------------- | :-----: | :--------------------: |
 | 🏠  | **Início**             | A próxima aula e a sala, a semana, as notas e as próximas provas numa tela só, do seu jeito           |   ✅    |           ✅           |
+| 🚪  | **Sala da aula**       | Quando o Aluno Online não diz a sala, você anota, e a turma confirma                                  |   ✅    |           ✅           |
 | 📝  | **Notas e PF**         | Quanto falta na PF de cada disciplina e a simulação do CR aproximado                                  |   ✅    |           ✅           |
 | 🙋  | **Faltas**             | Você marca as faltas e vê quanto ainda pode faltar (fica só no aparelho)                              |   ✅    |           ✅           |
 | 📌  | **Provas e trabalhos** | As datas anotadas aparecem no Início, na semana e nas notas, com lembretes                            |   ✅    |           ✅           |

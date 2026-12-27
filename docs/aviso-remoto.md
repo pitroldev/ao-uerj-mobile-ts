@@ -31,6 +31,7 @@ Alguns param mais que a tela:
 - **`class-calendar`** não é uma tela do menu: esconde "Levar para o calendário" e para de corrigir as aulas de quem já as levou. Tirá-las continua funcionando.
 - **`campus`:** para também as leituras do Agora no campus em segundo plano.
 - **`seat-alerts`** não é uma tela: tira o "Avisar se abrir vaga" da página da disciplina e a lista da pesquisa, e os celulares param de ler e de mandar as vagas. Os pedidos continuam no servidor, e tudo volta quando o aluno abre o app depois da correção.
+- **`class-rooms`** não é uma tela: as salas que a turma anota somem do Início, e o app para de ler e de mandar. As que o próprio aluno anotou continuam no celular dele.
 
 ### `minSupportedVersion`
 

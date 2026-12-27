@@ -1,4 +1,5 @@
 import type { AttendedClassesSchedule } from '@root/modules/academics/domain/models';
+import { lesson, room, T5 } from '@root/test-utils/rooms';
 import { reminderText } from '../reminderText';
 
 const meeting = (
@@ -33,4 +34,13 @@ it.each([
   [meeting('Não informado'), 'Sala não informada'],
 ])('puts the room first (%#)', (item, body) => {
   expect(reminderText(item)).toEqual({ title: 'Cálculo II às 14:20', body });
+});
+
+it('says when the class changes rooms', () => {
+  const item = lesson({ end: 1070 });
+  expect(
+    reminderText({ ...item, rooms: [room('5098 F'), room('LEE 09', T5)] }).body,
+  ).toBe(
+    'Sala 5098 F, depois LEE 09 às 16:10 · Pav. João Lyra Filho · 5º andar · Bloco F',
+  );
 });

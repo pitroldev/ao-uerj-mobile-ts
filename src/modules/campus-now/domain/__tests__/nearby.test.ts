@@ -98,6 +98,29 @@ describe('as salas da grade', () => {
     ]);
   });
 
+  it('separa a aula que muda de sala no meio, com a primeira das que variam', () => {
+    const rooms = [
+      { from: 860, rooms: ['6019 B', '9002 C'] },
+      { from: 970, rooms: ['LEE 09'] },
+    ];
+    const both = { ...lesson('Eletrônica I', '', 1, 860, 1070), rooms };
+    expect(roomClasses([both])).toEqual([
+      {
+        weekday: 1,
+        start: 860,
+        end: 970,
+        room: '6019',
+        block: 'B',
+        floor: '6',
+      },
+    ]);
+    const [first] = classSpots(
+      [{ ...both, rooms: [rooms[0], { from: 970, rooms: ['3025 F'] }] }],
+      new Date(2026, 10, 23, 16, 30),
+    );
+    expect(first).toMatchObject({ room: '3025', live: true });
+  });
+
   it('a aula de agora e a próxima que começa em até 40 minutos', () => {
     // 14:10: a caminho da aula das 14:20
     expect(classSpots(SCHEDULE, MONDAY)).toEqual([

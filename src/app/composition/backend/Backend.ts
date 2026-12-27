@@ -24,6 +24,7 @@ import type {
   ErrorReporterPort,
   PortalPagesPort,
 } from '@root/modules/support/application/ports';
+import type { RoomsServerPort } from '@root/modules/rooms/application/ports';
 import type { SeatAlertsServerPort } from '@root/modules/seat-alerts/application/ports';
 import type { StudentSessionApiPort } from '@root/modules/trust/application/ports';
 
@@ -60,6 +61,8 @@ export type Backend = {
   campus: CampusNowServerPort;
   /** O Agora no campus em segundo plano por push (iPhone). */
   campusPush: CampusPushServerPort;
+  /** As salas que a turma anota. */
+  rooms: RoomsServerPort;
   /** O aviso de vaga numa turma lotada. */
   seatAlerts: SeatAlertsServerPort;
   /** "Avisar quando voltar" por push do servidor (iPhone). */

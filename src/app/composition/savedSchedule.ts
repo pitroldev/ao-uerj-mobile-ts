@@ -6,6 +6,7 @@ import type {
 } from '@root/modules/academics/domain/models';
 import { academicKeys } from '@root/modules/academics/presentation/queryKeys';
 import type { IdentityController } from '@root/modules/identity/application/IdentityController';
+import type { Rooms } from '@root/modules/rooms/application/Rooms';
 
 /** Dono do cache das consultas: conta e período. */
 export type CacheOwner = { scope: string; period: string };
@@ -24,29 +25,51 @@ export function activeAccount(
   };
 }
 
-/** Grade salva da conta (a mesma do Início), com a hora da leitura. */
+/** As salas anotadas, que entram na grade salva. */
+export type ScheduleRooms = Pick<Rooms, 'apply' | 'subscribe'>;
+
+/**
+ * Grade salva da conta com as salas anotadas (a mesma do Início), e a hora da
+ * leitura no portal.
+ */
 export function readSavedSchedule(
   queryClient: QueryClient,
   owner: CacheOwner,
+  rooms: ScheduleRooms,
 ): { data: AttendedClassesSchedule[]; updatedAt: number } | null {
   const state = queryClient.getQueryState<AttendedClassesSchedule[]>(
     academicKeys.resource(owner.scope, owner.period, 'schedule'),
   );
   return state?.data === undefined
     ? null
-    : { data: state.data, updatedAt: state.dataUpdatedAt };
+    : {
+        data: rooms.apply(owner.scope, state.data),
+        updatedAt: state.dataUpdatedAt,
+      };
 }
 
 /**
  * Avisa quando a grade salva da conta ativa muda: lida pela tela, restaurada
- * do disco ou gravada pela verificação em segundo plano.
+ * do disco, gravada pela verificação em segundo plano ou com outra sala
+ * anotada.
  */
 export function onSavedScheduleChange(
   queryClient: QueryClient,
   account: () => CacheOwner | null | undefined,
+  rooms: ScheduleRooms,
   listener: () => void,
 ): () => void {
-  return onSavedResourceChange(queryClient, account, 'schedule', listener);
+  const stopPortal = onSavedResourceChange(
+    queryClient,
+    account,
+    'schedule',
+    listener,
+  );
+  const stopRooms = rooms.subscribe(listener);
+  return () => {
+    stopPortal();
+    stopRooms();
+  };
 }
 
 /** Avisa quando um recurso salvo da conta ativa (grade, notas) muda. */

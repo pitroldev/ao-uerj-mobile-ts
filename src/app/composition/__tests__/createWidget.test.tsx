@@ -1,4 +1,5 @@
 import { createTestQueryClient } from '@root/test-utils/render';
+import { room, roomsFixture } from '@root/test-utils/rooms';
 import type { AttendedClassesSchedule } from '@root/modules/academics/domain/models';
 import { academicKeys } from '@root/modules/academics/presentation/queryKeys';
 import type { IdentityState } from '@root/modules/identity/domain/types';
@@ -64,8 +65,9 @@ function setup() {
       sent.push('signed-in');
     }),
   };
-  createWidget({ queryClient, identity, device });
-  return { queryClient, device, sent, publish };
+  const rooms = roomsFixture();
+  createWidget({ queryClient, identity, rooms, device });
+  return { queryClient, device, sent, publish, rooms };
 }
 
 it('sends the schedule the app loads to the widget, and clears it on sign out', async () => {
@@ -98,4 +100,23 @@ it('sends the schedule the app loads to the widget, and clears it on sign out', 
   publish({ status: 'signedOut', account: null, error: null });
   await settle();
   expect(sent[sent.length - 1]).toBeNull();
+});
+
+it('shows the room the student noted as soon as it is saved', async () => {
+  const { queryClient, sent, publish, rooms } = setup();
+  publish({ status: 'signedIn', account: ACCOUNT, error: null });
+  queryClient.setQueryData(
+    academicKeys.resource(ACCOUNT.scope, ACCOUNT.period, 'schedule'),
+    [{ ...meeting, class: { ...meeting.class, uerjLocation: '' } }],
+  );
+  await settle();
+  const detail = () =>
+    (sent[sent.length - 1] as WidgetSchedule).classes[0].detail;
+  expect(detail()).toBe('T3–T4 · Sala não informada');
+  await rooms.save(
+    [{ key: '1:3:2:860', segments: [room('5098 F')], official: '' }],
+    false,
+  );
+  await settle();
+  expect(detail()).toBe('T3–T4 · Sala 5098 F');
 });

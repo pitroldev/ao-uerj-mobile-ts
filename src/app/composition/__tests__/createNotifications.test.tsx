@@ -3,6 +3,7 @@ import { act } from '@testing-library/react-native';
 
 import { departureFixture, waiting } from '@root/test-utils/departures';
 import { createTestQueryClient } from '@root/test-utils/render';
+import { room, roomsFixture, T5 } from '@root/test-utils/rooms';
 import type { AttendedClassesSchedule } from '@root/modules/academics/domain/models';
 import { academicKeys } from '@root/modules/academics/presentation/queryKeys';
 import type { RemoteStatus } from '@root/modules/delivery/application/RemoteStatus';
@@ -126,6 +127,7 @@ function setup(
   const flushCache = jest.fn(async () => undefined);
   const preferenceStore = { ...store, remove: jest.fn() };
   const evaluations = new EvaluationRecords(preferenceStore);
+  const rooms = roomsFixture();
   const notifications = createNotifications({
     queryClient,
     identity,
@@ -134,6 +136,7 @@ function setup(
     evaluations,
     documents: { list: jest.fn(async () => []) },
     remoteStatus,
+    rooms,
     flushCache,
     savedScope: async () => identity.getSnapshot().account?.scope ?? null,
     probePortal: async () => true,
@@ -152,6 +155,7 @@ function setup(
     flushCache,
     evaluations,
     store,
+    rooms,
   };
 }
 
@@ -174,6 +178,37 @@ it('plans the reminders from the schedule the app loads', async () => {
       body: 'Sala 6019 B',
     }),
   ]);
+});
+
+it('reminds of the room the student noted, and where the class goes next', async () => {
+  const { queryClient, device, signIn, key, rooms } = setup({
+    classReminders: true,
+  });
+  signIn();
+  await act(() => {
+    queryClient.setQueryData(key('schedule'), [
+      { ...meeting, class: { ...meeting.class, uerjLocation: '' } },
+    ]);
+  });
+  await act(settle);
+  const body = () => device.state.plan?.reminders[0].body;
+  expect(body()).toBe('Sala não informada');
+  await act(async () => {
+    await rooms.save(
+      [
+        {
+          key: '1:3:2:860',
+          segments: [room('5098 F'), room('LEE 09', T5)],
+          official: '',
+        },
+      ],
+      false,
+    );
+    await settle();
+  });
+  expect(body()).toBe(
+    'Sala 5098 F, depois LEE 09 às 16:10 · Pav. João Lyra Filho · 5º andar · Bloco F',
+  );
 });
 
 /** Uma terça (o dia da aula de `meeting`) daqui a duas semanas ou mais. */

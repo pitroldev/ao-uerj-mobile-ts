@@ -36,7 +36,12 @@ jest.mock('@root/adapters/outbound/native/NativeAppearance', () => ({
   nativeAppearance: { apply: jest.fn() },
 }));
 jest.mock('../createDelivery', () => ({
-  createDelivery: jest.fn(() => ({ status: {} })),
+  createDelivery: jest.fn(() => ({
+    status: {
+      getSnapshot: jest.fn(() => ({ status: null })),
+      subscribe: jest.fn(() => () => undefined),
+    },
+  })),
 }));
 jest.mock('../createNotifications', () => ({
   createNotifications: jest.fn(() => ({

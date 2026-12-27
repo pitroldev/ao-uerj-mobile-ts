@@ -14,6 +14,11 @@ export type TimelineEvent = {
   title: string;
   /** "12:20–14:10 · T1–T2 · Sala 6019 B". */
   meta?: string;
+  /**
+   * O que muda no meio do evento ("16:10 · LEE 09"), numa linha na altura da
+   * hora em que muda.
+   */
+  changes?: { at: number; text: string }[];
   /** Status no canto superior direito (StatusLabel "Tarde", "Agora", "Encerrada"). */
   status?: React.ReactNode;
   /** `past` esmaece; `live` destaca a borda. */
@@ -44,6 +49,8 @@ export type DayTimelineProps = {
 const PAD = 10;
 /** Largura da coluna de horas + espaço até os blocos. */
 const RAIL = 56;
+/** O fio da mudança sobe um pouco, para o texto ficar na altura da hora. */
+const CHANGE_LIFT = 6;
 
 /** "1h50", "45 min". */
 export function formatDuration(min: number): string {
@@ -171,6 +178,17 @@ const EventStatus = styled.View`
   position: absolute;
   top: 11px;
   right: 12px;
+`;
+
+const EventChange = styled.View<{ $top: number }>`
+  position: absolute;
+  left: 0px;
+  right: 0px;
+  top: ${({ $top }) => $top}px;
+  padding: 7px 12px 0px;
+  border-top-width: ${({ theme }) => theme.borders.hairline}px;
+  border-style: dashed;
+  border-color: ${({ theme }) => theme.colors.ruleStrong};
 `;
 
 /**
@@ -309,6 +327,16 @@ export function DayTimeline({
                 </Text>
               ) : null}
               {ev.status ? <EventStatus>{ev.status}</EventStatus> : null}
+              {ev.changes?.map(({ at, text }) => (
+                <EventChange
+                  key={at}
+                  $top={(at - ev.start) * pxPerMinute - CHANGE_LIFT}
+                >
+                  <Text variant="meta" tone="muted" numberOfLines={1}>
+                    {text}
+                  </Text>
+                </EventChange>
+              ))}
             </Event>
           </React.Fragment>
         );

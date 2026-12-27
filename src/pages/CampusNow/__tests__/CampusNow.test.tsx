@@ -29,6 +29,7 @@ import {
   createTestQueryClient,
   renderWithProviders,
 } from '@root/test-utils/render';
+import { roomsFixture } from '@root/test-utils/rooms';
 import { headerStore } from '@templates/Header';
 import { CampusNowPage } from '../CampusNow';
 
@@ -253,6 +254,7 @@ function services() {
       now: NOW,
     }),
     campusMap: new CampusMap(bundledCampusMap),
+    rooms: roomsFixture(),
     preferences: {
       read: async (_scope: string, key: string) =>
         key === 'campus' ? { campus: mockHome, declined: [] } : null,

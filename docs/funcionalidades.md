@@ -8,6 +8,7 @@ Como cada funcionalidade se comporta, com as regras que o código segue. Serve p
 | Notas, PF e faltas                             | [Abaixo](#notas-pf-e-faltas)                                                                              |
 | Provas e trabalhos                             | [Abaixo](#provas-e-trabalhos)                                                                             |
 | Próxima aula e aula atual                      | [Abaixo](#próxima-aula-e-aula-atual)                                                                      |
+| Sala da aula: anotar e confirmar com a turma   | [Abaixo](#sala-da-aula)                                                                                   |
 | Início do seu jeito                            | [Abaixo](#início-do-seu-jeito)                                                                            |
 | Aulas no calendário do celular                 | [Abaixo](#aulas-no-calendário-do-celular)                                                                 |
 | Plano até a formatura                          | [Abaixo](#plano-até-a-formatura)                                                                          |
@@ -94,6 +95,33 @@ O cartão do topo do Início sai da grade salva. Ele se atualiza na virada de ca
 - **Depois dela:** se outra aula ainda começa no mesmo dia, uma segunda linha diz qual é, a hora, em quanto tempo e a sala. Na última do dia, essa linha não aparece.
 - **Toques:** cada aula abre "Disciplinas em Curso" com a própria disciplina realçada. Com duas aulas no cartão, o botão do mapa vira "Ver sala atual no mapa".
 - Tempos seguidos da mesma disciplina contam como uma aula só. Aulas canceladas ou sem horário conhecido ficam de fora.
+- **Troca de sala no meio:** com mais de uma sala anotada na mesma aula, o cartão mostra a de agora e, numa linha menor, a hora e a sala seguinte. O botão do mapa leva à de agora.
+
+## Sala da aula
+
+O Aluno Online nem sempre informa a sala, e às vezes manda duas sem dizer de que dia é cada uma. O aluno anota a sala de cada aula, e quem é da mesma turma confirma com um toque. O código fica em `src/modules/rooms`, `src/features/Rooms` e `server/src/modules/rooms`.
+
+- **Qual sala vale:** a do Aluno Online, quando ele informa uma só. Sem ela, a do aluno. Sem a do aluno, a da turma.
+- **A folha** abre por "Anotar sala" ou "Trocar sala", na próxima aula e em "Disciplinas em Curso". Tem uma linha por aula da semana:
+  - A sala de um dia vale para os outros até o aluno escrever neles ("Igual à terça").
+  - Uma aula pode ter até 3 salas: com a hora em que muda, entre os tempos dela, ou com "Varia", quando não há hora certa.
+  - O app lê a sala com a regra do mapa. Se falta o bloco do pavilhão, pergunta qual é ("5º andar. Qual é o bloco?"). Se a sala não existe ("5098 G"), diz o que há de errado e não salva. O que ele não conhece fica como foi escrito.
+- **Quem vê:** "Salvar para a turma" manda só as salas com número. Os colegas da mesma turma veem a sala e quantos disseram o mesmo, sem quem anotou. "Só para mim" guarda no celular e tira da turma o que o aluno tinha mandado.
+- **O que a turma diz** aparece na próxima aula de quem não anotou a dela:
+  - com um colega só, o app pergunta "É isso?", com "É isso" e "Corrigir";
+  - com dois ou mais, diz quantos confirmaram;
+  - com respostas diferentes e próximas (a menor com pelo menos 1/4 dos votos da mais dada), pergunta qual é a certa.
+- **Quando a sala muda:**
+  - O Aluno Online informou outra: ela passa a valer na hora, e o aviso oferece "Certo" e "Manter a minha".
+  - Dois colegas ou mais dizem outra, e são mais que os que concordam com o aluno: a dele continua valendo, e o aviso oferece "Usar 6029 F" e "Manter a minha".
+  - O Aluno Online mandou duas salas sem o dia: "Dizer a sala de cada dia" abre a folha sem copiar a sala de um dia para o outro.
+- **Onde a sala aparece:** no Início, na semana, em "Disciplinas em Curso", no mapa, nos lembretes, no widget e nas aulas do calendário. A grade guardada continua como o portal a mandou.
+- **Sem internet,** a sala vale na hora e vai para a turma quando a conexão volta. O app relê as da turma no máximo a cada 30 minutos, com o Início aberto, e só quando alguma aula está sem sala certa ou o aluno anotou alguma.
+- **Sem a sessão de aluno** (Android sem a Play, iPhone sem o App Attest), a folha só tem "Salvar", e a sala fica no celular.
+- **Até quando:** o último dia de aula do período, pelo [aviso remoto](aviso-remoto.md#terms). Depois dele, as salas se apagam no celular e no servidor. No celular, também quando o portal muda de período.
+- Para desligar a parte da turma sem nova versão, inclua `class-rooms` em `disabledFeatures` do [aviso remoto](aviso-remoto.md#disabledfeatures).
+
+As regras do servidor estão em [server/README.md](../server/README.md#salas-da-turma).
 
 ## Início do seu jeito
 
@@ -184,7 +212,7 @@ A App Store e a Google Play pedem um acesso que funcione sempre, de qualquer lug
 - **Isolamento:**
   - nenhuma requisição ao Aluno Online, em nenhum caminho (login, abertura, segundo plano). Com a matrícula demo e a senha errada, o login é recusado no aparelho;
   - nenhuma identidade no servidor: a sessão de aluno responde "identificação desligada", e o app nem chega a atestar (Play Integrity, App Attest);
-  - mural, Companhia agora, Agora no campus, aviso de vaga e relatos respondem no aparelho; o que se posta fica na memória até o app fechar. Sem o push do servidor, no iPhone a vaga aparece só dentro do app;
+  - mural, Companhia agora, Agora no campus, aviso de vaga, salas da turma e relatos respondem no aparelho; o que se posta fica na memória até o app fechar. Sem o push do servidor, no iPhone a vaga aparece só dentro do app;
   - o PDF dos documentos é uma página "Documento fictício, sem valor", sem imitar o da UERJ;
   - o gerador de grade vai ao servidor de verdade, sem identificar o aluno, como num aparelho sem a Play.
 - **Sem pedido de avaliação** na loja, e os eventos do Sentry levam a marca `demo_account`.

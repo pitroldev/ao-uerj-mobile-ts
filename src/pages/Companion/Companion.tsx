@@ -28,6 +28,7 @@ import {
   type HowItWorksItem,
 } from '@features/HowItWorks/HowItWorksSheet';
 import { useSchedule } from '@root/modules/academics/presentation/queries';
+import { useRoomSchedule } from '@root/modules/rooms/presentation/useRooms';
 import { maracanaClasses } from '@root/modules/campus/domain/presence';
 import { useCampus } from '@root/modules/campus/presentation/useCampus';
 import { isCurrent } from '@root/modules/companion/domain/companion';
@@ -107,7 +108,7 @@ function DeparturePage({
   previous: ReturnType<typeof useMemberships>;
 }) {
   const navigation = useNavigation();
-  const schedule = useSchedule().data;
+  const schedule = useRoomSchedule(useSchedule().data);
   const { campus } = useCampus();
   const { slots } = departureOptions(
     freeWindow(maracanaClasses(schedule ?? [], campus), now),

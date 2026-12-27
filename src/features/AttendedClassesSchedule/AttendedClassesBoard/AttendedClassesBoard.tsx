@@ -22,14 +22,22 @@ import {
   slotCount,
 } from '@root/modules/attendance/domain/attendance';
 import { useAttendance } from '@root/modules/attendance/presentation/useAttendance';
+import { roomButton } from '@root/modules/rooms/presentation/roomText';
+import type {
+  RoomControls,
+  RoomRequest,
+} from '@root/modules/rooms/presentation/useRooms';
 
 import { attendanceTone, remainingText, usedText } from '../attendanceText';
 import {
+  classAddress,
   hasClassTime,
   isCanceled,
   locationText,
   meetingSummary,
   plural,
+  WEEKDAY_SHORT,
+  weekdayOf,
 } from '../scheduleFormat';
 
 type Subject = AttendedClassesSchedule['class'];
@@ -45,6 +53,10 @@ type Props = {
    * faltas em `onClosed` (no iOS, um modal não abre enquanto outro sai).
    */
   onAttendancePress?: (subject: Subject) => void;
+  /** As salas de cada aula: dizem se falta anotar ou se dá para trocar. */
+  roomsFor?: RoomControls['roomsFor'];
+  /** "Anotar sala" numa disciplina: como nas faltas, esta folha fecha antes. */
+  onRoomPress?: (request: RoomRequest) => void;
   /** A folha terminou de descer. */
   onClosed?: () => void;
 };
@@ -61,7 +73,34 @@ const AbsenceBar = styled.View`
   flex: 1;
 `;
 
-/** "Ver no mapa" e "Faltas" lado a lado, alinhados ao texto da linha. */
+/**
+ * A sala da disciplina: uma linha, ou uma por dia quando elas mudam ("Ter:
+ * Sala 5098 F · Pav. João Lyra Filho · 5º andar · Bloco F").
+ */
+function addresses(meetings: AttendedClassesSchedule[]): string[] {
+  const lines = meetings.map(item => ({
+    day: WEEKDAY_SHORT[weekdayOf(item)],
+    text:
+      (item.rooms && classAddress(item)) ||
+      locationText(item.class.uerjLocation, item.class.id),
+  }));
+  return lines.every(({ text }) => text === lines[0].text)
+    ? lines.slice(0, 1).map(({ text }) => text)
+    : lines.map(({ day, text }) => `${day}: ${text}`);
+}
+
+/** Todas as salas da disciplina num texto só, para abrir no mapa. */
+const allLocations = (meetings: AttendedClassesSchedule[]): string =>
+  [
+    ...new Set(
+      meetings
+        .map(item => item.class.uerjLocation)
+        .filter(Boolean)
+        .flatMap(location => location.split(' / ')),
+    ),
+  ].join(' / ');
+
+/** "Ver no mapa", "Faltas" e a sala, lado a lado e alinhados ao texto. */
 const Actions = styled.View`
   flex-direction: row;
   flex-wrap: wrap;
@@ -81,6 +120,8 @@ export const AttendedClassesBoard = React.memo(function AttendedClassesBoard({
   data,
   focusId,
   onAttendancePress,
+  roomsFor,
+  onRoomPress,
   onClosed,
 }: Props) {
   const safeData = data ?? [];
@@ -106,6 +147,8 @@ export const AttendedClassesBoard = React.memo(function AttendedClassesBoard({
         focusId={focusId}
         onClose={onClose}
         onAttendancePress={onAttendancePress}
+        roomsFor={roomsFor}
+        onRoomPress={onRoomPress}
       />
     </BottomSheet>
   );
@@ -118,13 +161,17 @@ function ClassesList({
   focusId,
   onClose,
   onAttendancePress,
-}: {
-  data: AttendedClassesSchedule[];
-  subjects: Subject[];
-  focusId?: string | null;
-  onClose: () => void;
-  onAttendancePress?: (subject: Subject) => void;
-}) {
+  roomsFor,
+  onRoomPress,
+}: Pick<
+  Props,
+  | 'data'
+  | 'focusId'
+  | 'onClose'
+  | 'onAttendancePress'
+  | 'roomsFor'
+  | 'onRoomPress'
+> & { subjects: Subject[] }) {
   const navigation = useNavigation();
   const theme = useTheme();
   const { absences } = useAttendance();
@@ -185,13 +232,19 @@ function ClassesList({
     const meetings = data.filter(c => c.class?.id === id && !isCanceled(c));
     const isItemCanceled = item.status === 'CANCELED';
     // estágio, TCC: sem aulas na grade, não há sala certa nem faltas por aula
-    const untimed = !meetings.some(hasClassTime);
-    const room = hasMapLocation(item.uerjLocation, id);
+    const timed = meetings.filter(hasClassTime);
+    const untimed = !timed.length;
+    const location = untimed ? item.uerjLocation : allLocations(timed);
+    const room = hasMapLocation(location, id);
     const meta = isItemCanceled
       ? undefined
       : [
           ...meetingSummary(meetings),
-          ...(untimed && !room ? [] : [locationText(item.uerjLocation, id)]),
+          ...(untimed
+            ? room
+              ? [locationText(location, id)]
+              : []
+            : addresses(timed)),
           ...(item.avaLocation
             ? [`Sala virtual (AVA): ${item.avaLocation}`]
             : []),
@@ -199,6 +252,9 @@ function ClassesList({
     const absenceInfo =
       isItemCanceled || untimed ? null : renderAbsences(item, meetings);
     const hasMap = !isItemCanceled && room;
+    const button =
+      onRoomPress &&
+      roomButton(timed.flatMap(meeting => roomsFor?.(meeting) ?? []));
     return (
       <React.Fragment key={id}>
         <ListRow
@@ -220,7 +276,9 @@ function ClassesList({
         >
           {absenceInfo?.bar}
         </ListRow>
-        {hasMap || (!isItemCanceled && !untimed && onAttendancePress) ? (
+        {hasMap ||
+        button ||
+        (!isItemCanceled && !untimed && onAttendancePress) ? (
           <Actions>
             {!isItemCanceled && !untimed && onAttendancePress ? (
               <Button
@@ -242,10 +300,19 @@ function ClassesList({
                 variant="text"
                 onPress={() => {
                   onClose();
-                  navigation.navigate('Mapa', {
-                    location: item.uerjLocation,
-                    subjectId: id,
-                  });
+                  navigation.navigate('Mapa', { location, subjectId: id });
+                }}
+              />
+            ) : null}
+            {button ? (
+              <Button
+                label={button.label}
+                accessibilityLabel={`${button.label} de ${name}`}
+                icon="edit"
+                variant="text"
+                onPress={() => {
+                  onRoomPress?.({ task: button.task, subjectId: id });
+                  onClose();
                 }}
               />
             ) : null}

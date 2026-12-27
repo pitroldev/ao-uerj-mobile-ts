@@ -38,6 +38,14 @@ export type AttendedSubjectInfo = {
   status: string;
 };
 
+/** As salas de um trecho da aula, quando o aluno ou a turma as anotou. */
+export type ClassRoomSegment = {
+  /** Minutos desde 0h: o início da aula ou de um tempo dela. */
+  from: number;
+  /** Uma sala; duas ou três quando varia; vazio, não informada. */
+  rooms: string[];
+};
+
 export type AttendedClassesSchedule = {
   class: AttendedSubjectInfo;
   dayAlias: string;
@@ -48,6 +56,11 @@ export type AttendedClassesSchedule = {
   endTimeAlias: string;
   start_time_in_minutes: number;
   end_time_in_minutes: number;
+  /**
+   * As salas anotadas que valem nesta aula, em ordem (ver `modules/rooms`).
+   * Sem elas, vale a do Aluno Online, em `class.uerjLocation`.
+   */
+  rooms?: ClassRoomSegment[];
 };
 
 export type Grade = {

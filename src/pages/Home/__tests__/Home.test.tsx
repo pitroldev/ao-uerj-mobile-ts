@@ -30,6 +30,7 @@ import { buildClassCalendar } from '@root/modules/calendar/domain/classCalendar'
 import { calendarText } from '@root/modules/calendar/presentation/calendarText';
 import type { Evaluation } from '@root/modules/evaluations/domain/evaluations';
 import { DEFAULT_NOTIFICATION_PREFERENCES } from '@root/modules/notifications/domain/preferences';
+import { answers, option, room, roomsFixture } from '@root/test-utils/rooms';
 import { HomePage } from '../Home';
 
 type QueryOverrides = Partial<{
@@ -151,6 +152,8 @@ const mockServices = {
     supported: boolean;
     rememberClasses?: jest.Mock;
   },
+  // as salas anotadas, guardadas na memória do teste
+  rooms: roomsFixture({ scope: 's' }),
 };
 const NO_CALENDAR: ClassCalendarSnapshot = {
   available: false,
@@ -172,11 +175,16 @@ jest.mock('@root/app/providers/AppServicesProvider', () => ({
   useIdentity: () => mockIdentity,
   useAppServices: () => mockServices,
 }));
-jest.mock('@react-navigation/native', () => ({
-  useNavigation: () => ({ navigate: mockNavigate, setParams: mockSetParams }),
-  useRoute: () => ({ params: mockRouteParams }),
-  useIsFocused: () => true,
-}));
+jest.mock('@react-navigation/native', () => {
+  const ReactModule = jest.requireActual<typeof import('react')>('react');
+  return {
+    useNavigation: () => ({ navigate: mockNavigate, setParams: mockSetParams }),
+    useRoute: () => ({ params: mockRouteParams }),
+    useIsFocused: () => true,
+    useFocusEffect: (effect: () => void | (() => void)) =>
+      ReactModule.useEffect(effect, [effect]),
+  };
+});
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
 }));
@@ -345,6 +353,7 @@ const RETRY = { name: 'Tentar novamente' };
 const NOT_STARTED = 'Parece que o período não se iniciou ainda.';
 
 beforeEach(() => {
+  mockServices.rooms = roomsFixture({ scope: 's' });
   mockCampus = { campus: 'maracana', declined: [] };
   mockRestaurants = [];
   mockOnline = true;
@@ -1176,6 +1185,138 @@ describe('provas e trabalhos', () => {
         time: 860,
       }),
     );
+  });
+});
+
+describe('salas anotadas', () => {
+  // as aulas de Otimização, terça e quinta, sem sala no Aluno Online
+  const NO_ROOM = subject('IME04-10933', 'Otimização Combinatória', '');
+  const unknown = schedule.map(item =>
+    item.class === OTIM ? { ...item, class: NO_ROOM } : item,
+  );
+  const next = (place: string) =>
+    screen.getByRole('button', {
+      name: `Otimização Combinatória, 12:20 às 14:10, ${place}. Ver disciplinas em curso`,
+    });
+  /** O servidor da turma, com as respostas de terça (12:20). */
+  const classServer = (...options: ReturnType<typeof option>[]) => ({
+    list: jest.fn(async () => [
+      { ...answers(options, 2), subject: '10933', start: 740 },
+    ]),
+    answer: jest.fn(async () => undefined),
+  });
+
+  beforeEach(async () => {
+    mockSchedule = makeQuery(unknown);
+    await mockServices.rooms.load();
+  });
+
+  it('notes the room of the next class, and shows it everywhere', async () => {
+    const user = userEvent.setup();
+    await renderHome();
+    expect(next('Sala não informada')).toBeOnTheScreen();
+    await user.press(
+      screen.getByRole('button', {
+        name: 'Anotar sala de Otimização Combinatória',
+      }),
+    );
+    const open = sheet('Anotar salas')!;
+    await fireEvent.changeText(
+      within(open).getByLabelText('Sala de terça, 12:20'),
+      '5098 F',
+    );
+    await user.press(within(open).getByRole('button', { name: 'Salvar' }));
+    await waitFor(() => expect(sheet('Anotar salas')).toBeNull());
+
+    expect(next('Sala 5098 F, você anotou')).toBeOnTheScreen();
+    expect(
+      screen.getByRole('button', {
+        name: 'Otimização Combinatória, 12:20 às 14:10, T1–T2, Sala 5098 F, Tarde',
+      }),
+    ).toBeOnTheScreen();
+    // a de terça vale também na quinta
+    await user.press(
+      screen.getByRole('tab', { name: 'Quinta, 15 de outubro' }),
+    );
+    expect(
+      screen.getByRole('button', {
+        name: 'Otimização Combinatória, 12:20 às 14:10, T1–T2, Sala 5098 F, Tarde',
+      }),
+    ).toBeOnTheScreen();
+  });
+
+  it('notes the room of any subject from the classes sheet', async () => {
+    const user = userEvent.setup();
+    await renderHome();
+    await user.press(next('Sala não informada'));
+    const classes = sheet('Disciplinas em Curso')!;
+    // só a disciplina sem sala no Aluno Online tem o botão
+    expect(
+      within(classes).getAllByRole('button', { name: /^Anotar sala/ }),
+    ).toHaveLength(1);
+    await user.press(
+      within(classes).getByRole('button', {
+        name: 'Anotar sala de Otimização Combinatória',
+      }),
+    );
+    await waitFor(() => expect(sheet('Disciplinas em Curso')).toBeNull());
+    expect(
+      within(sheet('Anotar salas')!).getByLabelText('Sala de terça, 12:20'),
+    ).toBeOnTheScreen();
+  });
+
+  it('asks whether the room a colleague wrote is right', async () => {
+    const user = userEvent.setup();
+    const server = classServer(option([room('5098 F', 740)], 1));
+    mockServices.rooms = roomsFixture({ scope: 's', server });
+    await mockServices.rooms.load();
+    await renderHome();
+    expect(
+      await screen.findByText('Um colega da turma anotou. É isso?'),
+    ).toBeOnTheScreen();
+    expect(next('Sala 5098 F')).toBeOnTheScreen();
+    await user.press(
+      screen.getByRole('button', { name: 'É isso: confirmar a sala' }),
+    );
+    expect(await screen.findByText('Você confirmou')).toBeOnTheScreen();
+    expect(server.answer).toHaveBeenCalledWith(
+      expect.objectContaining({ period: '2026.2' }),
+      [
+        {
+          subject: '10933',
+          classNumber: 1,
+          day: 2,
+          start: 740,
+          segments: [room('5098 F', 740)],
+        },
+      ],
+    );
+  });
+
+  it('shows the change of room on the week, at its hour', async () => {
+    const server = classServer(
+      option([room('5098 F', 740), room('LEE 09', 800)], 3),
+    );
+    mockServices.rooms = roomsFixture({ scope: 's', server });
+    await mockServices.rooms.load();
+    await renderHome();
+    expect(await screen.findByText('13:20 · LEE 09')).toBeOnTheScreen();
+    expect(
+      screen.getByRole('button', {
+        name: 'Otimização Combinatória, 12:20 às 14:10, T1–T2, Sala 5098 F, depois LEE 09 às 13:20, Tarde',
+      }),
+    ).toBeOnTheScreen();
+  });
+
+  it('reads the rooms of the class again when the student pulls the screen', async () => {
+    const server = classServer(option([room('5098 F', 740)], 2));
+    mockServices.rooms = roomsFixture({ scope: 's', server });
+    await mockServices.rooms.load();
+    await renderHome();
+    await screen.findByText('2 colegas confirmaram');
+    server.list.mockClear();
+    await userEvent.setup().pullToRefresh(panelScroll());
+    await waitFor(() => expect(server.list).toHaveBeenCalledTimes(1));
   });
 });
 

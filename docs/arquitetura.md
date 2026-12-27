@@ -59,6 +59,7 @@ Cada módulo de `src/modules/<nome>/` tem até três pastas:
 | `campus`        | O campus do aluno: o palpite pela grade, a pergunta, a troca no menu e o horário do bandejão de cada um                                       |
 | `campus-now`    | Agora no campus, no Maracanã e em São Gonçalo                                                                                                 |
 | `campus-map`    | Os mapas offline: o do Maracanã, com os andares do pavilhão, e o de São Gonçalo; e a leitura do local que o portal escreve                    |
+| `rooms`         | As salas que o aluno e a turma anotam, quando o portal não informa                                                                            |
 | `seat-alerts`   | O aviso de vaga nas turmas lotadas                                                                                                            |
 | `trust`         | A sessão de aluno no servidor próprio (`StudentSession`)                                                                                      |
 | `connectivity`  | Internet e situação do portal (fora do ar, lento, de volta)                                                                                   |
@@ -85,7 +86,7 @@ O `scripts/__tests__/architecture.test.cjs` (no `pnpm test:tooling`) confere que
 
 ### Conta de demonstração
 
-O que fala com a rede e muda com a conta fica num tipo só, o `Backend` (`src/app/composition/backend/Backend.ts`): autenticação, leituras e documentos do portal, o teste do portal, e o mural, os docentes, o relato, a Companhia, o Agora no campus, o aviso de vaga, a situação do portal e a sessão de aluno do servidor. O resto da composição recebe um `Backend` e não sabe de onde ele vem.
+O que fala com a rede e muda com a conta fica num tipo só, o `Backend` (`src/app/composition/backend/Backend.ts`): autenticação, leituras e documentos do portal, o teste do portal, e o mural, os docentes, o relato, a Companhia, o Agora no campus, o aviso de vaga, as salas da turma, a situação do portal e a sessão de aluno do servidor. O resto da composição recebe um `Backend` e não sabe de onde ele vem.
 
 - `createRealBackend.ts` monta o Aluno Online e o servidor de verdade.
 - `src/adapters/outbound/demo` responde as mesmas portas no aparelho, com um aluno fictício. `loadDemoBackend.ts` só a carrega quando a conta demo entra, e o tipo de retorno obriga a demo a responder o `Backend` inteiro: uma porta nova que fale com a rede não compila sem a versão demo.

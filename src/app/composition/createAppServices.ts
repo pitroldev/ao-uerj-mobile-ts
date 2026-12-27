@@ -72,6 +72,7 @@ import { HOME_LAYOUT_KEY } from '@root/modules/home/domain/homeLayout';
 import { CAMPUS_KEY } from '@root/modules/campus/domain/campusChoice';
 import { CAMPUS_STATE_KEY } from '@root/modules/campus-now/application/campusState';
 import { IDEAS_STATE_KEY } from '@root/modules/ideas/application/Ideas';
+import { ROOMS_KEY } from '@root/modules/rooms/application/roomsState';
 import { SEAT_ALERTS_KEY } from '@root/modules/seat-alerts/application/seatState';
 import { initializeIdentity } from './initializeIdentity';
 import { createClassCalendar } from './createClassCalendar';
@@ -82,6 +83,7 @@ import { forgetPreviousInstall } from './previousInstall';
 import { createCompanion } from './createCompanion';
 import { createCampusNow } from './createCampusNow';
 import { createIdeas } from './createIdeas';
+import { createRooms } from './createRooms';
 import { createStudentSession, followIdentity } from './createStudentSession';
 import { createWidget } from './createWidget';
 
@@ -107,6 +109,7 @@ const ACCOUNT_PREFERENCES = [
   CAMPUS_STATE_KEY,
   IDEAS_STATE_KEY,
   SEAT_ALERTS_KEY,
+  ROOMS_KEY,
 ] as const;
 
 function createScope() {
@@ -205,6 +208,15 @@ export function createAppServices() {
     account: currentAccount,
     appVersion: version,
   });
+  // as salas que o aluno anotou e as da turma: as telas, os lembretes, o
+  // widget e o calendário mostram a grade com elas
+  const rooms = createRooms({
+    server: backend.rooms,
+    session: studentSession,
+    preferences,
+    identity,
+    remoteStatus: delivery.status,
+  });
   // no logout, sai dos grupos (e tira do servidor o "Me avise", os avisos de
   // vaga e o aparelho do push do campus) e só então encerra a sessão
   followIdentity(studentSession, identity, {
@@ -228,6 +240,7 @@ export function createAppServices() {
     evaluations,
     documents: backend.documents,
     remoteStatus: delivery.status,
+    rooms,
     flushCache: cache.flush,
     savedScope: async () => (await credentials.read())?.account.scope ?? null,
     probePortal: async () => isPortalAnswer(await backend.portalProbe.status()),
@@ -284,6 +297,7 @@ export function createAppServices() {
     departures,
     campusNow,
     ideas,
+    rooms,
     // faltas marcadas pelo aluno, só no aparelho (o logout apaga)
     attendance: new AttendanceRecords(preferences),
     // datas de provas e trabalhos anotadas, também só no aparelho
@@ -295,13 +309,14 @@ export function createAppServices() {
     },
     // aviso tocado, atalho do ícone ou widget: a tela que o app abre
     launches: createLaunches(),
-    widget: createWidget({ queryClient, identity }),
+    widget: createWidget({ queryClient, identity, rooms }),
     // as aulas no calendário do celular, se o aluno pôs (o logout as tira)
     classCalendar: createClassCalendar({
       queryClient,
       identity,
       preferences,
       remoteStatus: delivery.status,
+      rooms,
     }),
     // App-wide: the theme survives logout.
     appearance: new ThemePreferences({

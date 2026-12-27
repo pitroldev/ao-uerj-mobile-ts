@@ -3,6 +3,7 @@ import type {
   CalendarClass,
   ClassCalendarPlan,
 } from '../../domain/classCalendar';
+import { lesson, room, T5 } from '@root/test-utils/rooms';
 import { calendarText, planFacts } from '../calendarText';
 
 const meeting = (
@@ -42,6 +43,16 @@ describe('calendarText', () => {
       expect(calendarText(meeting({ uerjLocation })).location).toBe('');
     },
   );
+
+  it('says when the class changes rooms', () => {
+    const item = {
+      ...lesson({ end: 1070 }),
+      rooms: [room('5098 F'), room('LEE 09', T5)],
+    };
+    expect(calendarText(item).location).toBe(
+      'Sala 5098 F, depois LEE 09 às 16:10 · Pav. João Lyra Filho · 5º andar · Bloco F',
+    );
+  });
 
   it('falls back to the code without a name, and skips an unknown group', () => {
     expect(calendarText(meeting({ name: '', class: '' }))).toMatchObject({

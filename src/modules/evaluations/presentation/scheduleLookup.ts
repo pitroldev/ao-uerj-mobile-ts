@@ -8,7 +8,7 @@ import { fromIsoDate } from '@root/modules/attendance/domain/attendance';
 import {
   hasClassTime,
   isCanceled,
-  splitLocation,
+  roomAt,
   weekdayOf,
 } from '@features/AttendedClassesSchedule/scheduleFormat';
 import type { Evaluation, WeeklyMeeting } from '../domain/evaluations';
@@ -17,8 +17,6 @@ import { reminderBody, reminderTitle } from './evaluationText';
 
 /** Uma disciplina do período, para anotar avaliações. */
 export type CourseSubject = { id: string; name: string };
-
-const ROOM_NOT_INFORMED = 'Sala não informada';
 
 function keyOf(item: AttendedClassesSchedule): string {
   return subjectKey(item.class?.id ?? item.subject_id);
@@ -67,7 +65,8 @@ export function meetingsOf(
 
 /**
  * A sala da aula da disciplina naquele dia ("Sala 3025 F"), se a grade
- * disser: a da aula em que o horário cai; sem nenhuma, a primeira do dia.
+ * disser: a da aula em que o horário cai; sem nenhuma, a primeira do dia. Se a
+ * aula muda de sala, vale a daquele horário.
  */
 function roomOn(
   schedule: readonly AttendedClassesSchedule[],
@@ -89,9 +88,7 @@ function roomOn(
       entry =>
         time >= entry.start_time_in_minutes && time < entry.end_time_in_minutes,
     ) ?? meetings[0];
-  if (!item) return null;
-  const { room } = splitLocation(item.class?.uerjLocation, item.class?.id);
-  return room === ROOM_NOT_INFORMED ? null : room;
+  return item ? roomAt(item, time) : null;
 }
 
 /** A sala da avaliação: a da aula daquele dia (um trabalho é só um prazo). */

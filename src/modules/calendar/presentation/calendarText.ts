@@ -1,9 +1,9 @@
 import type { AttendedClassesSchedule } from '@root/modules/academics/domain/models';
 import { dayMonth } from '@root/modules/evaluations/presentation/evaluationText';
 import {
+  classAddress,
   plural,
   slotRange,
-  splitLocation,
 } from '@features/AttendedClassesSchedule/scheduleFormat';
 import {
   WEEKS_AHEAD,
@@ -11,22 +11,16 @@ import {
   type ClassCalendarPlan,
 } from '../domain/classCalendar';
 
-const NO_ROOM = splitLocation(null).room;
-
 /**
  * Texto de uma aula no calendário do celular. A sala vem primeiro: a lista do
  * calendário corta o fim. Sem sala informada, o local fica vazio até o portal
- * a publicar.
+ * a publicar ou alguém a anotar.
  */
 export function calendarText(item: AttendedClassesSchedule): CalendarText {
-  const { room, place } = splitLocation(
-    item.class?.uerjLocation,
-    item.class?.id,
-  );
   const group = item.class?.class;
   return {
     title: item.class?.name || item.subject_id,
-    location: room === NO_ROOM ? '' : [room, place].filter(Boolean).join(' · '),
+    location: classAddress(item) ?? '',
     notes: [group && `Turma ${group}`, slotRange(item)]
       .filter(Boolean)
       .join(' · '),

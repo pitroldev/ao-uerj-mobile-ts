@@ -30,6 +30,7 @@ import { createDemoDepartures } from './ports/departures';
 import { createDemoDocuments } from './ports/documents';
 import { createDemoIdeas } from './ports/ideas';
 import { createDemoRecords } from './ports/records';
+import { createDemoRooms } from './ports/rooms';
 import { createDemoSeatAlerts, createDemoSeats } from './ports/seatAlerts';
 import { createDemoStudentSessionApi } from './ports/studentSession';
 
@@ -60,6 +61,7 @@ export function createDemoBackend(now: () => number = Date.now) {
     companionWatch: createDemoCompanionWatch(),
     campus: createDemoCampus(clock),
     campusPush: createDemoCampusPush(),
+    rooms: createDemoRooms(clock),
     seatAlerts: createDemoSeatAlerts(clock, seats),
     portalReturn: createDemoPortalReturn(),
     portalPush: createDemoPortalPush(),

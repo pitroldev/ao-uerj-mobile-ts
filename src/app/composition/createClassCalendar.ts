@@ -13,6 +13,7 @@ import {
   activeAccount,
   onSavedScheduleChange,
   readSavedSchedule,
+  type ScheduleRooms,
 } from './savedSchedule';
 
 type Dependencies = {
@@ -20,6 +21,7 @@ type Dependencies = {
   identity: Pick<IdentityController, 'getSnapshot' | 'subscribe'>;
   preferences: PreferencesStore;
   remoteStatus: Pick<RemoteStatus, 'load' | 'getSnapshot' | 'subscribe'>;
+  rooms: ScheduleRooms;
   device?: ClassCalendarDevicePort | null;
 };
 
@@ -32,6 +34,7 @@ export function createClassCalendar({
   identity,
   preferences,
   remoteStatus,
+  rooms,
   device = createNativeClassCalendar(),
 }: Dependencies) {
   const account = activeAccount(identity);
@@ -39,7 +42,8 @@ export function createClassCalendar({
     device,
     store: preferences,
     account,
-    schedule: owner => readSavedSchedule(queryClient, owner)?.data ?? null,
+    schedule: owner =>
+      readSavedSchedule(queryClient, owner, rooms)?.data ?? null,
     status: async () => {
       await remoteStatus.load();
       const { status } = remoteStatus.getSnapshot();
@@ -57,7 +61,7 @@ export function createClassCalendar({
     };
     identity.subscribe(refresh);
     remoteStatus.subscribe(refresh);
-    onSavedScheduleChange(queryClient, account, refresh);
+    onSavedScheduleChange(queryClient, account, rooms, refresh);
     // de volta das configurações, talvez com o acesso liberado
     AppState.addEventListener('change', state => {
       if (state === 'active' && calendar.getSnapshot().blocked) refresh();

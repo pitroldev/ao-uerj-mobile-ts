@@ -392,6 +392,8 @@ Fora do `Text` (por exemplo num `TextInput`) use `typeStyle(theme, 'body')`.
 
 **`BottomSheet`**: `visible`, `onClose` (X, véu, voltar do Android, arrastar), `title`, `meta`, `footer` (cada filho com a mesma largura), `scrollable`, `swipeToClose`, `closeLabel`, `onClosed`, `bodyStyle`. O corpo tem 20 nas laterais: dentro dele, `List` também sangra até as bordas.
 
+**`KeepInView`**: `active`, dentro de uma `BottomSheet` que rola. Envolve um campo e o que aparece embaixo dele (uma pergunta, chips). Com `active`, a folha rola até o conjunto caber acima do teclado; sem ele, só o campo fica à vista.
+
 - Motor: `Modal` do React Native (transparente, sem animação nativa), com a entrada, a saída e o arrasto animados no próprio componente (`Animated` com driver nativo). O `Modal` fica montado até a folha terminar de descer; `onClosed` vem depois disso. Com "Remover animações" ligado, a folha aparece e some sem deslizar.
 - Ponta a ponta como o app: o véu cobre as barras de status e de navegação, e o rodapé (ou o fim do corpo) fica acima da área segura inferior.
 - Teclado: a folha sobe junto com ele (`KeyboardAvoidingView` do `react-native-keyboard-controller`) e encolhe se faltar altura; o rodapé continua visível.
@@ -440,7 +442,7 @@ O título é 14/20 semibold e o detalhe 13/18; o aviso fica 10 s na tela e some 
 ### Agenda
 
 - **`WeekDaySelector`**: `days` (`WeekDayItem[]`: `key`, `short`, `date`, `hasEvents`, `flagged`, `isToday`, `accessibilityLabel`), `selected`, `onSelect`. Hoje em acento; o escolhido preenchido; ponto quando há aulas e, com `flagged`, a marca de calendário ao lado (avaliação anotada).
-- **`DayTimeline`**: `events` (`key`, `start`/`end` em minutos desde 00:00, `title`, `meta`, `status`, `state` `past|live|upcoming`, `onPress`, `accessibilityLabel`), `now` (`minutes`, `label`), `pxPerMinute` (0,8 = 48dp por hora), `freeGapMinutes` (40), `freeLabel`, `hourLabel`, `emptyText`. Desenha a régua de horas, os intervalos "Livre · 1h50" e a linha de agora. `formatDuration(110)` → "1h50". Para aulas de um tempo só (50 min), o bloco tem 40dp e mostra uma linha: considere `pxPerMinute={1}` se a tela precisar.
+- **`DayTimeline`**: `events` (`key`, `start`/`end` em minutos desde 00:00, `title`, `meta`, `changes`, `status`, `state` `past|live|upcoming`, `onPress`, `accessibilityLabel`), `now` (`minutes`, `label`), `pxPerMinute` (0,8 = 48dp por hora), `freeGapMinutes` (40), `freeLabel`, `hourLabel`, `emptyText`. Desenha a régua de horas, os intervalos "Livre · 1h50" e a linha de agora. `changes` (`at` em minutos, `text`) é o que muda no meio do evento, como a sala: uma linha tracejada na altura da hora ("16:10 · LEE 09"). `formatDuration(110)` → "1h50". Para aulas de um tempo só (50 min), o bloco tem 40dp e mostra uma linha: considere `pxPerMinute={1}` se a tela precisar.
 
 ```tsx
 <WeekDaySelector days={days} selected={day} onSelect={setDay} />

@@ -2,8 +2,24 @@ import React from 'react';
 import { fireEvent, screen } from '@testing-library/react-native';
 
 import { renderWithProviders } from '@root/test-utils/render';
+import {
+  answers,
+  memory,
+  note,
+  option,
+  room,
+  T5,
+  THURSDAY,
+  THURSDAY_KEY,
+} from '@root/test-utils/rooms';
 import type { AttendedClassesSchedule } from '@root/modules/academics/domain/models';
 import type { Evaluation } from '@root/modules/evaluations/domain/evaluations';
+import {
+  roomsOf,
+  withRooms,
+  type RoomsMemory,
+} from '@root/modules/rooms/domain/rooms';
+import type { RoomControls } from '@root/modules/rooms/presentation/useRooms';
 import { NextClassCard } from '../NextClassCard';
 
 const mockNavigate = jest.fn();
@@ -158,4 +174,167 @@ it('warns of the exam in the class that comes after the current one', async () =
     screen.getByRole('button', { name: /^Depois: .*, P2 nesta aula\./ }),
   ).toBeOnTheScreen();
   expect(screen.getAllByText('P2 nesta aula')).toHaveLength(1);
+});
+
+describe('the room of the class', () => {
+  const controls = {
+    edit: jest.fn(),
+    agree: jest.fn(),
+    keep: jest.fn(),
+    accept: jest.fn(),
+  };
+  beforeEach(() => jest.clearAllMocks());
+
+  /** O card da quinta (T3–T6, sem sala no portal) com o que o app sabe. */
+  const showRooms = (
+    saved: RoomsMemory,
+    now: Date,
+    item: AttendedClassesSchedule = THURSDAY,
+  ) => {
+    const rooms: RoomControls = {
+      ...controls,
+      roomsFor: () => roomsOf(item, saved),
+    };
+    return renderWithProviders(
+      <NextClassCard
+        data={withRooms([item], saved)}
+        now={now}
+        onPress={onPress}
+        rooms={rooms}
+      />,
+    );
+  };
+  const both = [room('5098 F'), room('LEE 09', T5)];
+  const mine = memory({ notes: { [THURSDAY_KEY]: note({ segments: both }) } });
+
+  it('offers to note the room nobody knows', async () => {
+    await showRooms(memory(), at(13, 0, 15));
+    expect(
+      button(
+        'Eletrônica I, 14:20 às 17:50, Sala não informada. Ver disciplinas em curso',
+      ),
+    ).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: 'Ver no mapa' })).toBeNull();
+    await fireEvent.press(button('Anotar sala de Eletrônica I'));
+    expect(controls.edit).toHaveBeenCalledWith({
+      task: 'note',
+      subjectId: 'IME04-01388',
+    });
+  });
+
+  it('says when the room changes, before and during the class', async () => {
+    const { unmount } = await showRooms(mine, at(14, 0, 15));
+    expect(
+      button(
+        'Eletrônica I, 14:20 às 17:50, Sala 5098 F, você anotou. Ver disciplinas em curso',
+      ),
+    ).toBeOnTheScreen();
+    // o prédio é o mesmo: só o que muda aparece de novo
+    expect(
+      button(
+        'Depois, às 16:10, em 2h10: LEE 09, 5º andar · Bloco F. Ver disciplinas em curso',
+      ),
+    ).toHaveTextContent(/16:10.*em 2h10.*Depois: LEE 09.*T5–T6 · 5º andar/);
+    await fireEvent.press(button('Ver no mapa'));
+    expect(mockNavigate).toHaveBeenLastCalledWith('Mapa', {
+      location:
+        'Sala 5098 F (Pav. João Lyra Filho) / LEE 09 (Pav. João Lyra Filho)',
+      subjectId: 'IME04-01388',
+    });
+    await unmount();
+
+    // já na segunda sala: ela vira a do card, e a primeira some
+    await showRooms(mine, at(16, 30, 15));
+    expect(
+      button(
+        'Eletrônica I, 14:20 às 17:50, LEE 09, você anotou. Ver disciplinas em curso',
+      ),
+    ).toBeOnTheScreen();
+    expect(screen.queryByText(/Depois/)).toBeNull();
+    await fireEvent.press(button('Ver no mapa'));
+    expect(mockNavigate).toHaveBeenLastCalledWith('Mapa', {
+      location:
+        'LEE 09 (Pav. João Lyra Filho) / Sala 5098 F (Pav. João Lyra Filho)',
+      subjectId: 'IME04-01388',
+    });
+  });
+
+  it('changes a room the student wrote', async () => {
+    await showRooms(mine, at(14, 0, 15));
+    expect(screen.getByText('Você anotou')).toBeOnTheScreen();
+    await fireEvent.press(button('Trocar sala de Eletrônica I'));
+    expect(controls.edit).toHaveBeenCalledWith({
+      task: 'change',
+      subjectId: 'IME04-01388',
+    });
+  });
+
+  it('puts the question of the class before the button', async () => {
+    await showRooms(
+      memory({ days: [answers([option(both, 1)])] }),
+      at(14, 0, 15),
+    );
+    expect(
+      screen.getByText('Um colega da turma anotou. É isso?'),
+    ).toBeOnTheScreen();
+    expect(screen.queryByText('Você anotou')).toBeNull();
+    expect(
+      screen.queryByRole('button', { name: /^(Anotar|Trocar) sala/ }),
+    ).toBeNull();
+  });
+
+  it('marks the room that came from the class', async () => {
+    await showRooms(
+      memory({
+        notes: {
+          [THURSDAY_KEY]: note({ segments: both, origin: 'switched' }),
+        },
+      }),
+      at(14, 0, 15),
+    );
+    expect(screen.getByText('Da turma')).toBeOnTheScreen();
+  });
+
+  it('shows the room that varies in one line', async () => {
+    await showRooms(
+      memory({
+        notes: {
+          [THURSDAY_KEY]: note({
+            segments: [{ from: 860, rooms: ['5098 F', 'LEE 09'] }],
+          }),
+        },
+      }),
+      at(14, 0, 15),
+    );
+    expect(
+      button(
+        'Eletrônica I, 14:20 às 17:50, Sala 5098 F ou LEE 09, você anotou. Ver disciplinas em curso',
+      ),
+    ).toBeOnTheScreen();
+    expect(screen.queryByText(/Depois/)).toBeNull();
+  });
+
+  it('warns of the room the portal sent, with the answer first', async () => {
+    await showRooms(mine, at(14, 0, 15), {
+      ...THURSDAY,
+      class: {
+        ...THURSDAY.class,
+        uerjLocation: 'Sala 6.029/F (Pav. João Lira Filho)',
+      },
+    });
+    expect(
+      button(
+        'Eletrônica I, 14:20 às 17:50, Sala 6029 F. Ver disciplinas em curso',
+      ),
+    ).toBeOnTheScreen();
+    expect(
+      screen.getByText(
+        'O Aluno Online informou 6029 F. Você tinha anotado 5098 F e LEE 09.',
+      ),
+    ).toBeOnTheScreen();
+    expect(button('Certo')).toBeOnTheScreen();
+    expect(
+      screen.queryByRole('button', { name: /^(Anotar|Trocar) sala/ }),
+    ).toBeNull();
+  });
 });

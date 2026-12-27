@@ -11,6 +11,7 @@ export type Enrolled = {
   id: string;
   /** Turma, em texto como no portal ("2"). */
   class: string;
+  /** Vazia quando o Aluno Online não informa: a turma anota (ver `rooms.ts`). */
   uerjLocation: string;
   /** Sala virtual do AVA, além da física. */
   avaLocation?: string;
@@ -65,7 +66,7 @@ export const ENROLLED: Enrolled[] = [
   {
     id: 'IME04-10933',
     class: '1',
-    uerjLocation: ROOMS.B6019,
+    uerjLocation: '',
     meetings: [
       { day: 2, from: 'T1', to: 'T2' },
       { day: 4, from: 'T1', to: 'T2' },
@@ -88,7 +89,7 @@ export const ENROLLED: Enrolled[] = [
   {
     id: 'IME02-10950',
     class: '1',
-    uerjLocation: ROOMS.F6037,
+    uerjLocation: '',
     meetings: [{ day: 5, from: 'T3', to: 'T4' }],
     teacher: 'Diego Amostra',
     // ainda sem nota: o projeto só é avaliado no fim
