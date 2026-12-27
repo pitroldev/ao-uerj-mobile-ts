@@ -260,7 +260,10 @@ export const NextClassCard = React.memo(function NextClassCard({
           icon="location_on"
           variant="text"
           onPress={() =>
-            navigation.navigate('Mapa', { location: item.class.uerjLocation })
+            navigation.navigate('Mapa', {
+              location: item.class.uerjLocation,
+              subjectId: item.class.id,
+            })
           }
         />
       ) : null}

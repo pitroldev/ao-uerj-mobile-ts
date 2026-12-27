@@ -242,7 +242,10 @@ function ClassesList({
                 variant="text"
                 onPress={() => {
                   onClose();
-                  navigation.navigate('Mapa', { location: item.uerjLocation });
+                  navigation.navigate('Mapa', {
+                    location: item.uerjLocation,
+                    subjectId: id,
+                  });
                 }}
               />
             ) : null}

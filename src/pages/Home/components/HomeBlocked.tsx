@@ -11,6 +11,7 @@ import {
 } from '@components/ui';
 import { useAppServices } from '@root/app/providers/AppServicesProvider';
 import { useCampus } from '@root/modules/campus/presentation/useCampus';
+import { hasMap } from '@root/modules/campus-map/domain/mappedCampus';
 import { hasNotices } from '@root/modules/campus-now/domain/campusNow';
 import { useDisabledRoutes } from '@root/modules/delivery/presentation/FeatureGate';
 
@@ -23,7 +24,7 @@ type Shortcut = {
 /**
  * O que não depende das consultas fechadas: os documentos seguem liberados no
  * portal durante a inscrição, e o mapa e os avisos do campus nem passam por
- * ele. O mapa é o do Maracanã: não aparece para quem é de outro campus.
+ * ele. Os dois só aparecem para quem é de um campus que os tem.
  */
 const SHORTCUTS: readonly Shortcut[] = [
   { route: 'Emissão de Documentos', icon: 'description', title: 'Documentos' },
@@ -46,13 +47,13 @@ export function HomeBlocked({ onRetry }: Props) {
   const { campusNow } = useAppServices();
   const { campus } = useCampus();
   const disabled = useDisabledRoutes();
-  const mapped = campus === null || campus === 'maracana';
+  // quem ainda não disse o campus vê o que existe no Maracanã
+  const own = campus ?? 'maracana';
   const shortcuts = SHORTCUTS.filter(
     ({ route }) =>
       !disabled.has(route) &&
-      (route !== 'Mapa' || mapped) &&
-      (route !== 'Agora no campus' ||
-        (campusNow.supported && (mapped || hasNotices(campus)))),
+      (route !== 'Mapa' || hasMap(own)) &&
+      (route !== 'Agora no campus' || (campusNow.supported && hasNotices(own))),
   );
   return (
     <>

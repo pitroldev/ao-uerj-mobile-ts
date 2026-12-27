@@ -4,6 +4,7 @@ import { Gesture } from 'react-native-gesture-handler';
 import { useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 import type { Camera } from '@root/modules/campus-map/domain/geometry';
+import type { Bounds } from '@root/modules/campus-map/domain/types';
 import { MAP_BUFFER_DP } from './MapLayer';
 
 type Options = {
@@ -14,6 +15,8 @@ type Options = {
   minWidth: number;
   maxWidth: number;
   positionLimit?: number;
+  /** Até onde o centro da tela vai: num campus pequeno, ele não some. */
+  centreWithin?: Bounds;
   refreshOnPanEnd?: boolean;
 };
 
@@ -26,6 +29,7 @@ export function useMapCamera({
   minWidth,
   maxWidth,
   positionLimit,
+  centreWithin,
   refreshOnPanEnd = true,
 }: Options) {
   const {
@@ -127,18 +131,34 @@ export function useMapCamera({
     }
   };
 
+  /** A câmera dentro dos limites de posição. */
+  const held = (next: Camera): Camera => {
+    'worklet';
+    let { x, y } = next;
+    if (positionLimit !== undefined) {
+      x = Math.max(-positionLimit, Math.min(positionLimit, x));
+      y = Math.max(-positionLimit, Math.min(positionLimit, y));
+    }
+    if (centreWithin) {
+      const [left, top, right, bottom] = centreWithin;
+      const halfWidth = next.width / 2;
+      const halfHeight = next.height / 2;
+      x = Math.max(left - halfWidth, Math.min(right - halfWidth, x));
+      y = Math.max(top - halfHeight, Math.min(bottom - halfHeight, y));
+    }
+    return { ...next, x, y };
+  };
+
   const movePan = (dx: number, dy: number) => {
     'worklet';
     if (!Number.isFinite(dx) || !Number.isFinite(dy) || (!dx && !dy)) return;
     const current = live.get();
     const unit = current.width / width;
-    let x = current.x - dx * unit;
-    let y = current.y - dy * unit;
-    if (positionLimit !== undefined) {
-      x = Math.max(-positionLimit, Math.min(positionLimit, x));
-      y = Math.max(-positionLimit, Math.min(positionLimit, y));
-    }
-    const next = { ...current, x, y };
+    const next = held({
+      ...current,
+      x: current.x - dx * unit,
+      y: current.y - dy * unit,
+    });
     live.set(next);
     rebaseIfNeeded(next);
   };
@@ -234,18 +254,14 @@ export function useMapCamera({
         Math.min(maxWidth, current.width / event.scaleChange),
       );
       const nextHeight = (nextWidth * current.height) / current.width;
-      let x =
+      const x =
         current.x +
         (previous.x * current.width - event.focalX * nextWidth) / width;
-      let y =
+      const y =
         current.y +
         (previous.y * current.height - event.focalY * nextHeight) / height;
-      if (positionLimit !== undefined) {
-        x = Math.max(-positionLimit, Math.min(positionLimit, x));
-        y = Math.max(-positionLimit, Math.min(positionLimit, y));
-      }
       focal.set({ x: event.focalX, y: event.focalY });
-      const next = { x, y, width: nextWidth, height: nextHeight };
+      const next = held({ x, y, width: nextWidth, height: nextHeight });
       live.set(next);
       rebaseIfNeeded(next);
     })

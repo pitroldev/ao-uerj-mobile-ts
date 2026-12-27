@@ -405,10 +405,10 @@ describe('the campus in the drawer', () => {
       [
         'No campus',
         'Agora no campus',
+        'Mapa',
         'Mural da turma',
         'No Maracanã',
         'Companhia agora',
-        'Mapa',
       ],
     ],
     [

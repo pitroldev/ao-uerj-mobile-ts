@@ -58,7 +58,7 @@ Cada módulo de `src/modules/<nome>/` tem até três pastas:
 | `companion`     | Companhia agora                                                                                                                               |
 | `campus`        | O campus do aluno: o palpite pela grade, a pergunta, a troca no menu e o horário do bandejão de cada um                                       |
 | `campus-now`    | Agora no campus, no Maracanã e em São Gonçalo                                                                                                 |
-| `campus-map`    | O mapa offline do campus                                                                                                                      |
+| `campus-map`    | Os mapas offline: o do Maracanã, com os andares do pavilhão, e o de São Gonçalo; e a leitura do local que o portal escreve                    |
 | `seat-alerts`   | O aviso de vaga nas turmas lotadas                                                                                                            |
 | `trust`         | A sessão de aluno no servidor próprio (`StudentSession`)                                                                                      |
 | `connectivity`  | Internet e situação do portal (fora do ar, lento, de volta)                                                                                   |

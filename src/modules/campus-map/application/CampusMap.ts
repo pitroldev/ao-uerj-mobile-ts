@@ -1,5 +1,6 @@
-import { normalizeLocation, parseLocation } from '../domain/parseLocation';
+import { parseLocation } from '../domain/parseLocation';
 import { leeRoom } from '../domain/labs';
+import type { SmallCampus } from '../domain/mappedCampus';
 import { orient } from '../domain/orientation';
 import type {
   Entrance,
@@ -7,6 +8,7 @@ import type {
   PlaceLocation,
   RoomLocation,
 } from '../domain/types';
+import { searchPlaces } from '../domain/searchPlaces';
 import type { CampusMapRepository } from './ports';
 
 export class CampusMap {
@@ -16,15 +18,13 @@ export class CampusMap {
     return this.repository.read();
   }
 
+  /** O atlas de um campus com mapa, fora o Maracanã. */
+  small(campus: SmallCampus) {
+    return this.repository.readSmall(campus);
+  }
+
   search(query: string, category?: string) {
-    const words = normalizeLocation(query).split(/\s+/).filter(Boolean);
-    return this.atlas.places.filter(place => {
-      if (category && place.category !== category) return false;
-      const haystack = normalizeLocation(
-        [place.name, place.subtitle, place.aliases].join(' '),
-      );
-      return words.every(word => haystack.includes(word));
-    });
+    return searchPlaces(this.atlas.places, query, category ? [category] : []);
   }
 
   locate(input: string) {

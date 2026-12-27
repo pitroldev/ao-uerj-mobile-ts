@@ -45,7 +45,7 @@ O app está na Google Play e, desde 18/11/2026, na App Store do Brasil (iPhone c
 | 💬  | **Mural da turma**     | Mensagens por turma, com o nome que você escolher                                                     |   ✅    |           ✅           |
 | 🚶  | **Companhia agora**    | Volta em grupo até a Estação Maracanã ou o ponto de ônibus, com um toque                              |   ✅    |           ✅           |
 | 📢  | **Agora no campus**    | Fila do bandejão, elevador parado e falta de luz, por quem está no Maracanã ou em São Gonçalo         |   ✅    |           ✅           |
-| 🗺️  | **Mapa do campus**     | O campus, o Pavilhão andar por andar e os pontos de ônibus com as linhas, sem internet                |   ✅    |           ✅           |
+| 🗺️  | **Mapa do campus**     | O Maracanã, com o Pavilhão andar por andar e os ônibus, e o campus de São Gonçalo, sem internet       |   ✅    |           ✅           |
 | 🔔  | **Lembretes e avisos** | Lembrete de aula e de prova; aviso de nota nova, RID, inscrição, documento vencendo e portal de volta |   ✅    | ✅ quando o iOS deixar |
 | 📱  | **Widgets e atalhos**  | "Próxima aula" e "Hoje" na tela inicial e atalhos no ícone                                            |   ✅    |       ✅ e Siri        |
 | 📶  | **Sem internet**       | Abre na hora com os dados salvos, cifrados no aparelho, e avisa quando o portal cai                   |   ✅    |           ✅           |

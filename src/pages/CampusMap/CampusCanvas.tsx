@@ -5,9 +5,9 @@ import {
   GestureHandlerRootView,
 } from 'react-native-gesture-handler';
 import type { AnimatedStyle } from 'react-native-reanimated';
-import Svg, { Circle, G, Path, Rect, Text as SvgText } from 'react-native-svg';
+import { Circle, G, Path, Rect, Text as SvgText } from 'react-native-svg';
 import { useTheme } from 'styled-components/native';
-import { IconButton, OUTLINED_GLYPHS, Text } from '@components/ui';
+import { OUTLINED_GLYPHS } from '@components/ui';
 import {
   fitCamera,
   orientPoint,
@@ -27,6 +27,7 @@ import type {
 import { campusGeometry, worldPath } from './campusGeometry';
 import { FloorPlanCanvas } from './FloorPlanCanvas';
 import { MapLayer } from './MapLayer';
+import { MapToolbar } from './MapToolbar';
 import { useMapCamera } from './useMapCamera';
 import { usePlotSize } from './usePlotSize';
 
@@ -153,9 +154,7 @@ function CampusOverview({
   onSelect,
   resetKey = '',
 }: Props) {
-  const theme = useTheme(),
-    c = theme.colors;
-  const palette = theme.campusMap;
+  const palette = useTheme().campusMap;
   const [plotRef, plotSize, onPlotLayout] = usePlotSize();
   const size = plotSize ?? UNMEASURED;
   // Retain the streets and stations when a room is selected.
@@ -184,9 +183,6 @@ function CampusOverview({
     maxWidth: 1400,
     positionLimit: 900,
   });
-  const unit = camera.width / size.width;
-  const scale = [100, 50, 20, 10, 5, 2, 1].find(n => n / unit <= 58) ?? 1;
-
   return (
     <View
       style={[styles.canvas, { backgroundColor: palette.ground }]}
@@ -220,47 +216,11 @@ function CampusOverview({
           </View>
         </GestureDetector>
       </GestureHandlerRootView>
-      <View
-        style={[
-          styles.toolbar,
-          { backgroundColor: c.surface, borderTopColor: c.rule },
-        ]}
-      >
-        <View style={styles.north} pointerEvents="none">
-          <Svg width={18} height={24}>
-            <Path d="M9 2L3 21L9 16L15 21Z" fill={c.accent} />
-          </Svg>
-          <Text variant="caption">N</Text>
-        </View>
-        <View pointerEvents="none" style={styles.scale}>
-          <Text variant="caption">{scale} m</Text>
-          <Svg width={scale / unit} height={6}>
-            <Path
-              d={`M0 0V5H${scale / unit}V0`}
-              stroke={c.inkMuted}
-              strokeWidth={1}
-              fill="none"
-            />
-          </Svg>
-        </View>
-        <View style={styles.zoom}>
-          <IconButton
-            icon="add"
-            accessibilityLabel="Ampliar mapa"
-            onPress={() => setCamera(current => zoomCamera(current, 1.5))}
-          />
-          <IconButton
-            icon="remove"
-            accessibilityLabel="Reduzir mapa"
-            onPress={() => setCamera(current => zoomCamera(current, 1 / 1.5))}
-          />
-          <IconButton
-            icon="refresh"
-            accessibilityLabel="Reenquadrar mapa"
-            onPress={reset}
-          />
-        </View>
-      </View>
+      <MapToolbar
+        unit={camera.width / size.width}
+        onZoom={factor => setCamera(current => zoomCamera(current, factor))}
+        onReset={reset}
+      />
     </View>
   );
 }
@@ -859,14 +819,4 @@ const styles = StyleSheet.create({
   canvas: { flex: 1, minHeight: 120, overflow: 'hidden' },
   plot: { flex: 1, overflow: 'hidden' },
   target: { position: 'absolute', width: 48, height: 48 },
-  toolbar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 10,
-    gap: 10,
-    borderTopWidth: StyleSheet.hairlineWidth,
-  },
-  north: { flexDirection: 'row', alignItems: 'center', gap: 2 },
-  scale: { width: 58, gap: 2 },
-  zoom: { marginLeft: 'auto', flexDirection: 'row' },
 });

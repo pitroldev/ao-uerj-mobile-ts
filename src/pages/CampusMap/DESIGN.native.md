@@ -12,6 +12,12 @@ Complemento de [DESIGN.md](DESIGN.md); descreve a implementação React Native, 
 - Voltar fecha a busca ou limpa o destino. Selecionar um resultado dispensa o teclado; o rodapé respeita o inset inferior. Blocos, andares e instruções abrem em folhas inferiores.
 - Texto nativo acompanha a escala do sistema. Texto SVG é cartográfico e não recebe essa ampliação; destino e instruções também aparecem nos componentes nativos. Rótulos ajustam-se ao espaço e ao zoom.
 
+### São Gonçalo
+
+- A câmera, o cache e a barra (norte, escala, zoom e reenquadrar) são os do Maracanã, com dois limites: de 0,3 a 1,35 metro por dp e o centro a até 40 m do que está desenhado. Mais longe que isso, a letra de um bloco cairia em cima da do vizinho.
+- As letras, os ônibus e os pontos dos portões têm lugar fixo. O nome da rua desliza por ela e os outros nomes procuram espaço em volta do prédio; o que não cabe some até o zoom aumentar, menos o do escolhido ([smallCampusMarks](smallCampusMarks.ts)).
+- O alvo de cada lugar tem 48 dp, cortado no meio do caminho até o vizinho, porque os blocos ficam a menos de 48 dp um do outro. Tocar no telhado também escolhe o prédio, e a busca lista todos.
+
 ## Desempenho
 
 Cada elemento do SVG é uma view nativa, e qualquer prop que muda rasteriza a camada inteira de novo (no Android, um bitmap do tamanho da camada, na thread de UI). O que custa é montar views, mudar props e rasterizar; o desenho segue quatro regras, cobertas por [redraw.test.tsx](__tests__/redraw.test.tsx) e [FloorPlanCanvas.test.tsx](__tests__/FloorPlanCanvas.test.tsx).
@@ -23,7 +29,7 @@ Cada elemento do SVG é uma view nativa, e qualquer prop que muda rasteriza a ca
 
 No Android, a própria biblioteca gastava mais da metade de um redesenho do campus fora do desenho: relia o arquivo da fonte do APK para cada texto (descompactar e interpretar, antes de olhar o próprio cache) e mandava um evento de layout por elemento, com ou sem alguém ouvindo. O [patch do react-native-svg](../../../patches/react-native-svg@15.16.0.patch) guarda a fonte já carregada e deixa o evento só no grupo raiz: o `onLayout` continua valendo no `Svg`, mas não nos elementos dentro dele.
 
-O atlas (636 KB) é lido na primeira vez que uma tela pede, pelo `require` do adaptador, e não na abertura do app.
+O atlas do Maracanã (636 KB) é lido na primeira vez que uma tela pede, pelo `require` do adaptador, e não na abertura do app. O de São Gonçalo (poucos KB) também, e à parte.
 
 Uma mudança no desenho se confere em três frentes: as views criadas, mudadas e destruídas por interação (o renderer de teste marca cada operação com `globalThis.TEST_RENDERER_ENABLE_PROFILING`), o desenho antes e depois, convertendo a árvore do teste em SVG e comparando os pixels no Chrome, e o tempo de quadro no emulador, com `adb shell dumpsys gfxinfo com.aouerjmobile framestats` em volta de cada interação (o trecho de `DrawStart` a `SyncQueued` é o SVG virando bitmap).
 
@@ -31,7 +37,7 @@ Em 20/11/2026, no AVD de Android 13 com o APK de debug, um redesenho do campus l
 
 ## Dados e fidelidade
 
-Regenerar o atlas com `node scripts/generate-campus-map.cjs`, na raiz. O [modelo de geração](../../../scripts/campus-map/README.md) usa fontes geométricas locais, sem HTML ou rede. São 79 plantas por bloco/andar e 3.202 destinos posicionáveis, além das ruas, circulação e pilares. A numeração modelada não representa levantamento físico de cada sala.
+Regenerar os atlas com `node scripts/generate-campus-map.cjs`, na raiz. O que segue é do Maracanã; as fontes de São Gonçalo estão no [README do modelo](../../../scripts/campus-map/README.md#são-gonçalo). O [modelo de geração](../../../scripts/campus-map/README.md) usa fontes geométricas locais, sem HTML ou rede. São 79 plantas por bloco/andar e 3.202 destinos posicionáveis, além das ruas, circulação e pilares. A numeração modelada não representa levantamento físico de cada sala.
 
 - **Documentado:** as cinco salas numeradas do 9º andar do D mantêm os limites e portas da DAENG (2024).
 - **Deduzido:** divisões e números modelados permanecem distintos. `9019` e `9020` são rótulos deduzidos em cômodos sem número impresso na prancha oficial.

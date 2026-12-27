@@ -11,3 +11,4 @@ docs/design-proposals/
 scripts/campus-map/data/
 # Compact, reproducible offline map data (scripts/generate-campus-map.cjs).
 src/adapters/outbound/campus-map/atlas.json
+src/adapters/outbound/campus-map/sao-goncalo.json

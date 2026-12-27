@@ -101,7 +101,7 @@ O estado do iOS, o workflow manual e o que existe só no Android estão em [iOS]
 | `pnpm test:tooling`                            | `node --test` dos scripts (`scripts/__tests__`): Gradle, ferramentas de dev, projeto iOS, endereço da política de privacidade, release, OTA, arquitetura, ícones e mapa                                           |
 | `pnpm test:server`                             | Os testes do servidor, com um mongod próprio; ver [server/README.md](../server/README.md#arquitetura)                                                                                                             |
 | `pnpm test:deploy`                             | Os scripts de implantação (`deploy/server`), só no Linux                                                                                                                                                          |
-| `node scripts/generate-campus-map.cjs --check` | O atlas do mapa offline está em dia com as fontes; ver [scripts/campus-map/README.md](../scripts/campus-map/README.md)                                                                                            |
+| `node scripts/generate-campus-map.cjs --check` | Os atlas dos mapas offline estão em dia com as fontes; ver [scripts/campus-map/README.md](../scripts/campus-map/README.md)                                                                                        |
 
 O CI também roda o `shellcheck deploy/server/*.sh`.
 

@@ -26,7 +26,7 @@ import { ScheduleCreationPage } from '@root/pages/ScheduleSimulator';
 import { MyProgressPage } from '@root/pages/MyProgress';
 import { GraduationPlanPage } from '@root/pages/GraduationPlan';
 import { LoadingPage } from './pages/Loading';
-import { CampusMapPage } from './pages/CampusMap/CampusMap';
+import { CampusMapPage } from './pages/CampusMap/CampusMapPage';
 import { DocumentsPage } from '@root/pages/Documents';
 import { CampusUpdates } from '@features/CampusNow/CampusUpdates';
 import { NotificationsPage } from '@root/pages/Notifications';
@@ -41,8 +41,12 @@ export type RootDrawerParamList = {
 
   /** `focus`: o atalho "Notas" abre o Início no quadro de notas. */
   Início: { focus?: 'grades' } | undefined;
-  /** `place`: um lugar do atlas (o ponto de encontro da Companhia agora). */
-  Mapa: { location?: string; place?: string } | undefined;
+  /**
+   * `location`: o local de uma aula, e `subjectId`, a disciplina, que diz o
+   * campus quando o local não diz. `place`: um lugar do atlas do Maracanã (o
+   * ponto de encontro da Companhia agora). Sem nada, o campus do aluno.
+   */
+  Mapa: { location?: string; subjectId?: string; place?: string } | undefined;
   /** `callId` abre uma participação de volta guardada pela versão anterior. */
   'Companhia agora': { callId?: string } | undefined;
   /**

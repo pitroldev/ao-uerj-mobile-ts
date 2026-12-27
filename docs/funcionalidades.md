@@ -17,7 +17,7 @@ Como cada funcionalidade se comporta, com as regras que o código segue. Serve p
 | Companhia agora e Agora no campus              | [No campus](no-campus.md)                                                                                 |
 | Lembretes, avisos do portal, widgets e atalhos | [Notificações e widget](notificacoes-e-widget.md)                                                         |
 | Emissão de documentos                          | [Emissão de documentos](emissao-de-documentos.md)                                                         |
-| Mapa offline do campus                         | [DESIGN.md do mapa](../src/pages/CampusMap/DESIGN.md) e [fontes do mapa](../scripts/campus-map/README.md) |
+| Mapas offline: Maracanã e São Gonçalo          | [DESIGN.md do mapa](../src/pages/CampusMap/DESIGN.md) e [fontes do mapa](../scripts/campus-map/README.md) |
 | Conta de demonstração (revisão das lojas)      | [Abaixo](#conta-de-demonstração)                                                                          |
 
 Quando o AO não informa o semestre, a interface usa "Período atual". O período do mural é um filtro selecionado pelo usuário; não é uma confirmação do calendário acadêmico oficial.

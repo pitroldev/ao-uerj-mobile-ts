@@ -60,8 +60,9 @@ const Notes = styled.View`
 
 /**
  * O aviso por dentro: onde, desde quando, até quando, quantos responderam, e
- * as ações que não cabem na linha: "Ver no Mapa" (no Maracanã, que tem mapa)
- * e "Não é verdade" (três tiram o aviso do ar; quem avisou perde pontos).
+ * as ações que não cabem na linha: "Ver no Mapa" (no Maracanã, cujo mapa
+ * mostra os avisos) e "Não é verdade" (três tiram o aviso do ar; quem avisou
+ * perde pontos).
  */
 export function NoticeSheet({
   notice,

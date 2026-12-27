@@ -1,4 +1,5 @@
 import type { CampusId } from '@root/modules/campus/domain/campus';
+import type { SmallCampus } from './mappedCampus';
 
 export type Point = readonly [number, number];
 export type Block = 'A' | 'B' | 'C' | 'D' | 'E' | 'F';
@@ -109,6 +110,35 @@ export type CampusAtlas = {
     rings: Point[][];
   }[];
 };
+/** Um lugar de um campus pequeno e como ele aparece no desenho. */
+export type SmallCampusPlace = Place & {
+  /** Os blocos levam só a letra. */
+  letter?: string;
+  /** Para onde o nome vai quando não cabe em cima do lugar, em dp. */
+  labelOffset?: Point;
+};
+/**
+ * O mapa de um campus pequeno: as ruas, os prédios e os lugares, em metros,
+ * com x para leste, y para o sul e o norte para cima. Não tem andares, salas
+ * nem trajeto.
+ */
+export type SmallCampusAtlas = {
+  campus: SmallCampus;
+  /** A data dos dados (AAAA-MM-DD). */
+  version: string;
+  address: string;
+  outline: Point[];
+  /** `main`: as avenidas, mais largas no desenho. */
+  streets: { name: string; main: boolean; line: Point[] }[];
+  streetLabels: { text: string; point: Point; angle: number }[];
+  paths: Point[][];
+  parking: Point[];
+  court: Point[];
+  /** O `id` é o do lugar; a estufa só aparece no desenho. */
+  buildings: { id: string; ring: Point[] }[];
+  places: SmallCampusPlace[];
+  sources: Source[];
+};
 export type RoomLocation = {
   kind: 'room';
   building: 'pjlf' | 'haroldinho';
@@ -140,10 +170,20 @@ export type PlaceLocation = {
   floor: Floor;
   block?: Block;
 };
+/** Onde fica uma aula no mapa de um campus pequeno. */
+export type CampusSpot = {
+  /** O `id` do lugar no atlas de lá. */
+  place: string;
+  /** O que se sabe do lugar: "Térreo · Bloco A", "Bloco C". */
+  label: string;
+};
 export type LocationResult =
   | RoomLocation
   | PlaceLocation
-  /** Em outro campus ou prédio fora do mapa ("FEBF · Caxias"). */
-  | { kind: 'elsewhere'; campus: CampusId; where: string }
+  /**
+   * Em outro campus ou prédio fora do mapa do Maracanã ("FEBF · Caxias").
+   * `spot`: o prédio, quando o campus tem mapa e o app sabe qual é.
+   */
+  | { kind: 'elsewhere'; campus: CampusId; where: string; spot?: CampusSpot }
   | { kind: 'virtual' | 'empty' | 'unknown' }
   | { kind: 'invalid'; message: string };

@@ -112,7 +112,7 @@ jest.mock('@root/pages/Notifications', () => ({
   NotificationsPage: MockPage,
 }));
 jest.mock('@root/pages/Loading', () => ({ LoadingPage: MockPage }));
-jest.mock('@root/pages/CampusMap/CampusMap', () => ({
+jest.mock('@root/pages/CampusMap/CampusMapPage', () => ({
   CampusMapPage: MockPage,
 }));
 

@@ -1,5 +1,13 @@
 import { campusOf, classCampus } from '@root/modules/campus/domain/campus';
-import type { Block, Floor, LocationResult } from './types';
+import { hasMap, type MappedCampus } from './mappedCampus';
+import { saoGoncaloSpot } from './saoGoncalo';
+import type {
+  Block,
+  Floor,
+  LocationResult,
+  PlaceLocation,
+  RoomLocation,
+} from './types';
 
 /** O local de uma aula: o texto curto ("Sala 5098 F", "LEE 13") e o que o mapa entende. */
 export type ClassLocation = { label: string; result: LocationResult };
@@ -19,8 +27,9 @@ const OFF_MAP: readonly [RegExp, string][] = [
 ];
 
 /**
- * O local fica em outro campus (o nome do campus) ou num prédio daqui que não
- * está no mapa (o nome do parêntese do portal, "Complexo Fonseca Teles").
+ * O local fica em outro campus (o nome do campus, e o prédio quando o mapa de
+ * lá o tem) ou num prédio daqui que não está no mapa (o nome do parêntese do
+ * portal, "Complexo Fonseca Teles").
  */
 function elsewhere(
   text: string,
@@ -28,8 +37,15 @@ function elsewhere(
   subjectId: string | null | undefined,
 ): LocationResult | null {
   const campus = classCampus(raw, subjectId);
-  if (campus !== 'maracana')
-    return { kind: 'elsewhere', campus, where: campusOf(campus).place };
+  if (campus !== 'maracana') {
+    const spot = campus === 'sao-goncalo' ? saoGoncaloSpot(text) : undefined;
+    return {
+      kind: 'elsewhere',
+      campus,
+      where: campusOf(campus).place,
+      ...(spot && { spot }),
+    };
+  }
   const hit = OFF_MAP.find(([pattern]) => pattern.test(text));
   if (!hit) return null;
   const named = /\(([^)]+)\)/.exec(raw)?.[1]?.replace(/\s+/g, ' ').trim();
@@ -291,14 +307,40 @@ export function parseClassLocations(
   return [one(text)];
 }
 
-/** Algum local da aula aparece no mapa. */
-export function hasMapLocation(
+/**
+ * O campus do mapa que mostra a aula, pelo primeiro local que ele encontra;
+ * `null` quando nenhum mapa do app mostra.
+ */
+export function mapCampusOf(
   input: string | null | undefined,
   subjectId?: string | null,
-) {
-  return parseClassLocations(input, subjectId).some(part =>
-    located(part.result),
-  );
+): MappedCampus | null {
+  for (const { result } of parseClassLocations(input, subjectId)) {
+    if (located(result)) return 'maracana';
+    if (result.kind === 'elsewhere' && result.spot && hasMap(result.campus))
+      return result.campus;
+  }
+  return null;
+}
+
+/** Algum local da aula aparece num mapa do app. */
+export const hasMapLocation = (
+  input: string | null | undefined,
+  subjectId?: string | null,
+): boolean => mapCampusOf(input, subjectId) !== null;
+
+const BUILDING_LABEL: Record<
+  (RoomLocation | PlaceLocation)['building'],
+  string
+> = {
+  pjlf: 'Pav. João Lyra Filho',
+  haroldinho: 'Haroldinho',
+  ccot: 'Centro Cultural',
+};
+
+/** O prédio de uma sala do mapa, como o app o escreve no endereço dela. */
+export function buildingLabel(result: RoomLocation | PlaceLocation) {
+  return BUILDING_LABEL[result.building];
 }
 
 export function floorLabel(floor: Floor) {

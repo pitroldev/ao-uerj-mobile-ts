@@ -3,16 +3,15 @@ import { fireEvent, screen, waitFor } from '@testing-library/react-native';
 import { renderWithProviders } from '@root/test-utils/render';
 import { CampusMap } from '@root/modules/campus-map/application/CampusMap';
 import { bundledCampusMap } from '@root/adapters/outbound/campus-map';
-import { CampusMapPage, MapScreen } from '../CampusMap';
+import { MapScreen } from '../CampusMap';
 
 const mockService = new CampusMap(bundledCampusMap);
-const mockRoute: { params: { location?: string } } = { params: {} };
 jest.mock('@root/app/providers/AppServicesProvider', () => ({
   useAppServices: () => ({ campusMap: mockService }),
 }));
 jest.mock('@react-navigation/native', () => ({
   useFocusEffect: jest.fn(),
-  useRoute: () => mockRoute,
+  useRoute: () => ({ params: {} }),
 }));
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
@@ -94,26 +93,6 @@ it('finds a library and preserves its name at the destination', async () => {
   expect(screen.getByText('Biblioteca CTC/A')).toBeVisible();
   expect(screen.getByText('6º andar · Bloco C · Sala 6002')).toBeVisible();
   expect(screen.getByLabelText('Buscar sala ou lugar')).toHaveProp('value', '');
-});
-
-it('honors new route parameters after exploring a library floor', async () => {
-  mockRoute.params = { location: '6019 B' };
-  const view = await renderWithProviders(<CampusMapPage />);
-  await fireEvent.changeText(
-    screen.getByLabelText('Buscar sala ou lugar'),
-    'CTC/A',
-  );
-  await fireEvent.press(screen.getByText('Biblioteca CTC/A'));
-  await fireEvent.press(screen.getByRole('tab', { name: 'Andar' }));
-  expect(screen.getByText('6º andar · Bloco C · Sala 6002')).toBeVisible();
-
-  mockRoute.params = { location: '9023 D' };
-  await view.rerender(<CampusMapPage />);
-  expect(screen.getByText('Sala 9023 D')).toBeVisible();
-  expect(screen.getByText('9º andar · Bloco D')).toBeVisible();
-  expect(screen.queryByText('Biblioteca CTC/A')).toBeNull();
-  expect(screen.getByRole('tab', { name: 'Campus' })).toBeSelected();
-  mockRoute.params = {};
 });
 
 it('changing floors clears the previous room highlight', async () => {

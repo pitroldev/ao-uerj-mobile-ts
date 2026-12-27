@@ -1,7 +1,12 @@
 import type { CampusMapRepository } from '@root/modules/campus-map/application/ports';
-import type { CampusAtlas } from '@root/modules/campus-map/domain/types';
+import type {
+  CampusAtlas,
+  SmallCampusAtlas,
+} from '@root/modules/campus-map/domain/types';
 
 let atlas: CampusAtlas | undefined;
+/** Só São Gonçalo tem atlas pequeno, por enquanto (8 KB). */
+let saoGoncalo: SmallCampusAtlas | undefined;
 
 /**
  * O atlas tem 636 KB (18 mil listas, 44 mil números) e só o Mapa, o Agora no
@@ -14,4 +19,7 @@ let atlas: CampusAtlas | undefined;
  */
 export const bundledCampusMap: CampusMapRepository = {
   read: () => (atlas ??= require('./atlas.json') as unknown as CampusAtlas),
+  readSmall: () =>
+    (saoGoncalo ??=
+      require('./sao-goncalo.json') as unknown as SmallCampusAtlas),
 };

@@ -14,16 +14,18 @@ O app mostra o que é do campus de cada um, e a pessoa confirma qual é. O códi
 - **Sem resposta.** Quem fecha a folha fica com o palpite. Sem palpite, o Início não mostra nada de campus nenhum, e o app pergunta quando a grade der um.
 - **As novidades.** A folha "Funcionalidades exclusivas" abre depois da pergunta e só lista o que existe no campus da pessoa (`campuses`, em `src/features/AppInfoModal/info.ts`).
 - **Trocar.** O campus fica no menu, abaixo da matrícula. O app nunca troca sozinho: se o período inteiro (duas disciplinas ou mais) for em outro lugar, ele pergunta de novo, uma vez por campus recusado.
-- **Aula em outro campus.** O local que o portal escreve vale mais que o código da disciplina. O cartão da aula diz onde é ("FFP · São Gonçalo"), e só uma sala do Maracanã leva ao mapa.
+- **Aula em outro campus.** O local que o portal escreve vale mais que o código da disciplina. O cartão da aula diz onde é ("FFP · São Gonçalo"), e o mapa abre no campus da aula. De São Gonçalo, só leva ao mapa a sala que diz o bloco ou que uma página da UERJ cita com ele.
 
-| Campus                                                 | No Início                                            | No menu                                                               |
-| ------------------------------------------------------ | ---------------------------------------------------- | --------------------------------------------------------------------- |
-| Maracanã (com Vila Isabel e Fonseca Teles)             | Companhia agora e Agora no campus                    | Tudo em "No campus"                                                   |
-| São Gonçalo                                            | Os avisos de lá, só quando há                        | Agora no campus em "No campus"; a Companhia e o Mapa em "No Maracanã" |
-| Zona Oeste e Nova Friburgo                             | O horário do [bandejão](aviso-remoto.md#restaurants) | O que só existe no Maracanã fica em "No Maracanã"                     |
-| Resende, Duque de Caxias, Cabo Frio, Petrópolis e Lapa | Nada de campus                                       | O que só existe no Maracanã fica em "No Maracanã"                     |
+| Campus                                                 | No Início                                            | No menu                                                             |
+| ------------------------------------------------------ | ---------------------------------------------------- | ------------------------------------------------------------------- |
+| Maracanã (com Vila Isabel e Fonseca Teles)             | Companhia agora e Agora no campus                    | Tudo em "No campus"                                                 |
+| São Gonçalo                                            | Os avisos de lá, só quando há                        | Agora no campus e Mapa em "No campus"; a Companhia em "No Maracanã" |
+| Zona Oeste e Nova Friburgo                             | O horário do [bandejão](aviso-remoto.md#restaurants) | O que só existe no Maracanã fica em "No Maracanã"                   |
+| Resende, Duque de Caxias, Cabo Frio, Petrópolis e Lapa | Nada de campus                                       | O que só existe no Maracanã fica em "No Maracanã"                   |
 
 Quem é de outro campus e tem aula no Maracanã vê a Companhia e os avisos de lá nesses dias, sem a apresentação nem a linha de quando não há avisos.
+
+O Mapa existe para o Maracanã e para São Gonçalo. Ele abre no campus do aluno, e o filtro no topo troca entre os dois. Quem é de um campus sem mapa vê o do Maracanã.
 
 > [!NOTE]
 > Só entra aqui o que a UERJ publica ou o que alguém de lá confirmou. Sem o horário do bandejão, o app não mostra bandejão: não estima nem pergunta ao aluno.
@@ -79,7 +81,8 @@ Quem está no campus informa a situação do bandejão, dos elevadores, da energ
 - **Comunidade:** o campus somado, sem ninguém: a semana e o mês (o atual e o anterior), com os problemas que mais se repetem (só avisos confirmados) e "Compartilhar o resumo" em texto, para o CA e o DCE levarem números à administração.
 - **Em São Gonçalo.** Os avisos de lá têm lista própria e não se misturam com os do Maracanã. A tela abre no campus do aluno, e o filtro no topo troca entre os dois.
   - Dá para avisar do bandejão, da luz, do Wi-Fi e dos banheiros. O lugar é o bloco (A, B ou C) ou o campus todo, sem o andar, porque a planta de lá ainda não foi conferida.
-  - Não há elevadores, mapa, medição de espera, "Pedir atualização" nem "Me avise": eles dependem dos lugares do Maracanã. A confirmação, os pontos e a moderação são os mesmos.
+  - Não há elevadores, medição de espera, "Pedir atualização" nem "Me avise": eles dependem dos lugares do Maracanã. A confirmação, os pontos e a moderação são os mesmos.
+  - O mapa de lá não destaca os lugares com aviso, como o do Maracanã.
   - No Início, os avisos aparecem no dia de aula lá, só os confirmados e os do próprio aluno. Sem nenhum, a seção some.
 - **No Início.** O período de presença provável vai de uma hora antes da primeira aula do dia no Maracanã até meia hora depois da última. Aulas em outro campus ou virtuais não contam; uma aula sem sala informada conta se a disciplina for do Maracanã. Nesse período o cartão do bandejão ganha destaque das 10h45 às 14h30 e das 16h45 às 20h, pelo relógio do aparelho. Essas janelas organizam o Início, sem afirmar o horário de funcionamento do RU. Pedidos ativos também podem manter o cartão à vista.
 - **Sem internet.** A última lista pode ser restaurada por até 30 minutos, separada por conta e sem incluir pedidos, alertas pessoais ou medições. A tela informa o horário da consulta. Envios ficam indisponíveis até a reconexão.

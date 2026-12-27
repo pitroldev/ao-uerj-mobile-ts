@@ -765,8 +765,8 @@ it('lists the campus notices among what keeps working when the device has them',
 });
 
 it.each([
-  ['sao-goncalo', ['Documentos', 'Agora no campus']],
-  // o mapa e os avisos são do Maracanã
+  ['sao-goncalo', ['Documentos', 'Mapa do campus', 'Agora no campus']],
+  // sem mapa nem avisos de lá
   ['resende', ['Documentos']],
 ] as const)(
   'offers only what works in %s while the portal is blocked',

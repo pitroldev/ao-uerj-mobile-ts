@@ -28,6 +28,7 @@ import {
 } from '@features/SubjectTabs/subjectRoutes';
 import type { CampusId } from '@root/modules/campus/domain/campus';
 import { useCampus } from '@root/modules/campus/presentation/useCampus';
+import { hasMap } from '@root/modules/campus-map/domain/mappedCampus';
 import { hasNotices } from '@root/modules/campus-now/domain/campusNow';
 import { InviteSheet } from '@root/modules/delivery/presentation/InviteSheet';
 import {
@@ -85,34 +86,33 @@ type NavGroup = {
   items: NavItem[];
 };
 
-const CAMPUS_NOW: NavItem = { route: 'Agora no campus', icon: 'campaign' };
-const BOARD: NavItem = {
-  route: 'Mural de Mensagens',
-  icon: 'forum',
-  label: 'Mural da turma',
-};
-/** Só existem no Maracanã: a volta em grupo e o mapa. */
-const MARACANA_ONLY: NavItem[] = [
-  { route: 'Companhia agora', icon: 'groups' },
-  { route: 'Mapa', icon: 'location_on' },
+/** O dia no campus e em quais campi cada item existe. */
+const CAMPUS_ITEMS: readonly [NavItem, (campus: CampusId) => boolean][] = [
+  [{ route: 'Agora no campus', icon: 'campaign' }, hasNotices],
+  [
+    { route: 'Companhia agora', icon: 'groups' },
+    campus => campus === 'maracana',
+  ],
+  [{ route: 'Mapa', icon: 'location_on' }, hasMap],
+  [
+    { route: 'Mural de Mensagens', icon: 'forum', label: 'Mural da turma' },
+    () => true,
+  ],
 ];
 
 /**
- * O dia no campus. Para quem estuda fora do Maracanã, o que só existe lá vai
- * para um grupo com esse nome, e o mural da turma fica no campus da pessoa.
+ * O dia no campus. Para quem estuda fora do Maracanã, o que não existe no
+ * campus da pessoa vai para um grupo com o nome de lá.
  */
 function campusGroups(campus: CampusId | null): NavGroup[] {
-  if (!campus || campus === 'maracana')
-    return [
-      { label: 'No campus', items: [CAMPUS_NOW, ...MARACANA_ONLY, BOARD] },
-    ];
-  const notices = hasNotices(campus);
+  const own = campus ?? 'maracana';
+  const items = (here: boolean) =>
+    CAMPUS_ITEMS.filter(([, exists]) => exists(own) === here).map(
+      ([item]) => item,
+    );
   return [
-    { label: 'No campus', items: notices ? [CAMPUS_NOW, BOARD] : [BOARD] },
-    {
-      label: 'No Maracanã',
-      items: notices ? MARACANA_ONLY : [CAMPUS_NOW, ...MARACANA_ONLY],
-    },
+    { label: 'No campus', items: items(true) },
+    { label: 'No Maracanã', items: items(false) },
   ];
 }
 

@@ -5,6 +5,7 @@
 import { TIME_VALUES } from '@utils/constants/time';
 import type { AttendedClassesSchedule } from '@root/modules/academics/domain/models';
 import {
+  buildingLabel,
   floorLabel,
   parseClassLocations,
 } from '@root/modules/campus-map/domain/parseLocation';
@@ -150,17 +151,11 @@ function portalLocation(
   if (!found.length || !/\s\/\s|\(/.test(loc)) return null;
   const same = <T>(values: T[]) =>
     values.every(value => value === values[0]) ? values[0] : undefined;
-  const building = same(found.map(result => result.building));
+  const building = same(found.map(buildingLabel));
   const floor = same(found.map(result => result.floor));
   const block = same(found.map(result => result.block));
   const place = [
-    building === 'pjlf'
-      ? 'Pav. João Lyra Filho'
-      : building === 'haroldinho'
-        ? 'Haroldinho'
-        : building === 'ccot'
-          ? 'Centro Cultural'
-          : undefined,
+    building,
     floor && floorLabel(floor),
     block && `Bloco ${block}`,
   ];

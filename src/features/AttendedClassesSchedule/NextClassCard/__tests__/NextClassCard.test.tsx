@@ -126,6 +126,7 @@ it('says what comes after the current class, and each one opens itself', async (
   await fireEvent.press(button('Ver sala atual no mapa'));
   expect(mockNavigate).toHaveBeenLastCalledWith('Mapa', {
     location: COMP.class.uerjLocation,
+    subjectId: COMP.class.id,
   });
 });
 

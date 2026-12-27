@@ -1,7 +1,8 @@
-/* Rebuild the offline atlas from measured geometry and the room model. */
+/* Rebuild the offline atlases from measured geometry and the room model. */
 const fs = require('node:fs');
 const path = require('node:path');
 const { schematicLake } = require('./campus-map/schematic-lake.cjs');
+const { smallCampusAtlas } = require('./campus-map/small-campus.cjs');
 const {
   Sala,
   floorRoute,
@@ -18,6 +19,7 @@ const geo = JSON.parse(
 );
 const catalogue = require('./campus-map/data/places.json');
 const busStops = require('./campus-map/data/pontos-onibus.json');
+const saoGoncalo = require('./campus-map/data/sao-goncalo.json');
 const root = path.resolve(__dirname, '..');
 const official = rawRooms.oficial_D9;
 const [a, b, c] = scheme.referencial.para_wgs84.lon;
@@ -384,19 +386,32 @@ const atlas = {
   floorPlans,
   internalShapes,
 };
-const dest = path.join(root, 'src/adapters/outbound/campus-map/atlas.json');
-const output = JSON.stringify(atlas) + '\n';
-if (process.argv.includes('--check')) {
-  if (!fs.existsSync(dest) || fs.readFileSync(dest, 'utf8') !== output) {
+const small = smallCampusAtlas(saoGoncalo);
+const outputs = [
+  {
+    content: atlas,
+    name: 'atlas.json',
+    counts: `${atlas.shapes.length} formas, ${places.length}`,
+  },
+  {
+    content: small,
+    name: 'sao-goncalo.json',
+    counts: `${small.buildings.length} prédios, ${small.places.length}`,
+  },
+];
+for (const { content, name, counts } of outputs) {
+  const dest = path.join(root, 'src/adapters/outbound/campus-map', name);
+  const output = JSON.stringify(content) + '\n';
+  if (!process.argv.includes('--check')) {
+    fs.mkdirSync(path.dirname(dest), { recursive: true });
+    fs.writeFileSync(dest, output);
+  } else if (!fs.existsSync(dest) || fs.readFileSync(dest, 'utf8') !== output) {
     console.error(
-      'Atlas desatualizado. Execute node scripts/generate-campus-map.cjs.',
+      `${name} desatualizado. Execute node scripts/generate-campus-map.cjs.`,
     );
     process.exitCode = 1;
   }
-} else {
-  fs.mkdirSync(path.dirname(dest), { recursive: true });
-  fs.writeFileSync(dest, output);
+  console.log(
+    `${name}: ${counts} lugares, ${Buffer.byteLength(output)} bytes.`,
+  );
 }
-console.log(
-  `Atlas: ${atlas.shapes.length} formas, ${places.length} lugares, ${Buffer.byteLength(output)} bytes.`,
-);

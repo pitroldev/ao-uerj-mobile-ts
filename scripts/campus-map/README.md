@@ -7,7 +7,7 @@ node scripts/generate-campus-map.cjs
 node scripts/generate-campus-map.cjs --check
 ```
 
-O primeiro comando escreve `src/adapters/outbound/campus-map/atlas.json`. O segundo compara o resultado sem alterar arquivos e falha se o atlas estiver desatualizado. Ambos funcionam sem rede, navegador ou dependências externas.
+O primeiro comando escreve, em `src/adapters/outbound/campus-map/`, o `atlas.json` (Maracanã) e o `sao-goncalo.json` (São Gonçalo). O segundo compara os resultados sem alterar arquivos e falha se algum estiver desatualizado. Ambos funcionam sem rede, navegador ou dependências externas.
 
 | Arquivo                                                          | Função                                                                         |
 | ---------------------------------------------------------------- | ------------------------------------------------------------------------------ |
@@ -17,8 +17,10 @@ O primeiro comando escreve `src/adapters/outbound/campus-map/atlas.json`. O segu
 | [data/places.json](data/places.json)                             | Lugares e unidades exibidos no app, com coordenadas e URLs das fontes.         |
 | [data/pontos-onibus.json](data/pontos-onibus.json)               | Pontos de ônibus perto dos portões: parada da SMTR, rua, posição e linhas.     |
 | [room-model.cjs](room-model.cjs)                                 | Divisões de salas, portas, pilares e trajetos gerados a partir dessas medidas. |
+| [data/sao-goncalo.json](data/sao-goncalo.json)                   | O campus de São Gonçalo: a geometria do OpenStreetMap e os nomes à mão.        |
+| [small-campus.cjs](small-campus.cjs)                             | O atlas de um campus pequeno, em metros, a partir de um arquivo como esse.     |
 
-O app carrega somente o atlas. O modelo de geração não contém telas, renderizador ou código de demonstração. Alterações nas fontes devem ser acompanhadas de regeneração e revisão dos testes em `src/adapters/outbound/campus-map/__tests__` e `src/modules/campus-map/domain/__tests__`.
+O app carrega somente os atlas. O modelo de geração não contém telas, renderizador ou código de demonstração. Alterações nas fontes devem ser acompanhadas de regeneração e revisão dos testes em `src/adapters/outbound/campus-map/__tests__` e `src/modules/campus-map/domain/__tests__`.
 
 O Lago dos Peixinhos usa um símbolo original gerado por [schematic-lake.cjs](schematic-lake.cjs), sob a GPL-3.0 do projeto. O octógono é calculado apenas a partir da extensão do pátio A–B: sua forma, seu tamanho e seu centro não representam medidas ou a posição exata do lago. O contorno anteriormente traçado sobre ortofotos foi removido das fontes atuais e do atlas. O GeoJSON mantém uma cópia do símbolo em WGS84, verificada pelos testes contra o atlas; ao mudar a geometria do pátio, essa cópia também precisa ser atualizada.
 
@@ -36,6 +38,20 @@ node scripts/generate-campus-map.cjs
 O importador grava o nome oficial, a posição e, para cada linha, os destinos das viagens que passam ali (as que terminam no ponto não contam). Ele falha se uma parada sumir do GTFS ou ficar sem linhas. A tela do mapa mostra as duas datas e pede para conferir no ponto.
 
 Para os pontos aparecerem sobre uma rua, a Av. Prof. Manoel de Abreu e o trecho do Boulevard 28 de Setembro (com a continuação da R. Radialista Waldir Amaral) vão além da janela das outras ruas em `data/esquema-pavilhao.json`, com os eixos do OpenStreetMap.
+
+## São Gonçalo
+
+O mapa da FFP não tem plantas: são ruas, prédios, portões e pontos de ônibus. A posição e o contorno de tudo vêm do [OpenStreetMap](https://www.openstreetmap.org/relation/3519795) (ODbL), com os dados de 27/12/2026. Cada item de `data/sao-goncalo.json` guarda o elemento de onde veio (`osm`). Para atualizar, rode a consulta que o primeiro comando escreve na [Overpass API](https://overpass-turbo.eu/), salve a resposta em JSON e importe:
+
+```sh
+node scripts/campus-map/import-sao-goncalo.cjs --consulta
+node scripts/campus-map/import-sao-goncalo.cjs --osm <arquivo.json>
+node scripts/generate-campus-map.cjs
+```
+
+O importador troca só a geometria e a data. Os nomes, os detalhes e a posição dos rótulos ficam à mão no mesmo arquivo. Ele falha se um elemento sumir da resposta ou se o contorno do campus não fechar.
+
+As salas ficam no app, em `src/modules/campus-map/domain/saoGoncalo.ts`, porque não há planta nem regra publicada para os números. Só entra a sala que uma página da UERJ cita com o bloco, com o endereço da página ao lado (lidas em 27/12/2026). Sala nova, só com uma fonte assim ou com a confirmação de quem estuda lá.
 
 ## Proveniência
 

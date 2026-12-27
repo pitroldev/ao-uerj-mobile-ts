@@ -1,10 +1,5 @@
-import React, { useCallback, useState } from 'react';
-import { FlatList, Keyboard, Linking, StyleSheet, View } from 'react-native';
-import {
-  useFocusEffect,
-  useRoute,
-  type RouteProp,
-} from '@react-navigation/native';
+import React, { useState } from 'react';
+import { FlatList, Keyboard, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from 'styled-components/native';
 import {
@@ -18,7 +13,6 @@ import {
   Tag,
   Text,
   TextField,
-  snackbar,
 } from '@components/ui';
 import { ScreenPanel } from '@templates/ScreenPanel';
 import { useAppServices } from '@root/app/providers/AppServicesProvider';
@@ -34,13 +28,10 @@ import type {
   RoomLocation,
   Source,
 } from '@root/modules/campus-map/domain/types';
-import type { RootDrawerParamList } from '@root/routes';
-import {
-  CampusContext,
-  useCurrentCampus,
-} from '@features/CampusNow/CampusContext';
+import { useCurrentCampus } from '@features/CampusNow/CampusContext';
 import { MapNotices, noticePlaceId } from './MapNotices';
 import { CampusCanvas } from './CampusCanvas';
+import { openLink, openWalkingRoute } from './mapLinks';
 
 const categories = [
   ['predios', 'Prédios'],
@@ -89,45 +80,22 @@ function roomOfPlace(next: Place): RoomLocation | undefined {
     : undefined;
 }
 
-function openLink(url: string) {
-  void Linking.openURL(url).catch(() =>
-    snackbar.error('Não foi possível abrir o link.'),
-  );
-}
-
 /** "2026-06-03" → "03/06/2026". */
 const brDate = (date: string) => date.split('-').reverse().join('/');
 /** Linhas do ponto no painel; as outras ficam na folha. */
 const PANEL_LINES = 10;
 
-export function CampusMapPage() {
-  const route = useRoute<RouteProp<RootDrawerParamList, 'Mapa'>>();
-  const [visit, setVisit] = useState(0);
-  // Reopening the same classroom from Home must honor the requested location,
-  // even if the student explored another block on the previous visit.
-  useFocusEffect(
-    useCallback(() => {
-      setVisit(value => value + 1);
-    }, []),
-  );
-  return (
-    <CampusContext>
-      <MapScreen
-        key={`${route.params?.location ?? route.params?.place ?? 'campus'}-${visit}`}
-        initialLocation={route.params?.location}
-        initialPlace={route.params?.place}
-      />
-    </CampusContext>
-  );
-}
-
+/** O mapa do Maracanã: o campus, os andares do pavilhão e o trajeto. */
 export function MapScreen({
   initialLocation,
   initialPlace,
+  campusChip,
 }: {
   initialLocation?: string;
   /** O id de um lugar do atlas, já escolhido (o ponto de encontro). */
   initialPlace?: string;
+  /** Troca o campus do mapa. */
+  campusChip?: React.ReactNode;
 }) {
   const { campusMap } = useAppServices();
   const atlas = campusMap.atlas;
@@ -330,9 +298,7 @@ export function MapScreen({
   }
   function openDirections() {
     if (!pavilion && !orientation && activePlace) {
-      openLink(
-        `https://www.google.com/maps/dir/?api=1&destination=${activePlace.coordinate.join(',')}&travelmode=walking`,
-      );
+      openWalkingRoute(activePlace.coordinate);
     } else {
       setSheet(pavilion && !block && destination ? 'blocks' : 'directions');
     }
@@ -406,6 +372,7 @@ export function MapScreen({
         ) : null}
         {!selected || searching ? (
           <ChipGroup layout="scroll">
+            {campusChip}
             {categories.map(([id, name]) => (
               <FilterChip
                 key={id}
@@ -711,11 +678,7 @@ export function MapScreen({
             <Button
               label="Abrir trajeto externo"
               icon="open_in_new"
-              onPress={() =>
-                openLink(
-                  `https://www.google.com/maps/dir/?api=1&destination=${activePlace.coordinate.join(',')}&travelmode=walking`,
-                )
-              }
+              onPress={() => openWalkingRoute(activePlace.coordinate)}
             />
           ) : undefined
         }
@@ -783,11 +746,7 @@ export function MapScreen({
               label="Como chegar a pé"
               icon="open_in_new"
               variant="outline"
-              onPress={() =>
-                openLink(
-                  `https://www.google.com/maps/dir/?api=1&destination=${activePlace.coordinate.join(',')}&travelmode=walking`,
-                )
-              }
+              onPress={() => openWalkingRoute(activePlace.coordinate)}
             />
           ) : undefined
         }

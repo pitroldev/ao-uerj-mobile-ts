@@ -93,6 +93,27 @@ it('moves on shared values without React renders until the pan finishes', async 
   expect(result.current.camera).toEqual({ ...initial, x: 0, y: 0 });
 });
 
+it('stops the drag with the centre of the screen at the edge of the campus', async () => {
+  const { result } = await renderHook(() =>
+    useMapCamera({ ...options(), centreWithin: [40, 100, 90, 160] }),
+  );
+  const drag = async (changeX: number, changeY: number) => {
+    const pan = panSession(result.current.gesture);
+    await act(() => {
+      pan.start();
+      pan.move({ changeX, changeY, numberOfPointers: 1 });
+      pan.finish();
+    });
+  };
+  // o centro da tela vai até a borda, e não a borda da tela
+  await drag(500, 500);
+  expect(result.current.camera).toEqual({ ...initial, x: -10, y: 0 });
+  await drag(-500, -500);
+  expect(result.current.camera).toEqual({ ...initial, x: 40, y: 60 });
+  await drag(10, 10);
+  expect(result.current.camera).toEqual({ ...initial, x: 30, y: 50 });
+});
+
 it('retains the floor raster and accurate viewport when pure pan ends without refresh', async () => {
   let renders = 0;
   const { result } = await renderHook(() => {
