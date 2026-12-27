@@ -35,10 +35,8 @@ final class StoreScreenshots: XCTestCase {
     app.launch()
     let user = app.textFields["Matrícula"]
     XCTAssertTrue(user.waitForExistence(timeout: 45), app.debugDescription)
-    user.tap()
-    user.typeText("123456")
-    app.secureTextFields["Senha"].tap()
-    app.secureTextFields["Senha"].typeText("aouerj-demo")
+    fill(user, with: "123456")
+    fill(app.secureTextFields["Senha"], with: "aouerj-demo")
     app.buttons["Entrar"].tap()
     let understood = app.buttons["Entendi"]
     XCTAssertTrue(understood.waitForExistence(timeout: 60), app.debugDescription)
@@ -81,6 +79,18 @@ final class StoreScreenshots: XCTestCase {
     calendar.activate()
     XCTAssertTrue(lesson.waitForNonExistence(timeout: 30), calendar.debugDescription)
     capture("09-calendario-sem-aulas", calendar)
+  }
+
+  /// O teclado do simulador às vezes engole uma tecla: aí, apaga e escreve de novo.
+  @MainActor
+  private func fill(_ field: XCUIElement, with text: String) {
+    field.tap()
+    for _ in 0..<3 {
+      field.typeText(text)
+      let typed = (field.value as? String)?.count ?? 0
+      if typed == text.count { return }
+      field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: typed))
+    }
   }
 
   @MainActor
