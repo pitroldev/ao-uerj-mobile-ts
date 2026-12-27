@@ -1,10 +1,12 @@
 # Espera o Início sem depender do nome ou da matrícula da conta real.
-# A folha de novidades pode esconder a saudação até ser fechada.
+# A pergunta do campus e a folha de novidades, nessa ordem, podem esconder a
+# saudação até serem fechadas.
 appId: com.aouerjmobile
 ---
 - extendedWaitUntil:
-    visible: Olá, .+|Funcionalidades exclusivas
+    visible: Olá, .+|Você estuda .+|Qual é o seu campus\?|Funcionalidades exclusivas
     timeout: 120000
+- runFlow: responder-campus.yaml
 - runFlow: fechar-novidades.yaml
 - extendedWaitUntil:
     visible: Olá, .+

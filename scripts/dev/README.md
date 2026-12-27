@@ -18,6 +18,10 @@ no menu que a sessão pertence à matrícula configurada. Se outra conta estiver
 conectada, usa o botão Sair antes de autenticar. Nenhum login alternativo é
 adicionado ao aplicativo.
 
+Na primeira vez da conta, o helper também confirma o campus que o app pergunta e
+fecha as "Funcionalidades exclusivas". Sem palpite, fecha a lista de campi sem
+escolher.
+
 Se a mesma conta já estiver conectada, o helper reutiliza a sessão e confere a
 matrícula exibida. Isso não revalida a senha nem comprova comunicação atual com
 o portal: a sessão pode ter sido restaurada do armazenamento local. Para

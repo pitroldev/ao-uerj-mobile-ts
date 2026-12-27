@@ -181,6 +181,64 @@ test('signed-out launch does not open a private deep link before authenticating'
   }
 });
 
+test('login answers the sheets the home opens by itself', async () => {
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'ao-login-test-'));
+  const envFile = path.join(folder, '.env');
+  fs.writeFileSync(envFile, 'AO_MATRICULA="123"\nAO_PASSWORD="password"\n');
+  const node = (label, x = 0) =>
+    `<node text="${label}" bounds="[${x},0][${x},0]"/>`;
+  const screens = {
+    question: node('Você estuda no Maracanã?') + node('Sim', 1),
+    list: node('Qual é o seu campus?') + node('Maracanã'),
+    news: node('Funcionalidades exclusivas') + node('Entendi', 2),
+    home: node('Abrir menu', 3),
+    menu: node('Matrícula 123') + node('Sair', 4),
+  };
+  const run = async (start, next) => {
+    let screen = start;
+    const steps = [];
+    const go = action => {
+      steps.push(action);
+      screen = next[action] ?? screen;
+    };
+    await ensureRealLogin(
+      {
+        launch() {},
+        open() {},
+        screenText: () => screens[screen],
+        tap: x => go(['', 'Sim', 'Entendi', 'Abrir menu', 'Sair'][x]),
+        back: () => go('back'),
+      },
+      { envFile },
+    );
+    return steps;
+  };
+  try {
+    assert.deepEqual(
+      await Promise.all([
+        // confirma o campus e dispensa as novidades antes de abrir o menu
+        run('question', {
+          Sim: 'news',
+          Entendi: 'home',
+          'Abrir menu': 'menu',
+          back: 'home',
+        }),
+        // a grade chegou depois: a pergunta abre por cima do menu
+        run('home', { 'Abrir menu': 'question', Sim: 'menu', back: 'home' }),
+        // sem palpite, a lista fecha sem escolher
+        run('list', { back: 'home', 'Abrir menu': 'menu' }),
+      ]),
+      [
+        ['Sim', 'Entendi', 'Abrir menu', 'back'],
+        ['Abrir menu', 'Sim', 'back'],
+        ['back', 'Abrir menu', 'back'],
+      ],
+    );
+  } finally {
+    fs.rmSync(folder, { recursive: true, force: true });
+  }
+});
+
 test('device selection ignores offline emulators', () => {
   const devices = parseDevices(
     'List of devices attached\r\nemulator-5554\tdevice\r\nemulator-5560\toffline\r\n\r\n',

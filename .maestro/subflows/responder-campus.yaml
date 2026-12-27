@@ -1,0 +1,25 @@
+# Na primeira vez que a grade da conta carrega, o Início pergunta o campus,
+# antes das novidades. Confirma o palpite das aulas; sem palpite, fecha a lista
+# sem escolher. Quem já respondeu não vê a pergunta.
+appId: com.aouerjmobile
+---
+- extendedWaitUntil:
+    visible: Você estuda .+|Qual é o seu campus\?|Funcionalidades exclusivas
+    timeout: 4000
+    optional: true
+- runFlow:
+    when:
+      visible: Você estuda .+
+    commands:
+      - tapOn: Sim
+      - extendedWaitUntil:
+          notVisible: Você estuda .+
+          timeout: 10000
+- runFlow:
+    when:
+      visible: Qual é o seu campus\?
+    commands:
+      - tapOn: Fechar
+      - extendedWaitUntil:
+          notVisible: Qual é o seu campus\?
+          timeout: 10000

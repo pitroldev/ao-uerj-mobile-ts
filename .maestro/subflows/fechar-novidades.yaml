@@ -1,5 +1,5 @@
-# A folha "Funcionalidades exclusivas" abre uma vez por conta e versão, logo
-# depois do Início. Espera um pouco por ela e, se abrir, fecha em "Entendi".
+# A folha "Funcionalidades exclusivas" abre uma vez por conta e versão, depois
+# da pergunta do campus. Espera um pouco por ela e, se abrir, fecha em "Entendi".
 appId: com.aouerjmobile
 ---
 - extendedWaitUntil:

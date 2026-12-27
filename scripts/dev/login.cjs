@@ -14,6 +14,9 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 const projectRoot = path.resolve(__dirname, '../..');
 /** A conta de demonstração (src/adapters/outbound/demo/account.ts). */
 const DEMO_MATRICULA = '123456';
+/** Títulos das folhas que o Início abre sozinho depois que a grade carrega. */
+const HOME_SHEET =
+  /^(?:Você estuda .+\?|Qual é o seu campus\?|Funcionalidades exclusivas)$/;
 
 /** O que o menu mostra para a conta logada. */
 function accountLabel(matricula) {
@@ -85,6 +88,20 @@ function tap(adb, node) {
   adb.tap(node.x, node.y);
 }
 
+/**
+ * Tira da frente a folha que o Início abriu sozinho: confirma o campus (ou
+ * fecha a lista, sem escolher) e dispensa as novidades da versão. Devolve
+ * `false` se nenhuma cobre a tela.
+ */
+function dismissHomeSheet(adb, nodes) {
+  if (!nodes.some(node => HOME_SHEET.test(node.text || node['content-desc'])))
+    return false;
+  const button = labeled(nodes, 'Sim') ?? labeled(nodes, 'Entendi');
+  if (button) tap(adb, button);
+  else adb.back();
+  return true;
+}
+
 function readScreen(adb) {
   const nodes = parseNodes(adb.screenText());
   if (
@@ -104,8 +121,10 @@ function readScreen(adb) {
 async function waitForNode(adb, predicate, stage, timeout = 20000) {
   const deadline = Date.now() + timeout;
   while (Date.now() < deadline) {
-    const node = predicate(readScreen(adb));
+    const nodes = readScreen(adb);
+    const node = predicate(nodes);
     if (node && Number.isFinite(node.x) && Number.isFinite(node.y)) return node;
+    dismissHomeSheet(adb, nodes);
     await sleep(500);
   }
   throw new Error(`O controle esperado não apareceu na etapa ${stage}.`);
@@ -164,10 +183,8 @@ async function ensureRealLogin(adb, { loginTimeout = 180000, envFile } = {}) {
   adb.launch();
   while (Date.now() < deadline) {
     const nodes = readScreen(adb);
-    if (labeled(nodes, 'Funcionalidades exclusivas')) {
-      const close = labeled(nodes, 'Entendi');
-      if (close) tap(adb, close);
-      else adb.back();
+    // enquanto o Início carrega, as folhas dele ainda vão abrir
+    if (dismissHomeSheet(adb, nodes) || labeled(nodes, 'Carregando dados…')) {
       await sleep(1000);
       continue;
     }
