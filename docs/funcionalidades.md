@@ -9,6 +9,7 @@ Como cada funcionalidade se comporta, com as regras que o código segue. Serve p
 | Provas e trabalhos                             | [Abaixo](#provas-e-trabalhos)                                                                             |
 | Próxima aula e aula atual                      | [Abaixo](#próxima-aula-e-aula-atual)                                                                      |
 | Início do seu jeito                            | [Abaixo](#início-do-seu-jeito)                                                                            |
+| Aulas no calendário do celular                 | [Abaixo](#aulas-no-calendário-do-celular)                                                                 |
 | Plano até a formatura                          | [Abaixo](#plano-até-a-formatura)                                                                          |
 | Atividades complementares                      | [Abaixo](#atividades-complementares)                                                                      |
 | Aviso de vaga nas turmas lotadas               | [Abaixo](#aviso-de-vaga)                                                                                  |
@@ -103,6 +104,19 @@ No fim do Início, "Personalizar o Início" abre uma folha em que o aluno arruma
 - **Detalhes:** o botão "Ver no mapa" da próxima aula e quantas avaliações aparecem no Início (1, 3 ou 5).
 - **Restaurar** volta ao Início de sempre. O atalho "Notas" do ícone mostra as notas mesmo escondidas.
 - **Onde fica:** só no aparelho, por conta (`home-layout` nas preferências; o logout apaga). Uma seção nova de uma versão futura entra no lugar dela, visível. O código está em `src/modules/home` e na folha `src/features/HomeLayout`.
+
+## Aulas no calendário do celular
+
+No fim da "Semana", "Levar para o calendário" põe as aulas num calendário só delas ("Aulas da UERJ") no calendário do celular. A folha diz o que vai (quantas disciplinas, até quando e o que pula) e tem um botão, "Adicionar aulas". O código fica em `src/modules/calendar` e `src/features/ClassCalendar`, e a parte nativa em `ClassCalendar.kt` e `GoogleCalendar.kt` (Android) e em `ClassCalendarModule.mm` (iPhone).
+
+- **O que vai:** uma entrada por aula, de hoje ao último dia de aula, com a disciplina, a sala e o prédio no local e a turma e os tempos nas notas. As canceladas e as sem horário ficam de fora. O horário é sempre o de Brasília, mesmo com o celular em outro fuso.
+- **Fim do período, feriados e recesso:** vêm do [aviso remoto](aviso-remoto.md#terms), porque o portal não os informa. Um feriado municipal vale só para as aulas daquela cidade. Sem as datas do período, vão as aulas até o fim da quarta semana seguinte, e as outras entram quando o aluno abre o app.
+- **Mantido em dia:** quando a grade salva ou as datas mudam, o app corrige só o que mudou, de hoje em diante. O que o aluno fez no calendário continua lá: um alerta numa aula, uma aula apagada ou um compromisso dele no mesmo calendário.
+- **Google Agenda (Android):** ele esconde os calendários de outros apps até o aluno ligar a conta deles nas configurações, uma proteção contra spam. O app não consegue ligar a conta "AO UERJ" nem saber se ela está ligada. Se é o Google Agenda que abre o calendário do celular, a folha mostra esse passo logo depois de adicionar as aulas, e "Abrir o Google Agenda" leva às configurações dele. "Não achou as aulas?" mostra o passo de novo, também a quem o usa ao lado de outro calendário.
+- **Tirar:** "Aulas no calendário", no mesmo lugar, abre a folha com "Ver no calendário" e "Tirar do calendário". Sair da conta também tira as aulas. Se o aluno apagar o calendário no celular, o app não o recria.
+- **Permissão:** o pedido sai no toque em "Adicionar aulas". O Android pede só para gravar, e o app não consegue ler os compromissos do aluno. No iPhone o acesso é o total: com o "só adicionar", o iOS não deixa o app corrigir nem tirar o que ele mesmo criou. O app só lê o calendário dele.
+- **Sem acesso:** com a permissão recusada de vez, a folha leva às configurações. Se o aluno tirar o acesso depois, as aulas ficam como estão, a folha avisa que o app não as corrige mais, e "Tirar do calendário" pede o acesso de novo.
+- **Onde fica:** no Android, só no aparelho, e desinstalar o app não apaga o calendário. No iPhone, na conta em que o aluno cria os eventos (o iCloud, por exemplo) ou, se ela não aceita calendário novo, em outra dele.
 
 ## Plano até a formatura
 

@@ -11,7 +11,7 @@ O AO UERJ é um app não oficial e de código aberto para alunos da UERJ. Ele n�
 - O app manda ao servidor do AO UERJ a sua **matrícula** e o seu **nome**, para confirmar que você é aluno e moderar o mural, a Companhia agora e o Agora no campus.
 - Se você ligar um **aviso de vaga**, o servidor passa a saber qual turma você espera. Os outros alunos não ficam sabendo.
 - O app não tem anúncios, não usa ferramentas de análise ou de rastreamento e não vende dados.
-- O app não usa a sua localização, a câmera, o microfone nem os contatos.
+- O app não usa a sua localização, a câmera, o microfone nem os contatos. O calendário, só se você levar as aulas para ele.
 - Você pode pedir acesso, correção ou exclusão dos seus dados pelo e-mail **contato@pitrol.dev**.
 
 ## Quem cuida dos dados
@@ -22,7 +22,7 @@ A UERJ não opera o app e não responde por ele. O que acontece dentro do Aluno 
 
 ## O que fica só no seu celular
 
-O app entra no Aluno Online direto do seu celular, como um navegador faria. Tudo nesta seção fica no aparelho e não passa pelo servidor do AO UERJ.
+O app entra no Aluno Online direto do seu celular, como um navegador faria. Tudo nesta seção fica no aparelho e não passa pelo servidor do AO UERJ. No iPhone, as aulas que você levar para o calendário podem ir para a sua conta da Apple (veja abaixo).
 
 - **Login:** a matrícula e a senha ficam no armazenamento seguro do sistema (o Android Keystore ou o Keychain do iPhone), só neste aparelho e fora do backup. No iPhone, elas abrem depois do primeiro desbloqueio desde que o celular ligou, para os avisos do portal chegarem também com a tela bloqueada, como no Android. A senha e os cookies do portal só vão para o Aluno Online (`alunoonline.uerj.br`).
 - **Dados do portal:** grade, notas, histórico, currículo, Síntese da Formação, RID e disciplinas ficam num cofre cifrado (no Android, AES-256-GCM com a chave no Android Keystore; no iPhone, com uma chave P-256 no Keychain, só deste aparelho), fora do backup do celular, para o app abrir sem internet ou com o portal fora do ar. Essa cópia vale até 180 dias (o RID e os detalhes de disciplinas, 7 dias).
@@ -30,9 +30,10 @@ O app entra no Aluno Online direto do seu celular, como um navegador faria. Tudo
 - **O que você anota:** faltas, provas e trabalhos, o Plano até a formatura e as escolhas dos lembretes e dos avisos.
 - **Lembretes e avisos:** os lembretes de aula e os avisos de nota nova, do RID e da inscrição são montados no celular. Para os avisos, o app consulta o portal em segundo plano, do próprio celular. No iPhone, o servidor do AO UERJ só manda um sinal sem conteúdo, a cada 4 horas, para o celular fazer essa consulta; a consulta e as notas continuam no celular (ver "Avisos com o app fechado, no iPhone", abaixo). O aviso de vaga é a exceção: o pedido vai para o servidor (ver "Aviso de vaga", abaixo).
 - **Widget "Próxima aula":** guarda a disciplina, o horário e a sala das suas aulas, para aparecer com o app fechado.
+- **Aulas no calendário:** se você tocar em "Adicionar aulas", o app põe as suas aulas (disciplina, sala, turma e horário) num calendário só delas, no calendário do celular, e as corrige quando a grade muda. Ele não lê os seus outros compromissos. No Android, esse calendário fica só no aparelho. No iPhone, ele entra na conta em que você cria os seus eventos: se for o iCloud, a Apple o guarda e o mostra nos seus outros aparelhos. Os outros apps que podem ver o seu calendário também veem as aulas.
 - **Preferências do app:** o tema, os avisos que você dispensou e o histórico de uso que decide quando o app pede uma avaliação na loja.
 
-Quando você sai da conta, o app apaga do celular o login, os dados do portal, os PDFs, as anotações, os lembretes e o widget dessa conta. As preferências do app ficam até você desinstalá-lo. Desinstalar apaga tudo.
+Quando você sai da conta, o app apaga do celular o login, os dados do portal, os PDFs, as anotações, os lembretes e o widget dessa conta, e tira as aulas do calendário. As preferências do app ficam até você desinstalá-lo. Desinstalar apaga tudo, menos as aulas no calendário: tire-as antes, no app. Se esquecer, apague o calendário "Aulas da UERJ" no Calendário do iPhone ou desligue a conta "AO UERJ" no Google Agenda (Configurações > Gerenciar contas).
 
 ## O que vai para o servidor do AO UERJ
 
@@ -153,6 +154,7 @@ O servidor do app registra cada pedido sem o IP, sem o User-Agent e sem o conte�
 | O quê                                                | Onde               | Por quanto tempo                                                |
 | ---------------------------------------------------- | ------------------ | --------------------------------------------------------------- |
 | Login e dados do portal                              | celular            | até você sair da conta (os dados do portal valem até 180 dias)  |
+| Aulas no calendário, se você as levar                | seu calendário     | até você tirá-las ou sair da conta                              |
 | Cadastro (matrícula, nome e aparelhos)               | servidor           | enquanto você usar o app, ou até você pedir a exclusão          |
 | Sessão                                               | servidor e celular | até 30 dias sem uso, ou até você sair da conta                  |
 | Mensagens do mural e relatos de erro                 | servidor           | sem prazo, até você pedir a exclusão                            |

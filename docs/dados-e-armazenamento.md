@@ -45,6 +45,7 @@ Ficam no AsyncStorage, em `ao:v2:preferences:<conta>:<chave>`, e o logout as apa
 | `portal-return-alert`                         | O pedido de "Avisar quando voltar"                                                                                                                                           |
 | `attendance`                                  | As faltas marcadas, por período                                                                                                                                              |
 | `evaluations`                                 | As provas e os trabalhos anotados, por período, com a observação                                                                                                             |
+| `class-calendar`                              | Só com as aulas no calendário do celular: o que o app pôs lá (disciplina, sala, turma e dias) e as datas do período, para corrigir só o que mudar                            |
 | `graduation-prerequisites`, `graduation-plan` | Os pré-requisitos lidos na Pesquisa de Disciplinas; a carga escolhida e os adiamentos do plano                                                                               |
 | `elective-credits`                            | Os créditos configurados das eletivas em Meu Progresso                                                                                                                       |
 | `home-layout`                                 | O Início personalizado                                                                                                                                                       |
@@ -70,11 +71,15 @@ No iPhone, com o push do servidor, três chaves do aparelho (`ao:v2:preferences:
 
 - **Lembretes:** os de aula (disciplina, horário e sala), os das avaliações (título e corpo já montados) e os da Companhia agora ficam nas SharedPreferences do Android ou agendados no iOS.
 - **Widget:** a grade salva (disciplina, horário e sala) fica nas SharedPreferences do Android (no iPhone, no App Group) para o widget desenhar com o app fechado. O logout a apaga, e o widget passa a pedir o login.
+- **Calendário do celular:** só se o aluno levar as aulas para lá ("Adicionar aulas"): uma entrada por aula, com disciplina, sala, prédio, turma e horário, num calendário só delas. O app não lê os outros compromissos.
+  - **Android:** um calendário local, que não vai para a conta Google. O id dele fica nas SharedPreferences. Desinstalar o app não o apaga, e o app reinstalado o troca pelo novo quando o aluno adiciona as aulas de novo.
+  - **iPhone:** um calendário na conta em que o aluno cria os eventos, como o iCloud, que o leva aos outros aparelhos dele. O identificador fica no UserDefaults.
 - **Segundo plano no iPhone:** a próxima vez da verificação e de "Avisar quando voltar" fica no UserDefaults, sem dados do aluno (só horários e o intervalo), para o app aberto pelo iOS em segundo plano saber o que fazer antes do JS.
 
 ### O que o logout faz
 
 - Invalida resultados tardios, aguarda as operações nativas e limpa cookies, credenciais e o cache da conta.
+- Tira as aulas do calendário do celular. Sem a permissão do calendário, elas ficam até o app voltar a ter acesso.
 - Apaga os PDFs guardados, as preferências da conta, os lembretes e as verificações (cancelados), os avisos já mostrados na barra e a grade do widget.
 - Tenta sair da volta em grupo e das participações antigas, cancela os avisos (os de vaga, também no servidor), apaga as chaves de membro e encerra a sessão de aluno no servidor, que também sai do aparelho. O id da instalação fica.
 - Vale também para a troca de conta e para o logout automático, quando o portal recusa a senha salva.
