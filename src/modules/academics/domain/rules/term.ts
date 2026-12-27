@@ -1,3 +1,5 @@
+import { campusOf, classCampus } from '@root/modules/campus/domain/campus';
+
 /**
  * Datas de um período letivo, do calendário acadêmico da UERJ. O portal não as
  * informa: vêm do aviso remoto (`terms`). Cada dia é "AAAA-MM-DD".
@@ -19,26 +21,17 @@ export type TermBreak = {
   city?: string;
 };
 
-/** Cidades com aulas da UERJ, pelo que o portal escreve no local. */
-const CITIES: readonly [RegExp, string][] = [
-  [/caxias|\bfebf\b/, 'Duque de Caxias'],
-  [/sao goncalo|\bffp\b/, 'São Gonçalo'],
-  [/resende/, 'Resende'],
-  [/friburgo|\biprj\b/, 'Nova Friburgo'],
-  [/petropolis/, 'Petrópolis'],
-  [/teresopolis/, 'Teresópolis'],
-  [/cabo frio/, 'Cabo Frio'],
-];
-/** O Maracanã e o que não diz outra cidade. */
-const MAIN_CITY = 'Rio de Janeiro';
-
-/** A cidade de uma aula, para os feriados municipais. */
-export function classCity(location: string | null | undefined): string {
-  const text = (location ?? '')
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase();
-  return CITIES.find(([pattern]) => pattern.test(text))?.[1] ?? MAIN_CITY;
+/**
+ * A cidade de uma aula, para os feriados municipais: a do campus dela.
+ * Teresópolis tem aulas da UERJ, mas não é um campus da graduação.
+ */
+export function classCity(
+  location: string | null | undefined,
+  subjectId?: string | null,
+): string {
+  return /teres[oó]polis/i.test(location ?? '')
+    ? 'Teresópolis'
+    : campusOf(classCampus(location, subjectId)).city;
 }
 
 /**

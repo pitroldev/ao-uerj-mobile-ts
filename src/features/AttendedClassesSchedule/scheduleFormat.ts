@@ -97,14 +97,19 @@ export function locationLabel(location?: string | null): string {
  * Separa a sala (último trecho) do restante do local:
  * "Pav. João Lyra Filho · 6º andar · Sala 6019 B" →
  * { room: "Sala 6019 B", place: "Pav. João Lyra Filho · 6º andar" }.
+ * O código da disciplina diz o campus quando o portal só escreve a sala
+ * ("Sala 12" → { room: "Sala 12", place: "FFP · São Gonçalo" }).
  */
-export function splitLocation(location?: string | null): {
+export function splitLocation(
+  location?: string | null,
+  subjectId?: string | null,
+): {
   room: string;
   place: string;
 } {
   const loc = locationLabel(location);
   if (loc === ROOM_NOT_INFORMED) return { room: loc, place: '' };
-  const portal = portalLocation(loc);
+  const portal = portalLocation(loc, subjectId);
   if (portal) return portal;
   const parts = loc
     .split(/\s+[·•|–—-]\s+/)
@@ -122,24 +127,27 @@ export function splitLocation(location?: string | null): {
  * parênteses, separados por " / " ("Sala 5.098/F (Pav. João Lira Filho) /
  * LEE 09 (Pav. João Lira Filho)") → { room: "Sala 5098 F · LEE 09", place:
  * "Pav. João Lyra Filho · 5º andar · Bloco F" }. O lugar só traz o que é
- * comum a todos os trechos. `null` para outros formatos.
+ * comum a todos os trechos. Em outro campus, em qualquer formato, o lugar é o
+ * nome dele. `null` para o resto.
  */
-function portalLocation(loc: string): { room: string; place: string } | null {
-  if (!/\s\/\s|\(/.test(loc)) return null;
-  const parts = parseClassLocations(loc);
+function portalLocation(
+  loc: string,
+  subjectId?: string | null,
+): { room: string; place: string } | null {
+  const parts = parseClassLocations(loc, subjectId);
   const found = parts.flatMap(({ result }) =>
     result.kind === 'room' || result.kind === 'place' ? [result] : [],
   );
   const away = parts.flatMap(({ result }) =>
     result.kind === 'elsewhere' ? [result.where] : [],
   );
-  // em outro campus: as salas como vieram e onde fica o prédio
+  // fora do mapa: as salas como vieram e o nome do campus ou do prédio
   if (!found.length && away.length)
     return {
       room: [...new Set(parts.map(part => part.label))].join(' · '),
-      place: ['Fora do Maracanã', ...new Set(away)].join(' · '),
+      place: [...new Set(away)].join(' · '),
     };
-  if (!found.length) return null;
+  if (!found.length || !/\s\/\s|\(/.test(loc)) return null;
   const same = <T>(values: T[]) =>
     values.every(value => value === values[0]) ? values[0] : undefined;
   const building = same(found.map(result => result.building));
@@ -167,9 +175,13 @@ function portalLocation(loc: string): { room: string; place: string } | null {
  * ("Sala 5098 F · LEE 09 · Pav. João Lyra Filho · 5º andar · Bloco F");
  * nos outros, o texto como veio.
  */
-export function locationText(location?: string | null): string {
+export function locationText(
+  location?: string | null,
+  subjectId?: string | null,
+): string {
   const loc = locationLabel(location);
-  const portal = portalLocation(loc);
+  const portal =
+    loc === ROOM_NOT_INFORMED ? null : portalLocation(loc, subjectId);
   if (!portal) return loc;
   return portal.place ? `${portal.room} · ${portal.place}` : portal.room;
 }

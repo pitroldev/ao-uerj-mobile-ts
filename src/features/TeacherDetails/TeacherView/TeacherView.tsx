@@ -28,7 +28,11 @@ export const TeacherView = ({ name, updatedAt, subjects }: Teacher) => {
                 title={subject.name}
                 code={subject.id}
                 subtitle={`Turma ${item.number}`}
-                meta={item.location ? locationText(item.location) : undefined}
+                meta={
+                  item.location
+                    ? locationText(item.location, subject.id)
+                    : undefined
+                }
                 chevron
                 onPress={() =>
                   navigation.navigate('Pesquisa de Disciplinas', {

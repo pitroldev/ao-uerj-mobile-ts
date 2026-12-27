@@ -153,8 +153,11 @@ const slotsOf = (block: Block) =>
   );
 
 /** A sala sem o resto do endereço; nada quando o portal não informa. */
-export function roomOf(location: string | null | undefined): string | null {
-  const { room } = splitLocation(location);
+export function roomOf(
+  location: string | null | undefined,
+  subjectId?: string | null,
+): string | null {
+  const { room } = splitLocation(location, subjectId);
   return room === ROOM_NOT_INFORMED ? null : room;
 }
 
@@ -316,7 +319,7 @@ function attendedClasses(
       start: item.start_time_in_minutes,
       end: item.end_time_in_minutes,
       hours: `${item.startTimeAlias}–${item.endTimeAlias}`,
-      room: roomOf(item.class?.uerjLocation),
+      room: roomOf(item.class?.uerjLocation, item.class?.id),
     }));
 }
 

@@ -1,3 +1,4 @@
+import { campusOf, classCampus } from '@root/modules/campus/domain/campus';
 import type { Block, Floor, LocationResult } from './types';
 
 /** O local de uma aula: o texto curto ("Sala 5098 F", "LEE 13") e o que o mapa entende. */
@@ -11,33 +12,41 @@ export function normalizeLocation(value: string) {
     .trim();
 }
 
-/** Campi e prédios fora do Maracanã, com o nome que o app mostra. */
-const AWAY: readonly [RegExp, string][] = [
-  [/\bfebf\b|caxias/, 'FEBF (Caxias)'],
-  [/\bffp\b|sao goncalo/, 'FFP (São Gonçalo)'],
-  [/resende/, 'Resende'],
-  [/friburgo|\biprj\b/, 'Nova Friburgo'],
+/** Prédios do Maracanã fora do mapa, com o nome que o app mostra. */
+const OFF_MAP: readonly [RegExp, string][] = [
   [/fonseca teles|\d\s*ft\b/, 'Fonseca Teles'],
   [/colegio de aplicacao|\bcap\b/, 'Colégio de Aplicação'],
 ];
 
 /**
- * O local fica em outro campus ou prédio: o nome vem do parêntese do
- * portal ("Prédio da FEBF - Caxias"), ou do campus reconhecido.
+ * O local fica em outro campus (o nome do campus) ou num prédio daqui que não
+ * está no mapa (o nome do parêntese do portal, "Complexo Fonseca Teles").
  */
-function elsewhere(text: string, raw: string): LocationResult | null {
-  const hit = AWAY.find(([pattern]) => pattern.test(text));
+function elsewhere(
+  text: string,
+  raw: string,
+  subjectId: string | null | undefined,
+): LocationResult | null {
+  const campus = classCampus(raw, subjectId);
+  if (campus !== 'maracana')
+    return { kind: 'elsewhere', campus, where: campusOf(campus).place };
+  const hit = OFF_MAP.find(([pattern]) => pattern.test(text));
   if (!hit) return null;
   const named = /\(([^)]+)\)/.exec(raw)?.[1]?.replace(/\s+/g, ' ').trim();
   return {
     kind: 'elsewhere',
+    campus,
     where: named && !/\bpav\b|pavilh/i.test(named) ? named : hit[1],
   };
 }
 
-/** Decode the portal's notation; never guess a block from a room number. */
+/**
+ * Decode the portal's notation; never guess a block from a room number. O
+ * código da disciplina diz o campus quando o texto não diz ("Sala 12").
+ */
 export function parseLocation(
   input: string | null | undefined,
+  subjectId?: string | null,
 ): LocationResult {
   const text = normalizeLocation(input ?? '');
   if (
@@ -48,8 +57,8 @@ export function parseLocation(
     return { kind: 'empty' };
   if (/\b(ava|ead|online|remot[oa])\b|sala virtual|a distancia/.test(text))
     return { kind: 'virtual' };
-  // Outro campus ou prédio fora do Maracanã: nunca vira sala daqui.
-  const away = elsewhere(text, input ?? '');
+  // Outro campus ou prédio fora do mapa: nunca vira sala daqui.
+  const away = elsewhere(text, input ?? '', subjectId);
   if (away) return away;
   // O Laboratório de Diagnóstico por DNA: térreo do Haroldinho (Guia de
   // Ramais 2024, "PHLC Térreo"), sem número de sala.
@@ -265,11 +274,12 @@ const meaningful = (result: LocationResult) =>
  */
 export function parseClassLocations(
   input: string | null | undefined,
+  subjectId?: string | null,
 ): ClassLocation[] {
   const text = (input ?? '').replace(/\s+/g, ' ').trim();
   if (!text) return [];
   const one = (part: string): ClassLocation => {
-    const result = parseLocation(part);
+    const result = parseLocation(part, subjectId);
     const plain = part.replace(/\s*\([^)]*\)\s*/g, ' ').trim() || part;
     return { label: shortLabel(result, plain), result };
   };
@@ -282,8 +292,13 @@ export function parseClassLocations(
 }
 
 /** Algum local da aula aparece no mapa. */
-export function hasMapLocation(input: string | null | undefined) {
-  return parseClassLocations(input).some(part => located(part.result));
+export function hasMapLocation(
+  input: string | null | undefined,
+  subjectId?: string | null,
+) {
+  return parseClassLocations(input, subjectId).some(part =>
+    located(part.result),
+  );
 }
 
 export function floorLabel(floor: Floor) {

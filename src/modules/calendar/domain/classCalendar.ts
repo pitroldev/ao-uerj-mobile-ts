@@ -135,7 +135,7 @@ export function buildClassCalendar(
       item.dayNumber,
       start,
     ].join('-');
-    const city = classCity(item.class?.uerjLocation);
+    const city = classCity(item.class?.uerjLocation, item.class?.id);
     classes.set(id, {
       id,
       start,

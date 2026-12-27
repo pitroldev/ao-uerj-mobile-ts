@@ -72,14 +72,43 @@ describe('portal room notation', () => {
     },
   );
   it.each([
-    ['FFP · sala 6019 B', 'FFP (São Gonçalo)'],
-    ['FEBF 4010', 'FEBF (Caxias)'],
-    ['UERJ Resende 6019 B', 'Resende'],
-    ['Sala 107 (Prédio da FEBF - Caxias)', 'Prédio da FEBF - Caxias'],
-    ['Sala 911FT (Ed. Fonseca Teles)', 'Ed. Fonseca Teles'],
-    ['CAP (Prédio do Colégio de Aplicação)', 'Prédio do Colégio de Aplicação'],
-  ])('does not misplace %s in the pavilion', (input, where) => {
-    expect(parseLocation(input)).toEqual({ kind: 'elsewhere', where });
+    ['FFP · sala 6019 B', 'sao-goncalo', 'FFP · São Gonçalo'],
+    ['FEBF 4010', 'caxias', 'FEBF · Caxias'],
+    ['UERJ Resende 6019 B', 'resende', 'FAT · Resende'],
+    ['Sala 107 (Prédio da FEBF - Caxias)', 'caxias', 'FEBF · Caxias'],
+    ['Sala 911FT (Ed. Fonseca Teles)', 'maracana', 'Ed. Fonseca Teles'],
+    [
+      'CAP (Prédio do Colégio de Aplicação)',
+      'maracana',
+      'Prédio do Colégio de Aplicação',
+    ],
+  ])('does not misplace %s in the pavilion', (input, campus, where) => {
+    expect(parseLocation(input)).toEqual({ kind: 'elsewhere', campus, where });
+  });
+  it.each([
+    ['Sala 12', 'FFP04-09760', 'FFP · São Gonçalo'],
+    // o número também existe no Pavilhão: quem decide é o código
+    ['Sala 6019 B', 'FCEE01-15310', 'Zona Oeste'],
+    ['Sala 3', 'IBRAG17-15532', 'Cabo Frio'],
+    ['Sala 3', 'ESDI04-12345', 'ESDI · Petrópolis'],
+    ['Sala 3', 'ESDI01-12345', 'ESDI · Lapa'],
+  ])('places "%s" of %s on its campus', (input, subject, where) => {
+    expect(parseLocation(input, subject)).toMatchObject({
+      kind: 'elsewhere',
+      where,
+    });
+  });
+  it('trusts what the portal wrote over the subject code', () => {
+    // a eletiva de quem é da FFP, dada no Maracanã
+    expect(
+      parseLocation('Sala 6019 B (Pav. João Lira Filho)', 'FFP04-09760'),
+    ).toMatchObject({ kind: 'room', building: 'pjlf', code: '6019' });
+    expect(parseLocation('Sala 6019 B', 'IBRAG07-14098')).toMatchObject({
+      kind: 'room',
+      building: 'pjlf',
+    });
+    expect(parseLocation('AVA', 'FFP04-09760').kind).toBe('virtual');
+    expect(parseLocation('', 'FFP04-09760').kind).toBe('empty');
   });
   it.each(['CCOT 6019', 'Centro Cultural Reitor Oscar Tenório · Sala 12'])(
     'keeps %s on the Maracanã campus, without a room in the pavilion',
@@ -137,6 +166,7 @@ describe('locations of a class', () => {
     // a outra parte do LEE fica no Complexo Fonseca Teles, fora do mapa
     expect(parseLocation('LEE 02 (Complexo Fonseca Teles)')).toEqual({
       kind: 'elsewhere',
+      campus: 'maracana',
       where: 'Complexo Fonseca Teles',
     });
   });
@@ -207,11 +237,11 @@ describe('portal notation seen across the classes', () => {
     ).toEqual([
       {
         label: 'Sala 213',
-        result: { kind: 'elsewhere', where: 'Prédio da FEBF - Caxias' },
+        result: { kind: 'elsewhere', campus: 'caxias', where: 'FEBF · Caxias' },
       },
       {
         label: 'Sala 201',
-        result: { kind: 'elsewhere', where: 'Prédio da FEBF - Caxias' },
+        result: { kind: 'elsewhere', campus: 'caxias', where: 'FEBF · Caxias' },
       },
     ]);
   });

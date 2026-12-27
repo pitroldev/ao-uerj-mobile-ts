@@ -8,7 +8,10 @@ import type { ReminderText } from '../domain/classReminders';
  */
 export function reminderText(item: AttendedClassesSchedule): ReminderText {
   const name = item.class?.name || item.subject_id;
-  const { room, place } = splitLocation(item.class?.uerjLocation);
+  const { room, place } = splitLocation(
+    item.class?.uerjLocation,
+    item.class?.id,
+  );
   const informed = Boolean(place) || room !== 'Sala não informada';
   const body = informed
     ? [room, place].filter(Boolean).join(' · ')

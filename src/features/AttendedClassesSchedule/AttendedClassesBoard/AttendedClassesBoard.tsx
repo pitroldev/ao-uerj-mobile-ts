@@ -186,12 +186,12 @@ function ClassesList({
     const isItemCanceled = item.status === 'CANCELED';
     // estágio, TCC: sem aulas na grade, não há sala certa nem faltas por aula
     const untimed = !meetings.some(hasClassTime);
-    const room = hasMapLocation(item.uerjLocation);
+    const room = hasMapLocation(item.uerjLocation, id);
     const meta = isItemCanceled
       ? undefined
       : [
           ...meetingSummary(meetings),
-          ...(untimed && !room ? [] : [locationText(item.uerjLocation)]),
+          ...(untimed && !room ? [] : [locationText(item.uerjLocation, id)]),
           ...(item.avaLocation
             ? [`Sala virtual (AVA): ${item.avaLocation}`]
             : []),

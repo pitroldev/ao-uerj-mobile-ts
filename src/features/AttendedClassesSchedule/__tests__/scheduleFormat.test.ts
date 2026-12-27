@@ -193,7 +193,21 @@ it('lists every place the portal gives for a class, with what they share', () =>
     ),
   ).toEqual({
     room: 'Sala 213 · Sala 201',
-    place: 'Fora do Maracanã · Prédio da FEBF - Caxias',
+    place: 'FEBF · Caxias',
+  });
+  // o portal nem sempre escreve o campus: o código da disciplina diz
+  expect(splitLocation('Sala 12', 'FFP04-09760')).toEqual({
+    room: 'Sala 12',
+    place: 'FFP · São Gonçalo',
+  });
+  expect(locationText('Sala 12', 'FFP04-09760')).toBe(
+    'Sala 12 · FFP · São Gonçalo',
+  );
+  // sem sala informada, o app não inventa onde é
+  expect(locationText('', 'FFP04-09760')).toBe('Sala não informada');
+  expect(splitLocation(undefined, 'FFP04-09760')).toEqual({
+    room: 'Sala não informada',
+    place: '',
   });
   // o Centro Cultural fica no Maracanã
   expect(locationText('Sala 12 (CCOT)')).toBe('Sala 12 (CCOT)');

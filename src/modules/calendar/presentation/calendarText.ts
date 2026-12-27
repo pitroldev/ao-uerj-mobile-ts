@@ -19,7 +19,10 @@ const NO_ROOM = splitLocation(null).room;
  * a publicar.
  */
 export function calendarText(item: AttendedClassesSchedule): CalendarText {
-  const { room, place } = splitLocation(item.class?.uerjLocation);
+  const { room, place } = splitLocation(
+    item.class?.uerjLocation,
+    item.class?.id,
+  );
   const group = item.class?.class;
   return {
     title: item.class?.name || item.subject_id,

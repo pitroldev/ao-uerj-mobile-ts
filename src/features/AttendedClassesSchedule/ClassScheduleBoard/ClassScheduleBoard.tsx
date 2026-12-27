@@ -272,7 +272,7 @@ export const ClassScheduleBoard = React.memo(function ClassScheduleBoard({
         }),
       );
     const shift = shiftOf(start);
-    const { room } = splitLocation(item.class?.uerjLocation);
+    const { room } = splitLocation(item.class?.uerjLocation, item.class?.id);
     const slots = slotRange(item);
     const exam = classEvaluation(
       evaluations,

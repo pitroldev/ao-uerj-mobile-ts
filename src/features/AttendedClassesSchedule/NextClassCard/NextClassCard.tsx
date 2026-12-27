@@ -107,7 +107,10 @@ function ClassRow({
   const { fontScale } = useWindowDimensions();
   const { item } = next;
   const shift = shiftOf(item.start_time_in_minutes);
-  const { room, place } = splitLocation(item.class?.uerjLocation);
+  const { room, place } = splitLocation(
+    item.class?.uerjLocation,
+    item.class?.id,
+  );
   const classDate = new Date(
     now.getFullYear(),
     now.getMonth(),
@@ -250,7 +253,7 @@ export const NextClassCard = React.memo(function NextClassCard({
       {next.dayOffset === 0 ? (
         <ClassNotice mode="next" schedule={[item]} now={now} />
       ) : null}
-      {showMap && hasMapLocation(item.class.uerjLocation) ? (
+      {showMap && hasMapLocation(item.class.uerjLocation, item.class.id) ? (
         <Button
           // com a aula de depois logo acima, "no mapa" precisa dizer qual sala
           label={after ? 'Ver sala atual no mapa' : 'Ver no mapa'}

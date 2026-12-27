@@ -11,7 +11,10 @@ import type { WidgetClassText } from '../domain/nextClassWidget';
  * na outra.
  */
 export function widgetText(item: AttendedClassesSchedule): WidgetClassText {
-  const { room, place } = splitLocation(item.class?.uerjLocation);
+  const { room, place } = splitLocation(
+    item.class?.uerjLocation,
+    item.class?.id,
+  );
   const slots = slotRange(item);
   return {
     title: item.class?.name || item.subject_id,

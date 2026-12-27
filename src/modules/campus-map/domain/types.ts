@@ -1,3 +1,5 @@
+import type { CampusId } from '@root/modules/campus/domain/campus';
+
 export type Point = readonly [number, number];
 export type Block = 'A' | 'B' | 'C' | 'D' | 'E' | 'F';
 export type Floor = 'SE' | 'T' | `${number}`;
@@ -141,7 +143,7 @@ export type PlaceLocation = {
 export type LocationResult =
   | RoomLocation
   | PlaceLocation
-  /** Em outro campus ou prédio fora do mapa ("FEBF (Caxias)"). */
-  | { kind: 'elsewhere'; where: string }
+  /** Em outro campus ou prédio fora do mapa ("FEBF · Caxias"). */
+  | { kind: 'elsewhere'; campus: CampusId; where: string }
   | { kind: 'virtual' | 'empty' | 'unknown' }
   | { kind: 'invalid'; message: string };

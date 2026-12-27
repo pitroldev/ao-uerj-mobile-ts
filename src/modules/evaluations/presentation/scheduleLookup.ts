@@ -90,7 +90,7 @@ function roomOn(
         time >= entry.start_time_in_minutes && time < entry.end_time_in_minutes,
     ) ?? meetings[0];
   if (!item) return null;
-  const { room } = splitLocation(item.class?.uerjLocation);
+  const { room } = splitLocation(item.class?.uerjLocation, item.class?.id);
   return room === ROOM_NOT_INFORMED ? null : room;
 }
 

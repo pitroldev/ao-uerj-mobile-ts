@@ -53,7 +53,7 @@ export function roomsOf(subjects: readonly SubjectInfo[]): Map<string, string> {
   const rooms = new Map<string, string>();
   for (const subject of subjects) {
     for (const group of subject.classes ?? []) {
-      const room = roomOf(group.location);
+      const room = roomOf(group.location, subject.id);
       if (subject.id && room)
         rooms.set(
           classKey({ subject_id: subject.id, classNumber: group.classNumber }),
