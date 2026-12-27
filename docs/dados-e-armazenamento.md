@@ -25,7 +25,7 @@ O cache acadêmico persistido tem dono explícito (a conta), e a interface conse
 | ----------------------------------------------------------------------------------------------------------- | ----------------- |
 | Grade, notas, histórico, currículo, Síntese da Formação, disciplinas universais e atividades complementares | 180 dias          |
 | RID e detalhes de disciplinas                                                                               | 7 dias            |
-| A última lista do Agora no campus, sem os pedidos, os alertas e a medição do aluno                          | 30 minutos        |
+| A última lista de cada campus do Agora no campus, sem os pedidos, os alertas e a medição do aluno           | 30 minutos        |
 
 - A cópia antiga, sem cifra, é lida uma vez na atualização e apagada na primeira gravação.
 - Sem o cofre (módulo nativo ausente), o cache segue no AsyncStorage, sem criptografia, com validade de sete dias para tudo.
@@ -51,6 +51,7 @@ Ficam no AsyncStorage, em `ao:v2:preferences:<conta>:<chave>`, e o logout as apa
 | `home-layout`                                 | O Início personalizado                                                                                                                                                       |
 | `companion-name`, `companion-invite`          | Nome escolhido e marca da última exibição ou dispensa do convite                                                                                                             |
 | `companion-departure`, `companion-watch`      | Referência, horário, estado e indicação de resposta do próprio pedido, além da referência e do prazo do aviso opcional. Sem nomes dos colegas, sinal ou trecho               |
+| `campus`                                      | O campus que o aluno confirmou e os palpites que ele recusou, para o app não perguntar de novo                                                                               |
 | `campus-now`                                  | As salas da grade e o estado do Agora no campus, para a tarefa em segundo plano não entrar no portal                                                                         |
 | `seat-alerts`                                 | Os avisos de vaga: a disciplina, a turma, as vagas da última leitura, quais o app já avisou e quando este celular leu o portal                                               |
 | `ideas`                                       | Se o aluno já mandou ou somou uma sugestão e quais feitas ele já viu (as sugestões em si ficam no servidor)                                                                  |
@@ -101,7 +102,8 @@ O backend é o [`server/`](../server/README.md), em `pitrol.dev`. O que ele guar
 - **Companhia agora** usa a sessão de aluno para guardar o trecho da volta, horário, nome de exibição e referência de cada participante. O servidor guarda os recados prontos, o sinal do grupo e a resposta individual sobre o encontro. Só os integrantes veem os primeiros nomes e o sinal e só até dez minutos após a saída.
   - Uma espera sem grupo fica até 40 minutos depois do horário e um grupo formado até duas horas depois. As denúncias ficam por 30 dias e as contagens diárias, por 183 dias. Um bloqueio guarda o par de contas sem prazo automático.
   - O horário sugerido é calculado no aparelho. O pedido não leva a grade, trajeto por GPS ou texto livre. O app mantém a consulta detalhada apenas em memória.
-- **Agora no campus:** o tipo, a situação e o lugar, de listas prontas, sem texto livre, mais as respostas, os "Valeu", os "Não é verdade" e os avisos vistos. O "no seu caminho" sai da grade, no aparelho; a grade não vai para o servidor.
+- **Agora no campus:** o tipo, a situação, o campus (Maracanã ou São Gonçalo) e o lugar, de listas prontas, sem texto livre, mais as respostas, os "Valeu", os "Não é verdade" e os avisos vistos. O "no seu caminho" sai da grade, no aparelho; a grade não vai para o servidor.
+  - O campus que o aluno confirmou fica no aparelho. O servidor sabe só o do aviso que ele manda e o da lista que ele abre.
   - Um pedido de atualização (15 minutos) ou "Me avise" (30 minutos) fica ligado ao aluno e some ao cancelar ou até 30 minutos depois do prazo. Os outros alunos veem só quantos pediram.
   - A medição de fila guarda o início e o fim com um hash do aluno, do dia e do turno. É um pseudônimo, não um dado anônimo. A incompleta some em 91 minutos e a concluída, em 30 dias.
   - As contagens de uso por dia não têm aluno e ficam 183 dias.
