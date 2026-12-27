@@ -1,4 +1,8 @@
-import type { CampusNotice, NoticeList } from '../domain/campusNow';
+import type {
+  CampusNotice,
+  NoticeCampus,
+  NoticeList,
+} from '../domain/campusNow';
 import { askTarget, spotsAt, type NearReason } from '../domain/nearby';
 import {
   CAMPUS_STATE_KEY,
@@ -35,8 +39,8 @@ type Dependencies = {
   allowed: (scope: string) => Promise<boolean>;
   /** O aviso remoto desligou o Agora no campus. */
   disabled: () => boolean;
-  /** A lista do servidor, com a sessão de aluno. */
-  list: () => Promise<NoticeList>;
+  /** A lista de um campus no servidor, com a sessão de aluno. */
+  list: (campus: NoticeCampus) => Promise<NoticeList>;
   messages: Messages;
   now: () => number;
   /**
@@ -53,7 +57,8 @@ export type WatchResult = 'stopped' | 'idle' | 'waiting' | 'done';
  * Os avisos do Agora no campus no celular, pela tarefa do Android a cada 15
  * minutos, com o app fora da tela. Sem aula por perto e sem aviso do aluno
  * em aberto, nem chega a buscar: com 10 mil alunos, a lista só é pedida por
- * quem vai passar pelo campus logo. Avisa:
+ * quem vai passar pelo campus logo. A de São Gonçalo, só por quem avisou algo
+ * lá hoje. Avisa:
  *
  * - "ainda está lá?" de um aviso confirmado no caminho da próxima aula (no
  *   máximo três por dia, uma vez por aviso);
@@ -106,9 +111,17 @@ export class CampusWatch {
     )
       return 'idle';
 
+    const campuses = new Set<NoticeCampus>(open.map(item => item.campus));
+    if (spots.length || state.trackingUntil > at) campuses.add('maracana');
     let current: NoticeList;
     try {
-      current = await list();
+      const lists = await Promise.all([...campuses].map(list));
+      // os pedidos só vêm na do Maracanã; os pontos são os mesmos nas duas
+      current = lists.reduce((all, item) => ({
+        ...all,
+        live: all.live ?? item.live,
+        notices: [...all.notices, ...item.notices],
+      }));
     } catch {
       // sem rede ou sem a sessão agora: a próxima rodada tenta de novo
       return 'waiting';

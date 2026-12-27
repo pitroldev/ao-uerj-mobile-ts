@@ -24,6 +24,7 @@ import {
   clockText,
   noticeHeading,
   GATE_TEXT,
+  mapTarget,
   sinceText,
   placeText,
   stateText,
@@ -59,8 +60,8 @@ const Notes = styled.View`
 
 /**
  * O aviso por dentro: onde, desde quando, até quando, quantos responderam, e
- * as ações que não cabem na linha: "Ver no Mapa" e "Não é verdade" (três
- * tiram o aviso do ar; quem avisou perde pontos).
+ * as ações que não cabem na linha: "Ver no Mapa" (no Maracanã, que tem mapa)
+ * e "Não é verdade" (três tiram o aviso do ar; quem avisou perde pontos).
  */
 export function NoticeSheet({
   notice,
@@ -134,7 +135,7 @@ export function NoticeSheet({
       title={current ? noticeHeading(current) : 'Aviso'}
       swipeToClose={!busy}
       footer={
-        current ? (
+        current && mapTarget(current) ? (
           <Button
             variant="outline"
             icon="location_on"
@@ -256,7 +257,7 @@ export function NoticeSheet({
             <>
               <PropertyList
                 items={[
-                  { label: 'Onde', value: placeText(current.place) },
+                  { label: 'Onde', value: placeText(current) },
                   {
                     label: 'Avisado às',
                     value: clockText(current.createdAt),

@@ -44,6 +44,8 @@ import {
   type HowItWorksItem,
 } from '@features/HowItWorks/HowItWorksSheet';
 import { useAppServices } from '@root/app/providers/AppServicesProvider';
+import { classesAt } from '@root/modules/campus/domain/presence';
+import { useCampus } from '@root/modules/campus/presentation/useCampus';
 import { useSchedule } from '@root/modules/academics/presentation/queries';
 import { QueryNotice } from '@root/modules/academics/presentation/QueryNotice';
 import { useNotificationSettings } from '@root/modules/notifications/presentation/useNotificationSettings';
@@ -52,23 +54,27 @@ import { InviteLine } from '@root/modules/delivery/presentation/InviteLine';
 import { InviteSheet } from '@root/modules/delivery/presentation/InviteSheet';
 import {
   CAMPUS_INVITE,
+  SAO_GONCALO_INVITE,
   type Invite,
 } from '@root/modules/delivery/presentation/inviteText';
 import { AppError } from '@root/shared/errors/AppError';
 import {
   ENDS_TO_CLOSE,
+  hasNotices,
   isLive,
   type CampusNotice,
   type NoticeAnswer,
+  type NoticeCampus,
 } from '@root/modules/campus-now/domain/campusNow';
 import {
   askTarget,
   classSpots,
   nearReason,
-  roomClasses,
+  type ClassSpot,
 } from '@root/modules/campus-now/domain/nearby';
 import { leveledUp } from '@root/modules/campus-now/domain/progress';
 import {
+  boardText,
   campusNowErrorMessage,
   colleagues,
   levelName,
@@ -80,11 +86,13 @@ import {
 } from '@root/modules/campus-now/presentation/campusNowText';
 import {
   useCampusActions,
+  useCampusClasses,
   useCampusNotices,
   useCampusNowState,
 } from '@root/modules/campus-now/presentation/useCampusNow';
 import type { RootDrawerParamList } from '@root/routes';
 import { AlertsView } from './AlertsView';
+import { CampusFilter } from './CampusFilter';
 import { WaitView } from './WaitView';
 import { CommunityView } from './CommunityView';
 import { NoticeMap } from './NoticeMap';
@@ -129,6 +137,9 @@ const Notes = styled.View`
 
 type View = 'live' | 'you' | 'community' | 'alerts' | 'wait';
 
+/** Em São Gonçalo, o app não sabe o caminho do aluno: nada é "perto". */
+const NO_SPOTS: readonly ClassSpot[] = [];
+
 /** O detalhe que sai do rodapé: abre por "Como funciona". */
 const HOW_IT_WORKS: readonly HowItWorksItem[] = [
   {
@@ -160,12 +171,33 @@ const VIEW_TITLES: Record<Exclude<View, 'live'>, string> = {
  * Agora no campus: o mapa com os avisos de todo mundo, a pergunta do momento
  * ("ainda está lá?", a quem a grade diz que vai passar por ali), a lista e o
  * "Avisar". "Você ajudou" e "Comunidade" abrem por cima, com a seta do
- * cabeçalho e o voltar do Android.
+ * cabeçalho e o voltar do Android. Em São Gonçalo, o bandejão e a lista: sem
+ * mapa, elevadores nem alertas. O filtro de campus só aparece para quem
+ * estuda ou tem aula lá.
  */
 export function CampusNowPage() {
   const route = useRoute<RouteProp<RootDrawerParamList, 'Agora no campus'>>();
   const navigation = useNavigation();
   const { campusNow } = useAppServices();
+  const { campus: home } = useCampus();
+  const schedule = useSchedule().data;
+  const requestedCampus = route.params?.campus;
+  const [picked, setPicked] = useState<NoticeCampus | null>(
+    requestedCampus ?? null,
+  );
+  const [handledCampus, setHandledCampus] = useState(requestedCampus);
+  if (requestedCampus !== handledCampus) {
+    setHandledCampus(requestedCampus);
+    if (requestedCampus) setPicked(requestedCampus);
+  }
+  useEffect(() => {
+    if (requestedCampus) navigation.setParams({ campus: undefined });
+  }, [navigation, requestedCampus]);
+  const campus = picked ?? (hasNotices(home) ? home : 'maracana');
+  const chooses =
+    campus === 'sao-goncalo' ||
+    home === 'sao-goncalo' ||
+    classesAt(schedule ?? [], 'sao-goncalo', home).length > 0;
   const requestedView = route.params?.view;
   const [view, setView] = useState<View>(requestedView ?? 'live');
   const [handledView, setHandledView] = useState(requestedView);
@@ -176,15 +208,16 @@ export function CampusNowPage() {
   useEffect(() => {
     if (requestedView) navigation.setParams({ view: undefined });
   }, [navigation, requestedView]);
-  // o Início pediu para avisar: a folha abre uma vez por pedido
+  // a folha de avisar: 0 é fechada, e cada pedido do Início muda o número e
+  // recomeça a folha. Fica aqui para não reabrir na volta de uma subtela
   const report = route.params?.report;
-  const [reportKey, setReportKey] = useState(report ? 1 : 0);
+  const [reporting, setReporting] = useState(report ? 1 : 0);
   const [handledReport, setHandledReport] = useState(report);
   if (report !== handledReport) {
     setHandledReport(report);
     if (report) {
       setView('live');
-      setReportKey(key => key + 1);
+      setReporting(key => key + 1);
     }
   }
   useEffect(() => {
@@ -199,8 +232,17 @@ export function CampusNowPage() {
 
   const close = () => setView('live');
   // quem sai e volta (pelo menu, pelo Início ou por um aviso do celular)
-  // encontra a lista ao vivo, com a pergunta do momento, e não a subtela de antes
-  useFocusEffect(useCallback(() => () => setView('live'), []));
+  // encontra a lista ao vivo do seu campus, com a pergunta do momento, e não a
+  // subtela de antes
+  useFocusEffect(
+    useCallback(
+      () => () => {
+        setView('live');
+        setPicked(null);
+      },
+      [],
+    ),
+  );
   useBackHandler(close, view !== 'live');
   useHeaderBack(
     view !== 'live' ? close : null,
@@ -211,19 +253,39 @@ export function CampusNowPage() {
   if (view === 'wait') return <WaitView now={now} />;
   if (view === 'alerts')
     return <AlertsView now={now.getTime()} onBack={close} />;
-  if (view === 'you') return <YouView now={now.getTime()} />;
-  if (view === 'community') return <CommunityView now={now.getTime()} />;
-  return <LiveView now={now} reportKey={reportKey} onOpen={setView} />;
+  if (view === 'you') return <YouView campus={campus} now={now.getTime()} />;
+  if (view === 'community')
+    return <CommunityView campus={campus} now={now.getTime()} />;
+  return (
+    <LiveView
+      key={campus}
+      campus={campus}
+      filter={
+        chooses ? <CampusFilter campus={campus} onChange={setPicked} /> : null
+      }
+      now={now}
+      reporting={reporting}
+      onReporting={open => setReporting(open ? 1 : 0)}
+      onOpen={setView}
+    />
+  );
 }
 
 function LiveView({
+  campus,
+  filter,
   now,
-  reportKey,
+  reporting,
+  onReporting,
   onOpen,
 }: {
+  campus: NoticeCampus;
+  /** A troca de campus, para quem estuda ou tem aula em São Gonçalo. */
+  filter: React.ReactNode;
   now: Date;
-  /** Muda quando o Início pede a folha de avisar. */
-  reportKey: number;
+  /** A folha de avisar: 0 é fechada; muda quando o Início a pede. */
+  reporting: number;
+  onReporting: (open: boolean) => void;
   onOpen: (view: Exclude<View, 'live'>) => void;
 }) {
   const navigation = useNavigation();
@@ -231,15 +293,15 @@ function LiveView({
   const focused = useIsFocused();
   const nowMs = now.getTime();
   const schedule = useSchedule().data;
-  const spots = useMemo(() => classSpots(schedule ?? [], now), [schedule, now]);
-  const classes = useMemo(() => roomClasses(schedule ?? []), [schedule]);
-  // as salas da grade ficam para a verificação sem tela (que não entra no portal)
-  useEffect(() => {
-    if (schedule)
-      void campusNow.rememberClasses(classes).catch(() => undefined);
-  }, [campusNow, classes, schedule]);
+  const here = campus === 'maracana';
+  const board = boardText(campus);
+  const spots = useMemo(
+    () => (here ? classSpots(schedule ?? [], now) : NO_SPOTS),
+    [here, schedule, now],
+  );
+  useCampusClasses(schedule);
 
-  const query = useCampusNotices({ poll: focused });
+  const query = useCampusNotices({ campus, poll: focused });
   const refresh = useManualRefresh(query.refetch);
   const online = useOnlineStatus();
   const disabled = !online || query.isPaused || Boolean(query.error);
@@ -257,12 +319,6 @@ function LiveView({
   const state = useCampusNowState();
   const actions = useCampusActions();
   const { snapshot: alerts, settings } = useNotificationSettings();
-  const [reporting, setReporting] = useState(reportKey > 0);
-  const [servedReport, setServedReport] = useState(reportKey);
-  if (reportKey !== servedReport) {
-    setServedReport(reportKey);
-    if (reportKey) setReporting(true);
-  }
   const [selected, setSelected] = useState<string | null>(null);
   const scrollRef = useRef<ScrollViewInstance>(null);
   const contentRef = useRef<React.ComponentRef<typeof NativeView>>(null);
@@ -357,7 +413,7 @@ function LiveView({
       if (notice.mine)
         snackbar.success(
           'Aviso encerrado',
-          'Saiu do mapa para todo mundo. Valeu por avisar!',
+          `Saiu ${board.off} para todo mundo. Valeu por avisar!`,
         );
       else if (value === 'confirm')
         snackbar.success(
@@ -367,7 +423,7 @@ function LiveView({
       else if (result.notice.state !== 'active')
         snackbar.success(
           `Acabou${points}`,
-          `${result.notice.ends} disseram que acabou: o aviso saiu do mapa.${up}`,
+          `${result.notice.ends} disseram que acabou: o aviso saiu ${board.off}.${up}`,
         );
       else
         snackbar.success(
@@ -410,14 +466,14 @@ function LiveView({
 
   const openMap = (notice: CampusNotice) => {
     closeDetails();
-    navigation.navigate('Mapa', mapTarget(notice.place));
+    navigation.navigate('Mapa', mapTarget(notice));
   };
 
   const select = (notice: CampusNotice) => {
     setSelected(notice.id);
     snackbar.info(
       noticeTitle(notice),
-      `${placeText(notice.place)} · ${notice.confirmed ? 'confirmado' : 'novo, esperando confirmação'}`,
+      `${placeText(notice)} · ${notice.confirmed ? 'confirmado' : 'novo, esperando confirmação'}`,
     );
   };
 
@@ -426,6 +482,10 @@ function LiveView({
     query.error.code === 'STUDENT_PROOF_UNAVAILABLE';
   const data = query.data;
   const helpers = data?.helpersToday ?? 0;
+  // em São Gonçalo, o cartão do bandejão já diz tudo dele
+  const listed = here
+    ? ordered
+    : ordered.filter(({ notice }) => notice.kind !== 'ru');
 
   let content: React.ReactNode;
   if (query.isLoading && !data) {
@@ -459,50 +519,60 @@ function LiveView({
   } else {
     content = (
       <>
-        <Live>
-          <Helpers
-            accessible
-            accessibilityLabel={
-              helpers
-                ? `${colleagues(helpers)} ${helpers === 1 ? 'ajudou' : 'ajudaram'} hoje`
-                : 'Nenhum aviso hoje ainda'
-            }
-          >
-            <Dot $live={helpers > 0} />
-            {helpers ? (
-              <Text variant="meta" tone="muted">
-                <Text variant="meta" weight="semibold" tabular>
-                  {helpers.toLocaleString('pt-BR')}
-                </Text>
-                {` ${helpers === 1 ? 'colega ajudou' : 'colegas ajudaram'} hoje`}
-              </Text>
-            ) : (
-              <Text variant="meta" tone="muted">
-                Nenhum aviso hoje ainda
-              </Text>
-            )}
-          </Helpers>
-          {live ? (
-            <Button
-              variant="text"
-              size="xs"
-              icon="notifications"
-              label={
-                tracking.length ? `Alertas (${tracking.length})` : 'Alertas'
+        {here ? (
+          <Live>
+            <Helpers
+              accessible
+              accessibilityLabel={
+                helpers
+                  ? `${colleagues(helpers)} ${helpers === 1 ? 'ajudou' : 'ajudaram'} hoje`
+                  : 'Nenhum aviso hoje ainda'
               }
-              onPress={() => onOpen('alerts')}
-            />
-          ) : (
-            <Button
-              variant="text"
-              size="xs"
-              icon="verified"
-              label={`Nível ${data.you.level}`}
-              onPress={() => onOpen('you')}
-              accessibilityLabel={`${levelText(data.you.level)}, ${data.you.points} pontos. Ver o que você ajudou`}
-            />
-          )}
-        </Live>
+            >
+              <Dot $live={helpers > 0} />
+              {helpers ? (
+                <Text variant="meta" tone="muted">
+                  <Text variant="meta" weight="semibold" tabular>
+                    {helpers.toLocaleString('pt-BR')}
+                  </Text>
+                  {` ${helpers === 1 ? 'colega ajudou' : 'colegas ajudaram'} hoje`}
+                </Text>
+              ) : (
+                <Text variant="meta" tone="muted">
+                  Nenhum aviso hoje ainda
+                </Text>
+              )}
+            </Helpers>
+            {live ? (
+              <Button
+                variant="text"
+                size="xs"
+                icon="notifications"
+                label={
+                  tracking.length ? `Alertas (${tracking.length})` : 'Alertas'
+                }
+                onPress={() => onOpen('alerts')}
+              />
+            ) : (
+              <Button
+                variant="text"
+                size="xs"
+                icon="verified"
+                label={`Nível ${data.you.level}`}
+                onPress={() => onOpen('you')}
+                accessibilityLabel={`${levelText(data.you.level)}, ${data.you.points} pontos. Ver o que você ajudou`}
+              />
+            )}
+          </Live>
+        ) : (
+          <RestaurantCard
+            campus={campus}
+            notices={notices}
+            now={nowMs}
+            disabled={disabled}
+            onDetails={setDetails}
+          />
+        )}
         {lastChange ? (
           <>
             <WatchUpdate item={lastChange} now={nowMs} disabled={disabled} />
@@ -550,17 +620,17 @@ function LiveView({
             <Gap />
           </>
         ) : null}
-        {notices.length ? (
+        {here && notices.length ? (
           <NoticeMap notices={notices} selected={selected} onSelect={select} />
         ) : null}
         <Section
           title="Avisos agora"
-          first={!notices.length && !ask && !live}
-          note={notices.length ? String(notices.length) : undefined}
+          first={here && !notices.length && !ask && !live}
+          note={listed.length ? String(listed.length) : undefined}
         >
-          {ordered.length ? (
+          {listed.length ? (
             <List>
-              {ordered.map(({ notice, near }) => (
+              {listed.map(({ notice, near }) => (
                 <NoticeRow
                   key={notice.id}
                   notice={notice}
@@ -585,12 +655,22 @@ function LiveView({
               <EmptyState
                 icon="campaign"
                 title="Sem avisos recentes"
-                text="Ainda não temos informações suficientes sobre o campus. Está por lá? Conte o que viu."
+                text={
+                  here
+                    ? 'Ainda não temos informações suficientes sobre o campus. Está por lá? Conte o que viu.'
+                    : 'Está por lá? Conte o que viu.'
+                }
               />
               {canInvite ? (
                 <InviteLine
-                  text="Quanto mais gente, mais avisos no caminho."
-                  onPress={() => setInvite(CAMPUS_INVITE)}
+                  text={
+                    here
+                      ? 'Quanto mais gente, mais avisos no caminho.'
+                      : 'Quanto mais gente, mais avisos.'
+                  }
+                  onPress={() =>
+                    setInvite(here ? CAMPUS_INVITE : SAO_GONCALO_INVITE)
+                  }
                 />
               ) : null}
             </>
@@ -617,7 +697,8 @@ function LiveView({
         </Section>
 
         <Notes>
-          {alerts.supported &&
+          {here &&
+          alerts.supported &&
           alerts.campusInBackground &&
           alerts.ready &&
           alerts.preferences.campusAlerts &&
@@ -666,12 +747,13 @@ function LiveView({
               icon="campaign"
               label="Avisar"
               disabled={disabled}
-              onPress={() => setReporting(true)}
+              onPress={() => onReporting(true)}
               accessibilityHint="Avisa os colegas sobre algo no campus, em dois toques"
             />
           ) : undefined
         }
       >
+        {filter}
         <QueryNotice
           portal={false}
           isPaused={query.isPaused}
@@ -685,16 +767,17 @@ function LiveView({
       </ScreenPanel>
       {reporting && data && !disabled ? (
         <ReportSheet
-          key={`report-${servedReport}`}
+          key={`report-${reporting}`}
           visible
+          campus={campus}
           live={Boolean(live)}
-          onClose={() => setReporting(false)}
+          onClose={() => onReporting(false)}
           spots={spots}
           notices={notices}
           now={nowMs}
           onReport={actions.report}
           onSee={notice => {
-            setReporting(false);
+            onReporting(false);
             setSelected(notice.id);
           }}
         />

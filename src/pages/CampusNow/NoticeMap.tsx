@@ -77,7 +77,9 @@ function placePoint(atlas: CampusAtlas, place: NoticePlace): Point | null {
         ? 'ru'
         : place.type === 'gate'
           ? place.gate
-          : `bloco-${place.block.toLowerCase()}`;
+          : 'block' in place
+            ? `bloco-${place.block.toLowerCase()}`
+            : null;
   return atlas.places.find(item => item.id === id)?.point ?? null;
 }
 

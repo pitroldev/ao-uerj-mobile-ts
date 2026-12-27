@@ -1,10 +1,11 @@
 import type { CampusNotice } from '../campusNow';
-import { canFollow, mealWindow, situation } from '../live';
+import { canFollow, mealWindow, situation, statusesFor } from '../live';
 
 const now = new Date(2026, 10, 23, 12, 5).getTime();
 const minute = 60_000;
 const restaurant: CampusNotice = {
   id: 'ru',
+  campus: 'maracana',
   kind: 'ru',
   place: { type: 'ru' },
   status: 'long_queue',
@@ -39,6 +40,17 @@ it('dá destaque ao bandejão somente nas janelas das refeições', () => {
     true,
     false,
   ]);
+});
+
+it('só esconde "Sem fila" no servidor antigo do Maracanã, que a recusa', () => {
+  const all = ['no_queue', 'short_queue', 'long_queue', 'closed'];
+  expect(statusesFor('ru', { campus: 'maracana', live: true })).toEqual(all);
+  expect(statusesFor('ru', { campus: 'maracana', live: false })).toEqual(
+    all.slice(1),
+  );
+  expect(statusesFor('ru', { campus: 'sao-goncalo', live: false })).toEqual(
+    all,
+  );
 });
 
 it('mantém o último estado confirmado durante uma mudança e usa a confirmação para a janela de dez minutos', () => {

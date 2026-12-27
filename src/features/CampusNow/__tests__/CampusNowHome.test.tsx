@@ -7,6 +7,7 @@ import type { CampusNowServerPort } from '@root/modules/campus-now/application/p
 import type {
   CampusNotice,
   NoticeAnswer,
+  NoticeCampus,
 } from '@root/modules/campus-now/domain/campusNow';
 import {
   createTestQueryClient,
@@ -46,6 +47,7 @@ let mockDisabled: string[] = [];
 function notice(now: Date, partial: Partial<CampusNotice> = {}): CampusNotice {
   return {
     id: 'lift',
+    campus: 'maracana',
     kind: 'elevators',
     status: 'stopped',
     place: { type: 'elevators' },
@@ -87,7 +89,7 @@ function setup(
   mockServer = {
     watch: jest.fn(),
     wait: jest.fn(),
-    list: jest.fn(async () => {
+    list: jest.fn(async (_campus: NoticeCampus) => {
       if (offline) throw new Error('offline');
       return {
         notices: mockNotices,

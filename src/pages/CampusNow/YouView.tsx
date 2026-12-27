@@ -14,6 +14,7 @@ import {
 } from '@components/ui';
 import { ScreenPanel } from '@templates/ScreenPanel';
 import { QueryNotice } from '@root/modules/academics/presentation/QueryNotice';
+import type { NoticeCampus } from '@root/modules/campus-now/domain/campusNow';
 import {
   badgesOf,
   levelProgress,
@@ -100,11 +101,18 @@ const Notes = styled.View`
 /**
  * "Você ajudou": o nível, os pontos até o próximo, como ganhar pontos, a
  * semana do aluno (quantas vezes alguém viu um aviso dele antes de sair),
- * os avisos de hoje e as conquistas. Os pontos valem na conta, sem placar.
+ * os avisos de hoje neste campus e as conquistas. Os pontos valem na conta,
+ * nos dois campi, sem placar.
  */
-export function YouView({ now }: { now: number }) {
+export function YouView({
+  campus,
+  now,
+}: {
+  campus: NoticeCampus;
+  now: number;
+}) {
   const theme = useTheme();
-  const query = useCampusYou();
+  const query = useCampusYou({ campus });
   const data = query.data;
 
   let content: React.ReactNode;

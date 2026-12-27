@@ -22,8 +22,8 @@ const Actions = styled.View`
 `;
 
 export function noticePlaceId(notice: CampusNotice) {
-  const target = mapTarget(notice.place);
-  return 'place' in target ? target.place : null;
+  const target = mapTarget(notice);
+  return target && 'place' in target ? target.place : null;
 }
 
 function chipTitle(notice: CampusNotice) {

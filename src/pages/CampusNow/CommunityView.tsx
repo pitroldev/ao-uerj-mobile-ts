@@ -17,9 +17,11 @@ import {
 } from '@components/ui';
 import { ScreenPanel } from '@templates/ScreenPanel';
 import { QueryNotice } from '@root/modules/academics/presentation/QueryNotice';
+import { campusOf } from '@root/modules/campus/domain/campus';
 import {
   monthOf,
   previousMonth,
+  type NoticeCampus,
 } from '@root/modules/campus-now/domain/campusNow';
 import {
   campusNowErrorMessage,
@@ -57,10 +59,16 @@ const Footer = styled.View`
  * o DCE levarem números à administração. "Compartilhar" manda o resumo em
  * texto, pronto para o grupo.
  */
-export function CommunityView({ now }: { now: number }) {
+export function CommunityView({
+  campus,
+  now,
+}: {
+  campus: NoticeCampus;
+  now: number;
+}) {
   const current = monthOf(new Date(now));
   const [month, setMonth] = useState(current);
-  const query = useCampusCommunity(month);
+  const query = useCampusCommunity(month, { campus });
   const data = query.data;
   const isCurrent = month === current;
 
@@ -68,7 +76,7 @@ export function CommunityView({ now }: { now: number }) {
     if (!data) return;
     try {
       await Share.share({
-        message: communityShareText(data, { current: isCurrent }),
+        message: communityShareText(data, { current: isCurrent, campus }),
       });
     } catch {
       snackbar.error('Não foi possível abrir o compartilhamento.');
@@ -94,7 +102,9 @@ export function CommunityView({ now }: { now: number }) {
     content = (
       <>
         <Text variant="titleM" accessibilityRole="header">
-          Esta semana no campus
+          {campus === 'maracana'
+            ? 'Esta semana no campus'
+            : `Esta semana ${campusOf(campus).at}`}
         </Text>
         <Lead variant="meta" tone="muted">
           De segunda até agora, somando todo mundo. Ninguém aparece com nome.

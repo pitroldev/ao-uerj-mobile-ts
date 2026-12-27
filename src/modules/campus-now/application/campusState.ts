@@ -2,6 +2,7 @@ import {
   NOTICE_BLOCKS,
   NOTICE_KINDS,
   NOTICE_STATUSES,
+  type NoticeCampus,
   type NoticeKind,
   type NoticeStatus,
 } from '../domain/campusNow';
@@ -13,6 +14,8 @@ export const CAMPUS_STATE_KEY = 'campus-now';
 /** Um aviso de hoje do próprio aluno e o que o celular já disse dele. */
 export type OwnNotice = {
   id: string;
+  /** De qual lista ele é (falta nos guardados antes de haver São Gonçalo). */
+  campus: NoticeCampus;
   kind: NoticeKind;
   status: NoticeStatus;
   createdAt: number;
@@ -104,6 +107,7 @@ function ownNotice(raw: unknown): OwnNotice | null {
     return null;
   return {
     id: value.id,
+    campus: value.campus === 'sao-goncalo' ? 'sao-goncalo' : 'maracana',
     kind: value.kind as NoticeKind,
     status: value.status as NoticeStatus,
     createdAt: value.createdAt,

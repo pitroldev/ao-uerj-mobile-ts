@@ -1,4 +1,8 @@
-import type { CampusNotice, NoticeList } from '../../domain/campusNow';
+import type {
+  CampusNotice,
+  NoticeCampus,
+  NoticeList,
+} from '../../domain/campusNow';
 import type { RoomClass } from '../../domain/nearby';
 import type { CampusNotification } from '../ports';
 import { CAMPUS_STATE_KEY, dayKey, type CampusState } from '../campusState';
@@ -13,6 +17,7 @@ const CLASSES: RoomClass[] = [
 function notice(partial: Partial<CampusNotice> = {}): CampusNotice {
   return {
     id: 'lift',
+    campus: 'maracana',
     kind: 'elevators',
     status: 'long_queue',
     place: { type: 'elevators' },
@@ -43,7 +48,8 @@ function setup({
   ownAlerts,
 }: {
   state?: Partial<CampusState>;
-  list?: NoticeList | Error;
+  /** A mesma nos dois campi, ou uma de cada. */
+  list?: NoticeList | Error | Record<NoticeCampus, NoticeList>;
   scope?: string | null;
   allowed?: boolean;
   disabled?: boolean;
@@ -67,9 +73,9 @@ function setup({
     notify: jest.fn(async () => undefined),
     setCampusWatch: jest.fn(async () => undefined),
   };
-  const listFn = jest.fn(async () => {
+  const listFn = jest.fn(async (campus: NoticeCampus) => {
     if (list instanceof Error) throw list;
-    return list;
+    return 'maracana' in list ? list[campus] : list;
   });
   const watch = new CampusWatch({
     device,
@@ -181,6 +187,7 @@ it('never asks about a new, answered or skipped notice, and stops after three a 
 it('tells the student their notice was confirmed, once, and thanks when it ends', async () => {
   const own = {
     id: 'meu',
+    campus: 'maracana' as const,
     kind: 'ru' as const,
     status: 'short_queue' as const,
     createdAt: NOW - 30 * 60_000,
@@ -255,6 +262,7 @@ it('waits for the next round when the list fails', async () => {
 it('on the iPhone, only asks "still there?": the server tells about the own notice and the level', async () => {
   const own = {
     id: 'meu',
+    campus: 'maracana' as const,
     kind: 'ru' as const,
     status: 'short_queue' as const,
     createdAt: NOW - 30 * 60_000,
@@ -343,4 +351,64 @@ it('checks a requested update away from class only until its deadline and delive
     await other.watch.checkInBackground(true);
     expect(other.device.notify).not.toHaveBeenCalled();
   }
+});
+
+it('asks for the list of São Gonçalo only while the student has a notice open there', async () => {
+  const own = {
+    id: 'ffp',
+    campus: 'sao-goncalo' as const,
+    kind: 'internet' as const,
+    status: 'wifi_down' as const,
+    createdAt: NOW - 30 * 60_000,
+    thanks: 0,
+    views: 0,
+    confirmedTold: false,
+    done: false,
+  };
+  const empty = { notices: [], helpersToday: 3, you: standing(2) };
+  const list = {
+    maracana: { ...empty, notices: [notice()] },
+    'sao-goncalo': {
+      ...empty,
+      notices: [
+        notice({
+          id: 'ffp',
+          campus: 'sao-goncalo',
+          kind: 'internet',
+          status: 'wifi_down',
+          place: { type: 'block', block: 'A' },
+          mine: true,
+          confirmations: 1,
+        }),
+      ],
+    },
+  };
+  // longe das aulas: só a de lá
+  const away = setup({ state: { classes: [], own: [own] }, list });
+  await expect(away.watch.checkInBackground()).resolves.toBe('done');
+  expect(away.listFn.mock.calls.map(([campus]) => campus)).toEqual([
+    'sao-goncalo',
+  ]);
+  expect(away.device.notify).toHaveBeenCalledTimes(1);
+  expect(away.device.notify).toHaveBeenCalledWith(
+    expect.objectContaining({ id: 'confirmed-ffp' }),
+  );
+  // com aula no Maracanã também: as duas, e nenhuma apaga a outra
+  const both = setup({ state: { own: [own] }, list });
+  await both.watch.checkInBackground();
+  expect(both.listFn.mock.calls.map(([campus]) => campus).sort()).toEqual([
+    'maracana',
+    'sao-goncalo',
+  ]);
+  expect(both.read().own[0]).toMatchObject({
+    confirmedTold: true,
+    done: false,
+  });
+  expect(both.read().asked).toEqual(['lift']);
+  // com o de lá encerrado, só a do Maracanã
+  const done = setup({ state: { own: [{ ...own, done: true }] }, list });
+  await done.watch.checkInBackground();
+  expect(done.listFn.mock.calls.map(([campus]) => campus)).toEqual([
+    'maracana',
+  ]);
 });

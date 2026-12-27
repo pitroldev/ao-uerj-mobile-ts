@@ -47,6 +47,7 @@ const SCHEDULE = [
 function notice(partial: Partial<CampusNotice> = {}): CampusNotice {
   return {
     id: 'n1',
+    campus: 'maracana',
     kind: 'elevators',
     status: 'long_queue',
     place: { type: 'elevators' },
@@ -179,6 +180,23 @@ describe('as salas da grade', () => {
     ];
     expect(onCampusToday(day, new Date(2026, 10, 23, 9, 0))).toBe(false);
     expect(onCampusToday(day, new Date(2026, 10, 23, 13, 20))).toBe(true);
+    // e o de São Gonçalo, para os avisos de lá
+    const place = 'sao-goncalo';
+    expect(onCampusToday(day, new Date(2026, 10, 23, 9, 0), { place })).toBe(
+      true,
+    );
+    expect(onCampusToday(day, new Date(2026, 10, 23, 13, 20), { place })).toBe(
+      false,
+    );
+  });
+
+  it('quem é de outro campus só está no Maracanã com uma sala reconhecida daqui', () => {
+    const at = (location: string, home: 'sao-goncalo' | 'maracana') =>
+      onCampusToday([lesson('Única', location, 1, 860, 960)], MONDAY, { home });
+    expect(at('Sala 3', 'maracana')).toBe(true);
+    expect(at('Sala 3', 'sao-goncalo')).toBe(false);
+    expect(at('', 'sao-goncalo')).toBe(false);
+    expect(at('Sala 6019 B (Pav. João Lira Filho)', 'sao-goncalo')).toBe(true);
   });
 });
 

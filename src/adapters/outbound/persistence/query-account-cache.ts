@@ -34,7 +34,7 @@ type Options = {
   maxAge?: (queryKey: readonly unknown[]) => number;
 };
 
-/** A lista curta do campus pode ser lida ao reabrir sem rede. Os demais
+/** A lista curta de cada campus pode ser lida ao reabrir sem rede. Os demais
  * dados temporários, incluindo medições individuais, ficam fora do disco. */
 const CAMPUS_MAX_AGE = 30 * 60_000;
 export function createQueryAccountCache(
@@ -50,7 +50,7 @@ export function createQueryAccountCache(
   const key = (account: string) => `ao:v2:academic-cache:${account}`;
   const isCampusList = (keyParts: readonly unknown[]) =>
     keyParts[0] === 'campus-now' &&
-    keyParts.length === 3 &&
+    keyParts.length === 4 &&
     keyParts[2] === 'list';
   const isAccountQuery = (queryKey: readonly unknown[], account: string) =>
     queryKey[1] === account &&

@@ -5,6 +5,7 @@ import type {
   WaitSummary,
   NoticeAction,
   NoticeAnswer,
+  NoticeCampus,
   NoticeList,
   NoticeRequest,
   NoticeResult,
@@ -16,10 +17,11 @@ export type RequestOptions = { signal?: AbortSignal };
 /**
  * O servidor (pitrol.dev/aouerj/v2/campus-now). Todo pedido leva a sessão de
  * aluno. As recusas vêm como `CampusNowError`; rede e servidor fora, como
- * `AppError`.
+ * `AppError`. Os pedidos de atualização, os alertas (`watch`) e a medição da
+ * fila (`wait`) são só do Maracanã.
  */
 export interface CampusNowServerPort {
-  list(options?: RequestOptions): Promise<NoticeList>;
+  list(campus: NoticeCampus, options?: RequestOptions): Promise<NoticeList>;
   watch(source: string, enabled: boolean): Promise<CampusLive>;
   wait(command?: WaitCommand, options?: RequestOptions): Promise<WaitSummary>;
   report(request: NoticeRequest): Promise<NoticeResult>;
@@ -27,9 +29,14 @@ export interface CampusNowServerPort {
   thank(id: string): Promise<NoticeAction>;
   flag(id: string): Promise<void>;
   seen(ids: readonly string[]): Promise<void>;
-  you(options?: RequestOptions): Promise<YouSummary>;
+  /** Os pontos somam os dois campi; `today` traz os avisos do campus pedido. */
+  you(campus: NoticeCampus, options?: RequestOptions): Promise<YouSummary>;
   /** `month` AAAA-MM: o de agora ou o anterior. */
-  community(month: string, options?: RequestOptions): Promise<CommunitySummary>;
+  community(
+    campus: NoticeCampus,
+    month: string,
+    options?: RequestOptions,
+  ): Promise<CommunitySummary>;
 }
 
 /**

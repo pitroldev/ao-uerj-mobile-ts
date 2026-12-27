@@ -1,4 +1,12 @@
-import { isLive, type CampusInterest, type CampusNotice } from './campusNow';
+import {
+  isLive,
+  STATUSES_BY_KIND,
+  type CampusInterest,
+  type CampusNotice,
+  type NoticeCampus,
+  type NoticeKind,
+  type NoticeStatus,
+} from './campusNow';
 
 const MINUTE = 60_000;
 
@@ -8,6 +16,19 @@ export function mealWindow(now: Date) {
   return (
     (minutes >= 645 && minutes < 870) || (minutes >= 1005 && minutes < 1200)
   );
+}
+
+/**
+ * As situações que o servidor aceita: o do Maracanã sem `live` é antigo e
+ * recusa "Sem fila"; o de São Gonçalo já nasceu com ela.
+ */
+export function statusesFor(
+  kind: NoticeKind,
+  { campus, live }: { campus: NoticeCampus; live: boolean },
+): readonly NoticeStatus[] {
+  return live || campus !== 'maracana'
+    ? STATUSES_BY_KIND[kind]
+    : STATUSES_BY_KIND[kind].filter(status => status !== 'no_queue');
 }
 
 export function pendingInterest(item: CampusInterest, now: number) {

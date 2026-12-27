@@ -12,6 +12,7 @@ const NOW = new Date(2026, 10, 23, 14, 0).getTime();
 function notice(partial: Partial<CampusNotice> = {}): CampusNotice {
   return {
     id: 'n1',
+    campus: 'maracana',
     kind: 'power',
     status: 'no_ac',
     place: { type: 'floor', block: 'B', floor: '6' },
@@ -82,12 +83,13 @@ it('is not supported without the student session', () => {
     now: () => NOW,
   });
   expect(campus.supported).toBe(false);
-  expect(() => campus.list()).toThrow('Agora no campus indisponível');
+  expect(() => campus.list('maracana')).toThrow('Agora no campus indisponível');
 });
 
 it('remembers the notice the student sent today, for the phone notices', async () => {
   const { campus, state } = setup();
   await campus.report({
+    campus: 'maracana',
     kind: 'power',
     status: 'no_ac',
     place: { type: 'floor', block: 'B', floor: '6' },
@@ -95,6 +97,7 @@ it('remembers the notice the student sent today, for the phone notices', async (
   expect(state().own).toEqual([
     {
       id: 'n1',
+      campus: 'maracana',
       kind: 'power',
       status: 'no_ac',
       createdAt: NOW,
@@ -115,6 +118,7 @@ it('does not remember a report that became the confirmation of an existing notic
     you: { ...you, earned: 3 },
   });
   await campus.report({
+    campus: 'maracana',
     kind: 'power',
     status: 'no_ac',
     place: { type: 'floor', block: 'B', floor: '6' },
@@ -181,6 +185,7 @@ it('skips a notice for the day, marks the first visit and keeps the rooms only w
 it('what the screen showed does not become a phone notice later', async () => {
   const { campus, state } = setup();
   await campus.report({
+    campus: 'maracana',
     kind: 'power',
     status: 'no_ac',
     place: { type: 'floor', block: 'B', floor: '6' },
@@ -288,6 +293,14 @@ it('starts the lists over on a new day, keeping the rooms, the visit and the lev
     level: 2,
   });
   expect(yesterday.classes).toHaveLength(1);
+  // os guardados antes de haver São Gonçalo são do Maracanã
+  const saved = { id: 'c', kind: 'ru', status: 'closed', createdAt: NOW };
+  expect(
+    normalizeCampusState(
+      { day: '2026-11-23', own: [saved, { ...saved, campus: 'sao-goncalo' }] },
+      NOW,
+    ).own.map(item => item.campus),
+  ).toEqual(['maracana', 'sao-goncalo']);
   // um formato estragado vira o vazio
   expect(normalizeCampusState('lixo', NOW)).toMatchObject({
     visited: false,

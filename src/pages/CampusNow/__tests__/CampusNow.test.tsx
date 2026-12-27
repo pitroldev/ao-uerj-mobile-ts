@@ -1,6 +1,7 @@
 import React from 'react';
 import { Share } from 'react-native';
 import {
+  act,
   fireEvent,
   screen,
   userEvent,
@@ -13,11 +14,13 @@ import type { AttendedClassesSchedule } from '@root/modules/academics/domain/mod
 import { CampusMap } from '@root/modules/campus-map/application/CampusMap';
 import { CampusNow } from '@root/modules/campus-now/application/CampusNow';
 import type { CampusNowServerPort } from '@root/modules/campus-now/application/ports';
+import type { CampusId } from '@root/modules/campus/domain/campus';
 import {
   CampusNowError,
   type CampusNotice,
   type CampusLive,
   type WaitSummary,
+  type NoticeCampus,
   type NoticeRequest,
 } from '@root/modules/campus-now/domain/campusNow';
 import type { CampusDelivery } from '@root/modules/notifications/application/NotificationSettings';
@@ -26,6 +29,7 @@ import {
   createTestQueryClient,
   renderWithProviders,
 } from '@root/test-utils/render';
+import { headerStore } from '@templates/Header';
 import { CampusNowPage } from '../CampusNow';
 
 const MINUTE = 60_000;
@@ -56,13 +60,26 @@ const lesson = (
   start_time_in_minutes: start,
   end_time_in_minutes: end,
 });
-const mockSchedule = {
-  data: [lesson('Cálculo II', 860, 960, 'Sala 6019 B')],
-};
+const AT_MARACANA = [lesson('Cálculo II', 860, 960, 'Sala 6019 B')];
+/** A FFP: o código da disciplina diz o campus, e a sala não diz o bloco. */
+const AT_SAO_GONCALO: AttendedClassesSchedule[] = AT_MARACANA.map(item => ({
+  ...item,
+  subject_id: 'FFP04-09757',
+  class: {
+    ...item.class,
+    id: 'FFP04-09757',
+    name: 'Educação, Artes e Ludicidade I',
+    uerjLocation: 'Sala 12',
+  },
+}));
+let mockSchedule = { data: AT_MARACANA };
+let mockHome: CampusId;
+let mockParams: Record<string, unknown> | undefined;
 
 function notice(partial: Partial<CampusNotice> = {}): CampusNotice {
   return {
     id: 'lift',
+    campus: 'maracana',
     kind: 'elevators',
     status: 'long_queue',
     place: { type: 'elevators' },
@@ -134,8 +151,8 @@ function services() {
   mockServer = {
     watch: jest.fn(),
     wait: jest.fn(),
-    list: jest.fn(async () => ({
-      notices: mockNotices,
+    list: jest.fn(async (campus: NoticeCampus) => ({
+      notices: mockNotices.filter(item => item.campus === campus),
       helpersToday: 214,
       you: YOU,
     })),
@@ -182,7 +199,7 @@ function services() {
     })),
     flag: jest.fn(async (_id: string) => undefined),
     seen: jest.fn(async (_ids: readonly string[]) => undefined),
-    you: jest.fn(async () => ({
+    you: jest.fn(async (_campus: NoticeCampus) => ({
       you: YOU,
       counts: {
         notices: 6,
@@ -194,7 +211,7 @@ function services() {
       week: { notices: 6, views: 312, thanks: 41 },
       today: [mockNotices[1]],
     })),
-    community: jest.fn(async (month: string) => ({
+    community: jest.fn(async (_campus: NoticeCampus, month: string) => ({
       week: {
         from: '2026-11-23',
         notices: 1240,
@@ -236,6 +253,11 @@ function services() {
       now: NOW,
     }),
     campusMap: new CampusMap(bundledCampusMap),
+    preferences: {
+      read: async (_scope: string, key: string) =>
+        key === 'campus' ? { campus: mockHome, declined: [] } : null,
+      write: async () => undefined,
+    },
     notifications: {
       settings: {
         subscribe: () => () => undefined,
@@ -258,9 +280,10 @@ jest.mock('@root/app/providers/AppServicesProvider', () => ({
 const mockNavigate = jest.fn();
 jest.mock('@react-navigation/native', () => {
   const ReactModule = jest.requireActual<typeof import('react')>('react');
+  const setParams = jest.fn();
   return {
-    useNavigation: () => ({ navigate: mockNavigate, setParams: jest.fn() }),
-    useRoute: () => ({ params: undefined }),
+    useNavigation: () => ({ navigate: mockNavigate, setParams }),
+    useRoute: () => ({ params: mockParams }),
     useIsFocused: () => true,
     useFocusEffect: (effect: () => void | (() => void)) =>
       ReactModule.useEffect(effect, [effect]),
@@ -297,6 +320,9 @@ const renderPage = () =>
 
 beforeEach(() => {
   mockNow = new Date(2026, 10, 23, 14, 10);
+  mockSchedule = { data: AT_MARACANA };
+  mockHome = 'maracana';
+  mockParams = undefined;
   mockNotifications = NOTIFICATIONS;
   mockAllow.mockReset().mockResolvedValue('notification');
   services();
@@ -399,6 +425,7 @@ it('reports in two taps with the place from the schedule', async () => {
   await user.press(screen.getByRole('button', { name: 'Sem luz' }));
   await waitFor(() =>
     expect(mockServer.report).toHaveBeenCalledWith({
+      campus: 'maracana',
       kind: 'power',
       status: 'no_power',
       place: { type: 'floor', block: 'B', floor: '6' },
@@ -423,6 +450,7 @@ it('picks the gate when the notice is about a gate, and another floor on request
   await user.press(screen.getByRole('button', { name: 'Avisar aqui' }));
   await waitFor(() =>
     expect(mockServer.report).toHaveBeenCalledWith({
+      campus: 'maracana',
       kind: 'access',
       status: 'gate_closed',
       place: { type: 'gate', gate: 'portao-sfx' },
@@ -441,6 +469,7 @@ it('picks the gate when the notice is about a gate, and another floor on request
   await user.press(screen.getByRole('button', { name: 'Wi-Fi fora' }));
   await waitFor(() =>
     expect(mockServer.report).toHaveBeenLastCalledWith({
+      campus: 'maracana',
       kind: 'internet',
       status: 'wifi_down',
       place: { type: 'floor', block: 'A', floor: '3' },
@@ -575,6 +604,7 @@ it('invites the class when nothing is going on, without opening anything by itse
 it('counts a "Valeu" on the own notice as a good moment, a moment later', async () => {
   const campus = mockServices.campusNow as CampusNow;
   await campus.report({
+    campus: 'maracana',
     kind: 'power',
     status: 'no_ac',
     place: { type: 'floor', block: 'B', floor: '6' },
@@ -650,6 +680,7 @@ it('shows the community summary and shares it as text', async () => {
   await user.press(screen.getByRole('tab', { name: /Outubro/ }));
   await waitFor(() =>
     expect(mockServer.community).toHaveBeenLastCalledWith(
+      'maracana',
       '2026-10',
       expect.anything(),
     ),
@@ -709,6 +740,7 @@ it('reports no queue in a single tap, preserves the previous confirmation and ca
   );
   expect(mockServer.report).toHaveBeenCalledTimes(1);
   expect(mockServer.report).toHaveBeenCalledWith({
+    campus: 'maracana',
     kind: 'ru',
     status: 'no_queue',
     place: { type: 'ru' },
@@ -924,4 +956,207 @@ it('names the gate and separates the expiration of a report from reopening', asy
   await waitFor(() =>
     expect(mockServer.answer).toHaveBeenCalledWith('gate', 'end'),
   );
+});
+
+describe('São Gonçalo', () => {
+  const at = 'sao-goncalo';
+  const FILTER = 'Avisos do campus: São Gonçalo. Mudar';
+  beforeEach(() => {
+    mockHome = at;
+    mockSchedule = { data: AT_SAO_GONCALO };
+    mockNotices = [
+      notice(),
+      notice({
+        id: 'ru-sg',
+        campus: at,
+        kind: 'ru',
+        status: 'short_queue',
+        place: { type: 'ru' },
+        confirmations: 4,
+        level: null,
+        lastConfirmedAt: NOW() - 9 * MINUTE,
+      }),
+      notice({
+        id: 'wifi-sg',
+        campus: at,
+        kind: 'internet',
+        status: 'wifi_down',
+        place: { type: 'block', block: 'A' },
+        confirmations: 2,
+        level: null,
+      }),
+    ];
+  });
+
+  it('opens on the campus of the student, with the bandejão and the list, and no map', async () => {
+    await renderPage();
+    expect(
+      await screen.findByRole('button', { name: FILTER }),
+    ).toBeOnTheScreen();
+    expect(await screen.findByText('Fila pequena')).toBeOnTheScreen();
+    expect(mockServer.list).toHaveBeenLastCalledWith(at, expect.anything());
+    expect(screen.getByText('4 pessoas confirmaram')).toBeOnTheScreen();
+    expect(
+      screen.getByText('Está lá agora? Avise em um toque.'),
+    ).toBeOnTheScreen();
+    // o cartão já diz o do bandejão: na lista, só os outros
+    expect(screen.getByText('Wi-Fi fora')).toBeOnTheScreen();
+    expect(screen.getByText('Bloco A')).toBeOnTheScreen();
+    expect(screen.queryByText('Fila pequena no bandejão')).toBeNull();
+    for (const label of [
+      /Mapa do campus/,
+      /Elevadores/,
+      /Alertas/,
+      /Ver espera/,
+      /Pedir atualização/,
+    ])
+      expect(screen.queryByLabelText(label)).toBeNull();
+  });
+
+  it('reports the bandejão in one tap, waits for a confirmation and undoes', async () => {
+    mockNotices = [];
+    await renderPage();
+    const user = userEvent.setup();
+    expect(await screen.findByText('Sem avisos recentes')).toBeOnTheScreen();
+    expect(screen.getByText('Está por lá? Conte o que viu.')).toBeOnTheScreen();
+    await user.press(screen.getByRole('button', { name: 'Bandejão, Fechado' }));
+    expect(mockServer.report).toHaveBeenCalledWith({
+      campus: at,
+      kind: 'ru',
+      status: 'closed',
+      place: { type: 'ru' },
+    });
+    expect(
+      await screen.findByText('Seu relato foi enviado.'),
+    ).toBeOnTheScreen();
+    expect(screen.getByText('Falta uma confirmação')).toBeOnTheScreen();
+    await user.press(screen.getByRole('button', { name: 'Desfazer' }));
+    await waitFor(() =>
+      expect(mockServer.answer).toHaveBeenCalledWith('novo', 'end'),
+    );
+  });
+
+  it('asks for the block, without elevators, gates or a floor', async () => {
+    await renderPage();
+    const user = userEvent.setup();
+    await user.press(await screen.findByRole('button', { name: 'Avisar' }));
+    await screen.findByText('O que está acontecendo?');
+    expect(screen.getByRole('button', { name: 'Bandejão' })).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: 'Elevadores' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Portões' })).toBeNull();
+    await user.press(screen.getByRole('button', { name: 'Banheiros' }));
+    expect(
+      await screen.findByText('Escolha o bloco ou o campus todo.'),
+    ).toBeOnTheScreen();
+    // sem lugar ainda, a situação leva à escolha
+    await user.press(screen.getByRole('button', { name: 'Sem água' }));
+    expect(await screen.findByText('Onde é?')).toBeOnTheScreen();
+    expect(screen.queryByText('Bloco D')).toBeNull();
+    await user.press(screen.getByRole('togglebutton', { name: 'Bloco B' }));
+    await user.press(screen.getByRole('button', { name: 'Avisar aqui' }));
+    await waitFor(() =>
+      expect(mockServer.report).toHaveBeenCalledWith({
+        campus: at,
+        kind: 'restroom',
+        status: 'no_water',
+        place: { type: 'block', block: 'B' },
+      }),
+    );
+    expect(await screen.findByText('Valeu por avisar!')).toBeOnTheScreen();
+    expect(
+      screen.getByText(/Seu aviso já está na lista como novo/),
+    ).toBeOnTheScreen();
+  });
+
+  it('has nothing to show on the map', async () => {
+    await renderPage();
+    const user = userEvent.setup();
+    await user.press(
+      await screen.findByRole('button', {
+        name: 'Mais sobre o aviso: Wi-Fi fora',
+      }),
+    );
+    expect(await screen.findByText('Bloco A, São Gonçalo')).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: 'Ver no Mapa' })).toBeNull();
+    await user.press(screen.getByRole('button', { name: 'Fechar' }));
+    // o mapa tem o bandejão do Maracanã, não o de São Gonçalo
+    await user.press(
+      screen.getByRole('button', { name: /^Bandejão, Fila.*Ver detalhes/ }),
+    );
+    expect(await screen.findByText('Bandejão, São Gonçalo')).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: 'Ver no Mapa' })).toBeNull();
+  });
+
+  it('opens "Comunidade" on the same campus', async () => {
+    await renderPage();
+    const user = userEvent.setup();
+    await user.press(await screen.findByRole('button', { name: /Comunidade/ }));
+    expect(
+      await screen.findByText('Esta semana em São Gonçalo'),
+    ).toBeOnTheScreen();
+    expect(mockServer.community).toHaveBeenLastCalledWith(
+      at,
+      '2026-11',
+      expect.anything(),
+    );
+  });
+
+  it('changes the campus of the notices with the filter', async () => {
+    await renderPage();
+    const user = userEvent.setup();
+    await user.press(await screen.findByRole('button', { name: FILTER }));
+    expect(await screen.findByText('Avisos de qual campus?')).toBeOnTheScreen();
+    await user.press(screen.getByRole('radio', { name: 'Maracanã' }));
+    expect(
+      await screen.findByLabelText('Mapa do campus com 1 aviso'),
+    ).toBeOnTheScreen();
+    expect(
+      screen.getByRole('button', {
+        name: 'Avisos do campus: Maracanã. Mudar',
+      }),
+    ).toBeOnTheScreen();
+    expect(screen.queryByText('Wi-Fi fora')).toBeNull();
+  });
+
+  it('offers the filter to whoever has a class there, and to nobody else', async () => {
+    mockHome = 'maracana';
+    mockSchedule = { data: [...AT_MARACANA, ...AT_SAO_GONCALO] };
+    const { unmount } = await renderPage();
+    expect(
+      await screen.findByRole('button', {
+        name: 'Avisos do campus: Maracanã. Mudar',
+      }),
+    ).toBeOnTheScreen();
+    await unmount();
+
+    mockSchedule = { data: AT_MARACANA };
+    await renderPage();
+    await screen.findByText('Avisos agora');
+    expect(screen.queryByLabelText(/Avisos do campus/)).toBeNull();
+  });
+
+  it('obeys the campus the Home page asked for', async () => {
+    mockParams = { campus: 'maracana' };
+    await renderPage();
+    expect(
+      await screen.findByLabelText('Mapa do campus com 1 aviso'),
+    ).toBeOnTheScreen();
+    expect(mockServer.list).not.toHaveBeenCalledWith(at, expect.anything());
+  });
+});
+
+it('does not open "Avisar" again on the way back from "Você ajudou"', async () => {
+  mockParams = { report: true };
+  await renderPage();
+  const user = userEvent.setup();
+  expect(await screen.findByText('O que está acontecendo?')).toBeOnTheScreen();
+  await user.press(screen.getByRole('button', { name: 'Cancelar' }));
+  await waitFor(() =>
+    expect(screen.queryByText('O que está acontecendo?')).toBeNull(),
+  );
+  await user.press(screen.getByRole('button', { name: /Você ajudou/ }));
+  expect(await screen.findByText('Nível 2 · Na área')).toBeOnTheScreen();
+  await act(() => headerStore.getSnapshot().onBack?.());
+  expect(await screen.findByText('Avisos agora')).toBeOnTheScreen();
+  expect(screen.queryByText('O que está acontecendo?')).toBeNull();
 });

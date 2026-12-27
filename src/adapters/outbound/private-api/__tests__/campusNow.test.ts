@@ -65,7 +65,7 @@ it('reads the notices, how many helped today and the points', async () => {
       you: YOU,
     },
   });
-  const list = await server.list();
+  const list = await server.list('maracana');
   expect(client.get).toHaveBeenCalledWith('/v2/campus-now?live=1', undefined);
   expect(list.helpersToday).toBe(214);
   expect(list.you).toEqual(YOU);
@@ -92,7 +92,7 @@ it('refuses an answer it cannot read', async () => {
     client.get.mockResolvedValueOnce({
       data: { notices: [broken], helpersToday: 1, you: YOU },
     });
-    await expect(server.list()).rejects.toEqual(
+    await expect(server.list('maracana')).rejects.toEqual(
       new AppError('SERVICE_UNAVAILABLE'),
     );
   }
@@ -116,6 +116,7 @@ it('sends a notice and reads the result with the points', async () => {
     },
   });
   const result = await server.report({
+    campus: 'maracana',
     kind: 'elevators',
     status: 'long_queue',
     place: { type: 'elevators' },
@@ -179,7 +180,7 @@ it('reads the student summary and the community of a month', async () => {
       today: [{ ...NOTICE, state: 'ended', mine: true, views: 37, thanks: 12 }],
     },
   });
-  const summary = await server.you();
+  const summary = await server.you('maracana');
   expect(summary.counts.answers).toBe(25);
   expect(summary.today[0].state).toBe('ended');
 
@@ -211,7 +212,7 @@ it('reads the student summary and the community of a month', async () => {
       },
     },
   });
-  const community = await server.community('2026-10');
+  const community = await server.community('maracana', '2026-10');
   expect(client.get).toHaveBeenLastCalledWith(
     '/v2/campus-now/community?month=2026-10',
     undefined,
@@ -241,7 +242,9 @@ it('turns the documented refusals into CampusNowError and the rest into AppError
     await expect(server.answer('n1', 'confirm')).rejects.toEqual(expected);
   }
   client.get.mockRejectedValueOnce(new AxiosError('offline', 'ERR_NETWORK'));
-  await expect(server.list()).rejects.toEqual(new AppError('NETWORK'));
+  await expect(server.list('maracana')).rejects.toEqual(
+    new AppError('NETWORK'),
+  );
 });
 
 describe('the iPhone push registration', () => {
@@ -318,7 +321,7 @@ it('keeps the last confirmation separate from the report and reads temporary req
       you: YOU,
     },
   });
-  const current = await server.list();
+  const current = await server.list('maracana');
   expect(current.live).toEqual(live);
   expect(current.notices[0]?.lastConfirmedAt).toBe(Date.parse(lastConfirmedAt));
   client.post.mockResolvedValueOnce({ data: live });
@@ -344,7 +347,7 @@ it('keeps the last confirmation separate from the report and reads temporary req
       you: YOU,
     },
   });
-  await expect(server.list()).rejects.toEqual(
+  await expect(server.list('maracana')).rejects.toEqual(
     new AppError('SERVICE_UNAVAILABLE'),
   );
 });
@@ -372,4 +375,108 @@ it('reads wait estimates separately and only sends a command, without a client d
   await expect(server.wait()).rejects.toEqual(
     new AppError('SERVICE_UNAVAILABLE'),
   );
+});
+
+describe('São Gonçalo', () => {
+  const BLOCK = {
+    ...NOTICE,
+    campus: 'sao-goncalo',
+    kind: 'internet',
+    status: 'wifi_down',
+    place: { type: 'block', block: 'A' },
+  };
+
+  it('has its own path, and the answers go by id on the common one', async () => {
+    const { client, server } = setup();
+    client.get.mockResolvedValueOnce({
+      data: {
+        notices: [
+          BLOCK,
+          { ...BLOCK, id: 'all', place: { type: 'campus' } },
+          // o que não existe lá não entra na lista
+          { ...NOTICE, id: 'lift', campus: 'sao-goncalo' },
+          { ...NOTICE, id: 'other', kind: 'ru', status: 'closed' },
+        ],
+        helpersToday: 4,
+        you: YOU,
+      },
+    });
+    const list = await server.list('sao-goncalo');
+    expect(client.get).toHaveBeenLastCalledWith(
+      '/v2/campus-now/sao-goncalo?live=1',
+      undefined,
+    );
+    expect(list.live).toBeUndefined();
+    expect(list.notices).toMatchObject([
+      { campus: 'sao-goncalo', place: { type: 'block', block: 'A' } },
+      { id: 'all', campus: 'sao-goncalo', place: { type: 'campus' } },
+    ]);
+
+    client.post.mockResolvedValueOnce({
+      data: {
+        notice: { ...BLOCK, mine: true },
+        merged: false,
+        replaced: null,
+        you: { ...YOU, earned: 10 },
+      },
+    });
+    await server.report({
+      campus: 'sao-goncalo',
+      kind: 'internet',
+      status: 'wifi_down',
+      place: { type: 'block', block: 'A' },
+    });
+    expect(client.post).toHaveBeenLastCalledWith(
+      '/v2/campus-now/sao-goncalo/notices',
+      {
+        kind: 'internet',
+        status: 'wifi_down',
+        place: { type: 'block', block: 'A' },
+      },
+    );
+
+    client.post.mockResolvedValueOnce({
+      data: { notice: BLOCK, you: { ...YOU, earned: 3 } },
+    });
+    await server.answer(BLOCK.id, 'confirm');
+    expect(client.post).toHaveBeenLastCalledWith(
+      `/v2/campus-now/notices/${BLOCK.id}/answer`,
+      { answer: 'confirm' },
+    );
+
+    client.get.mockRejectedValue(rejected(404, 'not_found'));
+    // um servidor de antes de São Gonçalo não conhece o caminho
+    await expect(server.list('sao-goncalo')).rejects.toEqual(
+      new AppError('SERVICE_UNAVAILABLE'),
+    );
+    await expect(server.you('sao-goncalo')).rejects.toEqual(
+      new AppError('SERVICE_UNAVAILABLE'),
+    );
+    expect(client.get).toHaveBeenLastCalledWith(
+      '/v2/campus-now/sao-goncalo/you?live=1',
+      undefined,
+    );
+    await expect(server.community('sao-goncalo', '2026-10')).rejects.toEqual(
+      new AppError('SERVICE_UNAVAILABLE'),
+    );
+    expect(client.get).toHaveBeenLastCalledWith(
+      '/v2/campus-now/sao-goncalo/community?month=2026-10',
+      undefined,
+    );
+  });
+
+  it('refuses a block or a campus it does not know', async () => {
+    const { client, server } = setup();
+    for (const broken of [
+      { ...BLOCK, place: { type: 'block', block: 'D' } },
+      { ...BLOCK, campus: 'resende' },
+    ]) {
+      client.get.mockResolvedValueOnce({
+        data: { notices: [broken], helpersToday: 1, you: YOU },
+      });
+      await expect(server.list('sao-goncalo')).rejects.toEqual(
+        new AppError('SERVICE_UNAVAILABLE'),
+      );
+    }
+  });
 });

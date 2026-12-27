@@ -159,9 +159,7 @@ function ContextCard({
               icon="location_on"
               size="xs"
               label="Mapa"
-              onPress={() =>
-                navigation.navigate('Mapa', mapTarget(notice.place))
-              }
+              onPress={() => navigation.navigate('Mapa', mapTarget(notice))}
             />
           ) : null}
         </Options>
@@ -306,7 +304,7 @@ function GateDetails({
         onClose={() => setOpened(false)}
         onMap={item => {
           setOpened(false);
-          navigation.navigate('Mapa', mapTarget(item.place));
+          navigation.navigate('Mapa', mapTarget(item));
         }}
       />
     </GateStatus>

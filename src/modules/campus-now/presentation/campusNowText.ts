@@ -8,6 +8,7 @@ import {
   type CampusNotice,
   type CampusProblem,
   type CommunitySummary,
+  type NoticeCampus,
   type NoticeFloor,
   type NoticeGate,
   type NoticeKind,
@@ -198,8 +199,8 @@ export function floorText(floor: NoticeFloor): string {
   return floor === 'T' || floor === 'SE' ? label.toLowerCase() : label;
 }
 
-/** "Hall dos elevadores, bloco C", "Bloco B, 6º andar", "Sala 6019, bloco B". */
-export function placeText(place: NoticePlace): string {
+/** Onde, na lista de um campus só: "Bloco B, 6º andar", "Bloco A". */
+export function whereText(place: NoticePlace): string {
   switch (place.type) {
     case 'elevators':
       return 'Hall dos elevadores, bloco C';
@@ -211,8 +212,30 @@ export function placeText(place: NoticePlace): string {
       return `Bloco ${place.block}, ${floorText(place.floor)}`;
     case 'room':
       return `Sala ${place.room}, bloco ${place.block}`;
+    case 'block':
+      return `Bloco ${place.block}`;
+    case 'campus':
+      return 'Campus todo';
   }
 }
+
+/**
+ * "Hall dos elevadores, bloco C", "Bloco B, 6º andar", "Sala 6019, bloco B".
+ * O campus só aparece quando não é o Maracanã: "Bloco A, São Gonçalo".
+ */
+export function placeText({
+  campus,
+  place,
+}: Pick<CampusNotice, 'campus' | 'place'>): string {
+  if (campus === 'maracana') return whereText(place);
+  return `${place.type === 'ru' ? 'Bandejão' : whereText(place)}, São Gonçalo`;
+}
+
+/** De onde o aviso sai: o mapa do Maracanã ou a lista de São Gonçalo. */
+export const boardText = (campus: NoticeCampus) =>
+  campus === 'maracana'
+    ? { on: 'no mapa', off: 'do mapa' }
+    : { on: 'na lista', off: 'da lista' };
 
 /** Um lugar curto, para o mapa e o aviso do celular. */
 export function shortPlaceText(place: NoticePlace): string {
@@ -227,13 +250,23 @@ export function shortPlaceText(place: NoticePlace): string {
       return `${place.block}, ${floorText(place.floor)}`;
     case 'room':
       return `Sala ${place.room} ${place.block}`;
+    case 'block':
+      return `Bloco ${place.block}`;
+    case 'campus':
+      return 'Campus todo';
   }
 }
 
-/** Para "Ver no Mapa": um lugar do atlas ou uma sala que o Mapa encontra. */
-export function mapTarget(
-  place: NoticePlace,
-): { place: string } | { location: string } {
+/**
+ * Para "Ver no Mapa": um lugar do atlas ou uma sala que o Mapa encontra. Só
+ * do Maracanã: o bandejão de São Gonçalo não é o do mapa.
+ */
+export function mapTarget({
+  campus,
+  place,
+}: Pick<CampusNotice, 'campus' | 'place'>):
+  { place: string } | { location: string } | undefined {
+  if (campus !== 'maracana') return undefined;
   switch (place.type) {
     case 'elevators':
       return { place: 'bloco-c' };
@@ -245,6 +278,8 @@ export function mapTarget(
       return { place: `bloco-${place.block.toLowerCase()}` };
     case 'room':
       return { location: `${place.room} ${place.block}` };
+    default:
+      return undefined;
   }
 }
 
@@ -277,6 +312,12 @@ export const colleagues = (count: number) =>
 
 const plural = (count: number, one: string, many: string) =>
   `${count.toLocaleString('pt-BR')} ${count === 1 ? one : many}`;
+
+/** Quem avisou e quem confirmou: "1 pessoa avisou", "6 pessoas avisaram". */
+export const reportedText = ({
+  confirmations,
+}: Pick<CampusNotice, 'confirmations'>) =>
+  plural(confirmations + 1, 'pessoa avisou', 'pessoas avisaram');
 
 /** Por que o aviso é do caminho do aluno, pela grade. */
 export function nearText(near: NearReason): string {
@@ -492,12 +533,14 @@ export function monthName(month: string): string {
 /** O resumo do mês em texto, pronto para o grupo do CA. */
 export function communityShareText(
   summary: CommunitySummary,
-  { current }: { current: boolean },
+  { current, campus = 'maracana' }: { current: boolean; campus?: NoticeCampus },
 ): string {
   const { month } = summary;
   const name = monthName(month.month);
+  const title =
+    campus === 'maracana' ? FEATURE_TITLE : `${FEATURE_TITLE}, São Gonçalo`;
   const lines = [
-    `Agora no campus · ${name}${current ? ', até hoje' : ''}`,
+    `${title} · ${name}${current ? ', até hoje' : ''}`,
     `${plural(month.weekdays, 'dia útil', 'dias úteis')} · ${plural(month.notices, 'aviso confirmado', 'avisos confirmados')} pelos alunos`,
     '',
     ...month.problems.map(problem => {
@@ -549,7 +592,7 @@ export function confirmedNotification(
   return notification(
     `campus-confirmed-${notice.id}`,
     'Seu aviso foi confirmado',
-    `${noticeTitle(notice)}: ${placeText(notice.place)}. Agora vale para todo mundo.`,
+    `${noticeTitle(notice)}: ${placeText(notice)}. Agora vale para todo mundo.`,
   );
 }
 

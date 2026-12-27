@@ -4,6 +4,7 @@ import {
   QueryClient,
 } from '@tanstack/react-query';
 import { createQueryClient } from '@root/app/queryClient';
+import { campusKeys } from '@root/modules/campus-now/presentation/queryKeys';
 import {
   createQueryAccountCache,
   LONG_CACHE_AGE,
@@ -259,18 +260,21 @@ it('keeps what changes little for the period with the encrypted cache', async ()
   ).toBe(MAX_CACHE_AGE);
 });
 
-it('restores only the same account’s campus list briefly, excluding personal alerts and measurements', async () => {
+it('restores only the same account’s campus lists briefly, excluding personal alerts and measurements', async () => {
   const first = setup();
-  const list = ['campus-now', 'a', 'list'];
+  const list = campusKeys.list('a', 'maracana');
+  const other = campusKeys.list('a', 'sao-goncalo');
   await first.cache.lifecycle.activate('a');
   first.client.setQueryData(list, {
     notices: ['info'],
     live: { watches: ['temporary'] },
   });
-  first.client.setQueryData(['campus-now', 'a', 'wait'], {
-    startedAt: 'timer',
+  first.client.setQueryData(other, { notices: ['there'] });
+  first.client.setQueryData(campusKeys.wait('a'), { startedAt: 'timer' });
+  first.client.setQueryData(campusKeys.you('a', 'maracana'), {
+    points: 'timer',
   });
-  first.client.setQueryData(['campus-now', 'b', 'list'], {
+  first.client.setQueryData(campusKeys.list('b', 'maracana'), {
     notices: ['other'],
   });
   await first.cache.flush();
@@ -279,6 +283,7 @@ it('restores only the same account’s campus list briefly, excluding personal a
   const second = setup(first.records);
   await second.cache.lifecycle.activate('a');
   expect(second.client.getQueryData(list)).toEqual({ notices: ['info'] });
+  expect(second.client.getQueryData(other)).toEqual({ notices: ['there'] });
   first.client.setQueryData(
     list,
     { notices: ['stale'] },

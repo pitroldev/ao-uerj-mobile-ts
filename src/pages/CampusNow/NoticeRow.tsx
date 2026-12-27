@@ -23,8 +23,8 @@ import {
   noticeHeading,
   GATE_TEXT,
   outcomeText,
-  placeText,
   stateText,
+  whereText,
 } from '@root/modules/campus-now/presentation/campusNowText';
 
 /** A linha inteira, com os botões embaixo e o fio no fim. */
@@ -116,7 +116,7 @@ export function NoticeRow({
   const place =
     notice.place.type === 'gate'
       ? GATE_TEXT[notice.place.gate].street
-      : placeText(notice.place);
+      : whereText(notice.place);
   // confirmado (e o do aluno) no azul do app; o novo, apagado até alguém confirmar
   const tone = notice.mine || notice.confirmed ? 'accent' : 'muted';
   const status = readOnly ? outcomeText(notice, now) : stateText(notice, now);

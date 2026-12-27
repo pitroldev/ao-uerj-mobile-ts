@@ -36,6 +36,12 @@ export const CAMPUS_INVITE: Invite = {
   text: 'No AO UERJ, quem está no campus avisa fila do bandejão, elevador parado e Wi-Fi fora. Quanto mais gente, mais avisos. É grátis, para Android e iPhone:',
 };
 
+/** O mesmo convite para São Gonçalo, que não tem elevador nem portão no app. */
+export const SAO_GONCALO_INVITE: Invite = {
+  source: 'campus',
+  text: 'No AO UERJ, quem está na FFP avisa fila do bandejão, falta de luz e Wi-Fi fora. Quanto mais gente, mais avisos. É grátis, para Android e iPhone:',
+};
+
 /** Da Companhia agora, sem o horário nem o local de encontro do aluno. */
 export const COMPANION_INVITE: Invite = {
   source: 'companhia',

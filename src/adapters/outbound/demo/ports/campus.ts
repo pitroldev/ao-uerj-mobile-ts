@@ -3,12 +3,14 @@ import {
   CampusNowError,
   ENDS_TO_CLOSE,
   floorsOf,
+  KINDS_BY_CAMPUS,
   monthOf,
   NOTICE_BLOCKS,
   NOTICE_GATES,
   placeKey,
   placeTypeOf,
   previousMonth,
+  SAO_GONCALO_BLOCKS,
   STATUSES_BY_KIND,
   type CampusNotice,
   type CampusInterest,
@@ -16,6 +18,7 @@ import {
   type CommunitySummary,
   type Earned,
   type NoticeAnswer,
+  type NoticeCampus,
   type NoticeKind,
   type NoticePlace,
   type NoticeRequest,
@@ -36,6 +39,7 @@ import {
   DEMO_HELPERS_TODAY,
   DEMO_NOTICE_SEEDS,
   DEMO_PROBLEMS,
+  DEMO_SAO_GONCALO_PROBLEMS,
   DEMO_WEEK,
   type DemoNoticeSeed,
 } from '../data/campus';
@@ -81,6 +85,7 @@ const CROWD = {
 
 type Notice = {
   id: string;
+  campus: NoticeCampus;
   kind: NoticeKind;
   status: NoticeStatus;
   place: NoticePlace;
@@ -157,33 +162,48 @@ const invalid = () => new AppError('INVALID_INPUT');
 const badPlace = () => new CampusNowError('place');
 
 /** Confere o pedido como o servidor (checkNotice) e devolve o lugar limpo. */
-function checkNotice({ kind, status, place }: NoticeRequest): NoticeRequest {
-  if (!STATUSES_BY_KIND[kind]?.includes(status)) throw invalid();
-  if (place.type !== placeTypeOf(kind, status)) throw badPlace();
+function checkNotice({
+  campus,
+  kind,
+  status,
+  place,
+}: NoticeRequest): NoticeRequest {
+  if (
+    !KINDS_BY_CAMPUS[campus].includes(kind) ||
+    !STATUSES_BY_KIND[kind].includes(status)
+  )
+    throw invalid();
+  const checked = (where: NoticePlace) => ({
+    campus,
+    kind,
+    status,
+    place: where,
+  });
+  const type = placeTypeOf(kind, status, campus);
+  if (type === 'block' && place.type === 'campus')
+    return checked({ type: 'campus' });
+  if (place.type !== type) throw badPlace();
   switch (place.type) {
     case 'elevators':
     case 'ru':
-      return { kind, status, place: { type: place.type } };
+    case 'campus':
+      return checked({ type: place.type });
+    case 'block':
+      if (!SAO_GONCALO_BLOCKS.includes(place.block)) throw badPlace();
+      return checked({ type: 'block', block: place.block });
     case 'gate':
       if (!NOTICE_GATES.includes(place.gate)) throw badPlace();
-      return { kind, status, place: { type: 'gate', gate: place.gate } };
+      return checked({ type: 'gate', gate: place.gate });
     case 'floor':
     case 'room': {
-      if (!NOTICE_BLOCKS.includes(place.block)) throw badPlace();
-      if (!floorsOf(place.block).includes(place.floor)) throw badPlace();
+      const { block, floor } = place;
+      if (!NOTICE_BLOCKS.includes(block)) throw badPlace();
+      if (!floorsOf(block).includes(floor)) throw badPlace();
       if (place.type === 'floor')
-        return {
-          kind,
-          status,
-          place: { type: 'floor', block: place.block, floor: place.floor },
-        };
+        return checked({ type: 'floor', block, floor });
       const room = place.room.trim().toUpperCase();
       if (!ROOM.test(room)) throw badPlace();
-      return {
-        kind,
-        status,
-        place: { type: 'room', block: place.block, floor: place.floor, room },
-      };
+      return checked({ type: 'room', block, floor, room });
     }
   }
 }
@@ -208,6 +228,7 @@ export function createDemoCampus(clock: DemoClock): CampusNowServerPort {
   ): Notice {
     return {
       id: nextId(),
+      campus: request.campus,
       kind: request.kind,
       status: request.status,
       place: request.place,
@@ -328,6 +349,7 @@ export function createDemoCampus(clock: DemoClock): CampusNowServerPort {
     const answer = answers.get(notice.id);
     return {
       id: notice.id,
+      campus: notice.campus,
       kind: notice.kind,
       status: notice.status,
       place: notice.place,
@@ -390,6 +412,7 @@ export function createDemoCampus(clock: DemoClock): CampusNowServerPort {
     if (latest.kind !== 'ru' && latest.kind !== 'elevators') return;
     for (const other of notices.values()) {
       if (
+        other.campus === latest.campus &&
         other.kind === latest.kind &&
         other.status !== latest.status &&
         earlier(other, latest) < 0 &&
@@ -404,6 +427,7 @@ export function createDemoCampus(clock: DemoClock): CampusNowServerPort {
     const key = placeKey(checked.place);
     const same = [...notices.values()].filter(
       notice =>
+        notice.campus === checked.campus &&
         notice.kind === checked.kind &&
         notice.placeKey === key &&
         isActive(notice, now),
@@ -518,7 +542,7 @@ export function createDemoCampus(clock: DemoClock): CampusNowServerPort {
         notice.createdAt >= weekStart(now).getTime(),
     );
 
-  function summary(now: number): YouSummary {
+  function summary(campus: NoticeCampus, now: number): YouSummary {
     const week = mineThisWeek(now);
     const todayKey = dayOf(new Date(now));
     return {
@@ -540,19 +564,29 @@ export function createDemoCampus(clock: DemoClock): CampusNowServerPort {
       today: [...notices.values()]
         .filter(
           notice =>
-            notice.mine && dayOf(new Date(notice.createdAt)) === todayKey,
+            notice.mine &&
+            notice.campus === campus &&
+            dayOf(new Date(notice.createdAt)) === todayKey,
         )
         .sort((a, b) => earlier(b, a))
         .map(notice => view(notice, now)),
     };
   }
 
-  function community(month: string, now: number): CommunitySummary {
+  function community(
+    campus: NoticeCampus,
+    month: string,
+    now: number,
+  ): CommunitySummary {
     const current = monthOf(new Date(now));
     if (month !== current && month !== previousMonth(current)) throw invalid();
     const weekdays = weekdaysOf(month, now);
     // os problemas crescem com o mês: no começo, poucos dias e poucos avisos
-    const problems = DEMO_PROBLEMS[month === current ? 'current' : 'previous']
+    const seeds =
+      campus === 'maracana'
+        ? DEMO_PROBLEMS[month === current ? 'current' : 'previous']
+        : DEMO_SAO_GONCALO_PROBLEMS;
+    const problems = seeds
       .map(({ share, ...problem }) => {
         const days = Math.min(
           weekdays,
@@ -568,17 +602,18 @@ export function createDemoCampus(clock: DemoClock): CampusNowServerPort {
         };
       })
       .filter(() => weekdays > 0);
-    const week = mineThisWeek(now);
-    const answered = [...answers.values()].filter(item => item.answer).length;
+    const base = DEMO_CAMPUS_WEEK[campus];
+    const week = mineThisWeek(now).filter(item => item.campus === campus);
+    const answered = [...answers].filter(
+      ([id, item]) => item.answer && notices.get(id)?.campus === campus,
+    ).length;
     return {
       week: {
         from: dayOf(weekStart(now)),
-        notices: DEMO_CAMPUS_WEEK.notices + week.length,
-        answers: DEMO_CAMPUS_WEEK.answers + answered,
-        views:
-          DEMO_CAMPUS_WEEK.views +
-          week.reduce((sum, item) => sum + item.views, 0),
-        minutesToEnd: DEMO_CAMPUS_WEEK.minutesToEnd,
+        notices: base.notices + week.length,
+        answers: base.answers + answered,
+        views: base.views + week.reduce((sum, item) => sum + item.views, 0),
+        minutesToEnd: base.minutesToEnd,
       },
       month: {
         month,
@@ -612,7 +647,7 @@ export function createDemoCampus(clock: DemoClock): CampusNowServerPort {
               ? 'no_queue'
               : 'short_queue';
         result = plan(
-          { kind: 'ru', status, place: { type: 'ru' } },
+          { campus: 'maracana', kind: 'ru', status, place: { type: 'ru' } },
           { mine: false, level: 2, at: now - 1000 },
         );
         result.confirmations = 2;
@@ -640,6 +675,7 @@ export function createDemoCampus(clock: DemoClock): CampusNowServerPort {
     const pending = watches.get('ru');
     const known = [...notices.values()].some(
       n =>
+        n.campus === 'maracana' &&
         n.kind === 'ru' &&
         isActive(n, now) &&
         (n.confirmations > 0 || n.trusted),
@@ -737,15 +773,15 @@ export function createDemoCampus(clock: DemoClock): CampusNowServerPort {
           history: history.flat(),
         };
       }, options?.signal),
-    list: options =>
+    list: (campus, options) =>
       act(now => {
-        const activity = live(now);
+        const activity = campus === 'maracana' ? live(now) : undefined;
         const helped =
           today.day === dayOf(new Date(now)) &&
           today.notices + today.answers + today.thanks > 0;
         return {
           notices: [...notices.values()]
-            .filter(notice => isActive(notice, now))
+            .filter(notice => notice.campus === campus && isActive(notice, now))
             .sort((a, b) => earlier(b, a))
             .map(notice => view(notice, now)),
           live: activity,
@@ -758,9 +794,9 @@ export function createDemoCampus(clock: DemoClock): CampusNowServerPort {
     thank: id => act(now => thank(id, now)),
     flag: id => act(now => flag(id, now)),
     seen: ids => act(() => seen(ids)),
-    you: options => act(now => summary(now), options?.signal),
-    community: (month, options) =>
-      act(now => community(month, now), options?.signal),
+    you: (campus, options) => act(now => summary(campus, now), options?.signal),
+    community: (campus, month, options) =>
+      act(now => community(campus, month, now), options?.signal),
   };
 }
 

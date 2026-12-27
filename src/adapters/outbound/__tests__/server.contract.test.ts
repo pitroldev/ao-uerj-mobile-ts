@@ -610,6 +610,7 @@ describe('the student session (/aouerj/v2)', () => {
     // o subsolo só existe no bloco F
     await expect(
       renata.report({
+        campus: 'maracana',
         kind: 'power',
         status: 'no_power',
         place: { type: 'floor', block: 'A', floor: 'SE' },
@@ -617,6 +618,7 @@ describe('the student session (/aouerj/v2)', () => {
     ).rejects.toEqual(new CampusNowError('place'));
 
     const reported = await renata.report({
+      campus: 'maracana',
       kind: 'elevators',
       status: 'long_queue',
       place: { type: 'elevators' },
@@ -638,7 +640,7 @@ describe('the student session (/aouerj/v2)', () => {
     const { id } = reported.notice;
     expect(reported.notice.expiresAt).toBeGreaterThan(Date.now());
 
-    const listed = await marina.list();
+    const listed = await marina.list('maracana');
     expect(listed.notices).toEqual([
       expect.objectContaining({ id, mine: false, answer: null, views: null }),
     ]);
@@ -660,6 +662,7 @@ describe('the student session (/aouerj/v2)', () => {
     // o mesmo aviso de novo vira a confirmação que já existe
     await expect(
       renata.report({
+        campus: 'maracana',
         kind: 'elevators',
         status: 'long_queue',
         place: { type: 'elevators' },
@@ -670,7 +673,7 @@ describe('the student session (/aouerj/v2)', () => {
     await marina.seen([id]);
     await expect(marina.flag(id)).resolves.toBeUndefined();
 
-    const you = await renata.you();
+    const you = await renata.you('maracana');
     // 10 do aviso, 5 da confirmação e 1 do "Valeu"
     expect(you.you.points).toBe(16);
     expect(you.counts).toMatchObject({
@@ -686,7 +689,7 @@ describe('the student session (/aouerj/v2)', () => {
     // "Já resolveu": quem avisou encerra na hora, e o aviso sai da lista
     const ended = await renata.answer(id, 'end');
     expect(ended.notice.state).toBe('ended');
-    expect((await marina.list()).notices).toEqual([]);
+    expect((await marina.list('maracana')).notices).toEqual([]);
     await expect(marina.answer(id, 'end')).rejects.toEqual(
       new CampusNowError('gone'),
     );
@@ -697,12 +700,93 @@ describe('the student session (/aouerj/v2)', () => {
       year: 'numeric',
       month: '2-digit',
     }).format(new Date());
-    const community = await marina.community(month);
+    const community = await marina.community('maracana', month);
     expect(community.month.month).toBe(month);
     expect(community.week.notices).toBeGreaterThanOrEqual(1);
-    await expect(marina.community('2000-01')).rejects.toEqual(
+    await expect(marina.community('maracana', '2000-01')).rejects.toEqual(
       new AppError('INVALID_INPUT'),
     );
+  });
+
+  it('keeps the notices of São Gonçalo in their own list, by block', async () => {
+    const campus = (matricula: string, name: string) =>
+      createCampusNowServer(studentSession(matricula, name).student);
+    const renata = campus('209900000013', 'RENATA ALVES');
+    const marina = campus('209900000014', 'MARINA COSTA');
+    const at = 'sao-goncalo';
+
+    // lá não há elevador, e o app só conhece os blocos A, B e C
+    await expect(
+      renata.report({
+        campus: at,
+        kind: 'elevators',
+        status: 'stopped',
+        place: { type: 'elevators' },
+      }),
+    ).rejects.toEqual(new AppError('INVALID_INPUT'));
+    for (const place of [
+      { type: 'block', block: 'D' },
+      { type: 'floor', block: 'A', floor: '2' },
+    ] as const)
+      await expect(
+        renata.report({
+          campus: at,
+          kind: 'internet',
+          status: 'wifi_down',
+          place,
+        }),
+      ).rejects.toBeInstanceOf(Error);
+
+    const wifi = await renata.report({
+      campus: at,
+      kind: 'internet',
+      status: 'wifi_down',
+      place: { type: 'block', block: 'A' },
+    });
+    expect(wifi.notice).toMatchObject({
+      campus: at,
+      place: { type: 'block', block: 'A' },
+      mine: true,
+    });
+    const closed = await renata.report({
+      campus: at,
+      kind: 'ru',
+      status: 'closed',
+      place: { type: 'ru' },
+    });
+    const water = await renata.report({
+      campus: at,
+      kind: 'restroom',
+      status: 'no_water',
+      place: { type: 'campus' },
+    });
+    expect(water.notice.place).toEqual({ type: 'campus' });
+
+    const there = await marina.list(at);
+    expect(there.live).toBeUndefined();
+    expect(new Set(there.notices.map(notice => notice.id))).toEqual(
+      new Set([wifi, closed, water].map(result => result.notice.id)),
+    );
+    const here = await marina.list('maracana');
+    expect(here.notices.filter(notice => notice.campus === at)).toEqual([]);
+
+    // a resposta e o "Já resolveu" vão pelo id, no caminho comum
+    const confirmed = await marina.answer(closed.notice.id, 'confirm');
+    expect(confirmed.notice).toMatchObject({ campus: at, confirmed: true });
+    const you = await renata.you(at);
+    expect(you.today).toHaveLength(3);
+    expect((await renata.you('maracana')).today).toEqual([]);
+    for (const { notice } of [wifi, closed, water])
+      await renata.answer(notice.id, 'end');
+    expect((await marina.list(at)).notices).toEqual([]);
+
+    const month = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'America/Sao_Paulo',
+      year: 'numeric',
+      month: '2-digit',
+    }).format(new Date());
+    const community = await marina.community(at, month);
+    expect(community.week.notices).toBe(3);
   });
 
   it('runs a seat alert end to end with two students: one waits, the other reads the page', async () => {

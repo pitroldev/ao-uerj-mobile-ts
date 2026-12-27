@@ -201,7 +201,7 @@ export function AlertsView({
                     <Copy>
                       <Text weight="semibold">{noticeTitle(n)}</Text>
                       <Text tone="muted" variant="meta">
-                        {placeText(n.place)}
+                        {placeText(n)}
                       </Text>
                     </Copy>
                   </Line>

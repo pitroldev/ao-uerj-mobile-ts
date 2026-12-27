@@ -8,6 +8,15 @@
  * avisou; os pontos e o nível valem na conta, sem placar entre alunos.
  */
 
+import type { CampusId } from '@root/modules/campus/domain/campus';
+
+/** Os campi com avisos: o Maracanã e São Gonçalo (a FFP). */
+export const NOTICE_CAMPUSES = ['maracana', 'sao-goncalo'] as const;
+export type NoticeCampus = (typeof NOTICE_CAMPUSES)[number];
+
+export const hasNotices = (campus: CampusId | null): campus is NoticeCampus =>
+  NOTICE_CAMPUSES.includes(campus as NoticeCampus);
+
 export type NoticeKind =
   'elevators' | 'ru' | 'power' | 'internet' | 'restroom' | 'access';
 
@@ -44,7 +53,10 @@ export type NoticePlace =
   | { type: 'ru' }
   | { type: 'gate'; gate: NoticeGate }
   | { type: 'floor'; block: NoticeBlock; floor: NoticeFloor }
-  | { type: 'room'; block: NoticeBlock; floor: NoticeFloor; room: string };
+  | { type: 'room'; block: NoticeBlock; floor: NoticeFloor; room: string }
+  /** Só em São Gonçalo. */
+  | { type: 'block'; block: NoticeBlock }
+  | { type: 'campus' };
 
 export type PlaceType = NoticePlace['type'];
 
@@ -57,6 +69,14 @@ export const NOTICE_KINDS: readonly NoticeKind[] = [
   'restroom',
   'access',
 ];
+
+/** O que se avisa em cada campus. Em São Gonçalo, sem elevador nem portão. */
+export const KINDS_BY_CAMPUS: Readonly<
+  Record<NoticeCampus, readonly NoticeKind[]>
+> = {
+  maracana: NOTICE_KINDS,
+  'sao-goncalo': ['ru', 'power', 'internet', 'restroom'],
+};
 
 /** As situações de cada tipo, na ordem dos botões. */
 export const STATUSES_BY_KIND: Readonly<
@@ -90,6 +110,9 @@ export const NOTICE_BLOCKS: readonly NoticeBlock[] = [
   'F',
 ];
 
+/** Os blocos da FFP. O app não tem a planta dos andares, só dos blocos. */
+export const SAO_GONCALO_BLOCKS: readonly NoticeBlock[] = ['A', 'B', 'C'];
+
 /** Os portões do atlas do Mapa, na ordem dos números (1, 3, 4, 5, 6, 7). */
 export const NOTICE_GATES: readonly NoticeGate[] = [
   'portao-metro',
@@ -109,10 +132,15 @@ export function floorsOf(block: NoticeBlock): NoticeFloor[] {
   ];
 }
 
-/** O tipo de lugar que cada situação pede. */
-export function placeTypeOf(kind: NoticeKind, status: NoticeStatus): PlaceType {
-  if (kind === 'elevators') return 'elevators';
+/** O tipo de lugar que cada situação pede (em São Gonçalo, o bloco ou `campus`). */
+export function placeTypeOf(
+  kind: NoticeKind,
+  status: NoticeStatus,
+  campus: NoticeCampus = 'maracana',
+): PlaceType {
   if (kind === 'ru') return 'ru';
+  if (campus === 'sao-goncalo') return 'block';
+  if (kind === 'elevators') return 'elevators';
   if (kind === 'access') {
     if (status === 'gate_closed') return 'gate';
     if (status === 'room_locked') return 'room';
@@ -120,12 +148,15 @@ export function placeTypeOf(kind: NoticeKind, status: NoticeStatus): PlaceType {
   return 'floor';
 }
 
-/** O mesmo lugar para o servidor: dois avisos iguais aqui viram um só. */
+/** O mesmo lugar do mesmo campus: dois avisos iguais aqui viram um só. */
 export function placeKey(place: NoticePlace): string {
   switch (place.type) {
     case 'elevators':
     case 'ru':
+    case 'campus':
       return place.type;
+    case 'block':
+      return `block:${place.block}`;
     case 'gate':
       return `gate:${place.gate}`;
     case 'floor':
@@ -141,6 +172,7 @@ export type NoticeAnswer = 'confirm' | 'end';
 /** Um aviso, como quem pergunta o vê. Horários em ms desde 1970. */
 export type CampusNotice = {
   id: string;
+  campus: NoticeCampus;
   kind: NoticeKind;
   status: NoticeStatus;
   place: NoticePlace;
@@ -209,6 +241,7 @@ export type NoticeList = {
 };
 
 export type NoticeRequest = {
+  campus: NoticeCampus;
   kind: NoticeKind;
   status: NoticeStatus;
   place: NoticePlace;

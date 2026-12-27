@@ -18,14 +18,16 @@ import {
 import {
   floorsOf,
   isLive,
+  KINDS_BY_CAMPUS,
   NOTICE_BLOCKS,
   NOTICE_GATES,
-  NOTICE_KINDS,
   placeKey,
   placeTypeOf,
+  SAO_GONCALO_BLOCKS,
   STATUSES_BY_KIND,
   type CampusNotice,
   type NoticeBlock,
+  type NoticeCampus,
   type NoticeKind,
   type NoticePlace,
   type NoticeRequest,
@@ -37,8 +39,10 @@ import {
   suggestedPlace,
   type ClassSpot,
 } from '@root/modules/campus-now/domain/nearby';
+import { statusesFor } from '@root/modules/campus-now/domain/live';
 import { pointsToNext } from '@root/modules/campus-now/domain/progress';
 import {
+  boardText,
   campusNowErrorMessage,
   floorText,
   GATE_TEXT,
@@ -49,6 +53,7 @@ import {
   optionText,
   placeText,
   pointsText,
+  whereText,
 } from '@root/modules/campus-now/presentation/campusNowText';
 
 const Lead = styled(Text)`
@@ -187,18 +192,20 @@ type Step =
       before: number | null;
     };
 
-/** Um andar escolhido à mão, ou o portão. */
+/** Um andar escolhido à mão, o portão ou, em São Gonçalo, o bloco. */
 type Chosen = Partial<Record<PlaceType, NoticePlace>>;
 
 /** Por que o lugar veio assim. */
 function whyText(
+  campus: NoticeCampus,
   place: NoticePlace,
   spot: ClassSpot | undefined,
   chosen: boolean,
-): string {
+): string | null {
   if (place.type === 'elevators')
     return 'Os 10 elevadores do Pavilhão ficam todos no hall do bloco C.';
-  if (place.type === 'ru') return 'O bandejão fica no Centro Cultural.';
+  if (place.type === 'ru')
+    return campus === 'maracana' ? 'O bandejão fica no Centro Cultural.' : null;
   if (chosen || !spot) return 'Escolhido por você.';
   return spot.live
     ? `Pela sua grade: sua aula de agora, na Sala ${spot.room} ${spot.block}.`
@@ -207,6 +214,7 @@ function whyText(
 
 type Props = {
   visible: boolean;
+  campus: NoticeCampus;
   live?: boolean;
   onClose: () => void;
   spots: readonly ClassSpot[];
@@ -223,12 +231,15 @@ type Props = {
 /**
  * Avisar em dois toques: o que é e como está. O lugar já vem da grade (a
  * aula de agora ou a próxima) e só muda se o aluno quiser; elevador é
- * sempre o hall do C, e o bandejão, o RU. Se alguém já avisou a mesma coisa
- * no mesmo lugar, a situação aparece marcada e o toque vira a confirmação.
+ * sempre o hall do C, e o bandejão, o RU. Em São Gonçalo, o app não sabe a
+ * sala: quem avisa escolhe o bloco ou o campus todo. Se alguém já avisou a
+ * mesma coisa no mesmo lugar, a situação aparece marcada e o toque vira a
+ * confirmação.
  */
 export function ReportSheet({
   visible,
-  live,
+  campus,
+  live = false,
   onClose,
   spots,
   notices,
@@ -241,14 +252,17 @@ export function ReportSheet({
   const [chosen, setChosen] = useState<Chosen>({});
   const [sending, setSending] = useState<NoticeStatus | null>(null);
   const spot = spots[0];
+  const board = boardText(campus);
+  const typeOf = (kind: NoticeKind, status: NoticeStatus) =>
+    placeTypeOf(kind, status, campus);
 
   const placeFor = (
     kind: NoticeKind,
     status: NoticeStatus,
   ): NoticePlace | null =>
-    chosen[placeTypeOf(kind, status)] ?? suggestedPlace(kind, status, spots);
+    chosen[typeOf(kind, status)] ?? suggestedPlace(kind, status, spots);
 
-  const existing = (request: NoticeRequest) =>
+  const existing = (request: Omit<NoticeRequest, 'campus'>) =>
     notices.find(
       notice =>
         isLive(notice, now) &&
@@ -264,13 +278,13 @@ export function ReportSheet({
         name: 'place',
         kind,
         status,
-        type: placeTypeOf(kind, status),
+        type: typeOf(kind, status),
       });
       return;
     }
     setSending(status);
     try {
-      const result = await onReport({ kind, status, place });
+      const result = await onReport({ campus, kind, status, place });
       setStep({ name: 'done', result, before: result.before });
     } catch (error) {
       snackbar.error(campusNowErrorMessage(error));
@@ -309,61 +323,61 @@ export function ReportSheet({
             : 'Escolha o tipo. A seguir, confirme a situação e o local.'}
         </Lead>
         <Grid>
-          {NOTICE_KINDS.filter(
-            kind => kind === 'ru' || kind === 'elevators',
-          ).map(kind => (
-            <Tile
-              key={kind}
-              onPress={() => setStep({ name: 'status', kind })}
-              accessibilityRole="button"
-              accessibilityLabel={KIND_TEXT[kind].label}
-              style={({ pressed }) =>
-                pressed
-                  ? {
-                      backgroundColor: theme.colors.accentSoft,
-                      borderColor: theme.colors.accentLine,
-                    }
-                  : undefined
-              }
-            >
-              <Icon
-                name={KIND_TEXT[kind].icon}
-                size={theme.sizes.icon.empty}
-                color={theme.colors.accent}
-              />
-              <Text weight="semibold" align="center">
-                {KIND_TEXT[kind].label}
-              </Text>
-            </Tile>
-          ))}
+          {KINDS_BY_CAMPUS[campus]
+            .filter(kind => kind === 'ru' || kind === 'elevators')
+            .map(kind => (
+              <Tile
+                key={kind}
+                onPress={() => setStep({ name: 'status', kind })}
+                accessibilityRole="button"
+                accessibilityLabel={KIND_TEXT[kind].label}
+                style={({ pressed }) =>
+                  pressed
+                    ? {
+                        backgroundColor: theme.colors.accentSoft,
+                        borderColor: theme.colors.accentLine,
+                      }
+                    : undefined
+                }
+              >
+                <Icon
+                  name={KIND_TEXT[kind].icon}
+                  size={theme.sizes.icon.empty}
+                  color={theme.colors.accent}
+                />
+                <Text weight="semibold" align="center">
+                  {KIND_TEXT[kind].label}
+                </Text>
+              </Tile>
+            ))}
         </Grid>
         <Gap />
         <List>
-          {NOTICE_KINDS.filter(
-            kind => kind !== 'ru' && kind !== 'elevators',
-          ).map(kind => (
-            <ListRow
-              key={kind}
-              leadingIcon={KIND_TEXT[kind].icon}
-              title={KIND_TEXT[kind].label}
-              subtitle={STATUSES_BY_KIND[kind]
-                .map(status => optionText(kind, status))
-                .join(' · ')}
-              chevron
-              accessibilityRole="button"
-              accessibilityLabel={KIND_TEXT[kind].label}
-              onPress={() =>
-                kind === 'access'
-                  ? setStep({
-                      name: 'place',
-                      kind,
-                      status: 'gate_closed',
-                      type: 'gate',
-                    })
-                  : setStep({ name: 'status', kind })
-              }
-            />
-          ))}
+          {KINDS_BY_CAMPUS[campus]
+            .filter(kind => kind !== 'ru' && kind !== 'elevators')
+            .map(kind => (
+              <ListRow
+                key={kind}
+                leadingIcon={KIND_TEXT[kind].icon}
+                title={KIND_TEXT[kind].label}
+                subtitle={STATUSES_BY_KIND[kind]
+                  .map(status => optionText(kind, status))
+                  .join(' · ')}
+                chevron
+                accessibilityRole="button"
+                accessibilityLabel={KIND_TEXT[kind].label}
+                onPress={() =>
+                  kind === 'access'
+                    ? setStep({
+                        name: 'place',
+                        kind,
+                        status: 'gate_closed',
+                        type: 'gate',
+                      })
+                    : setStep({ name: 'status', kind })
+                }
+              />
+            ))}
         </List>
         <Help variant="meta" tone="muted">
           Seu aviso aparece como novo até mais alguém confirmar. Do nível 3 em
@@ -374,14 +388,13 @@ export function ReportSheet({
     footer = <Button variant="outline" label="Cancelar" onPress={onClose} />;
   } else if (step.name === 'status') {
     const { kind } = step;
-    const statuses = STATUSES_BY_KIND[kind].filter(
-      status => live || status !== 'no_queue',
-    );
-    const types = [
-      ...new Set(statuses.map(status => placeTypeOf(kind, status))),
-    ];
+    const statuses = statusesFor(kind, { campus, live });
+    const types = [...new Set(statuses.map(status => typeOf(kind, status)))];
     const shared = types.length === 1 ? types[0] : null;
     const sharedPlace = shared ? placeFor(kind, statuses[0]) : null;
+    const why = sharedPlace
+      ? whyText(campus, sharedPlace, spot, Boolean(shared && chosen[shared]))
+      : null;
     meta = `Passo 2 de 2 · ${KIND_TEXT[kind].label}`;
     body = (
       <>
@@ -451,12 +464,15 @@ export function ReportSheet({
             />
             <WhereBody>
               <Text weight="semibold">
-                {sharedPlace ? placeText(sharedPlace) : 'Falta o lugar'}
+                {sharedPlace
+                  ? placeText({ campus, place: sharedPlace })
+                  : 'Falta o lugar'}
               </Text>
               <Text variant="meta" tone="muted">
-                {sharedPlace
-                  ? whyText(sharedPlace, spot, Boolean(chosen[shared]))
-                  : 'Sem aula por perto agora: escolha o bloco e o andar.'}
+                {why ??
+                  (shared === 'block'
+                    ? 'Escolha o bloco ou o campus todo.'
+                    : 'Sem aula por perto agora: escolha o bloco e o andar.')}
               </Text>
               <WhereAction>
                 <Button
@@ -479,10 +495,14 @@ export function ReportSheet({
               color={theme.colors.accent}
             />
             <WhereBody>
-              <Text weight="semibold">{placeText(sharedPlace)}</Text>
-              <Text variant="meta" tone="muted">
-                {whyText(sharedPlace, spot, false)}
+              <Text weight="semibold">
+                {placeText({ campus, place: sharedPlace })}
               </Text>
+              {why ? (
+                <Text variant="meta" tone="muted">
+                  {why}
+                </Text>
+              ) : null}
             </WhereBody>
           </Where>
         ) : (
@@ -506,7 +526,12 @@ export function ReportSheet({
       />
     );
   } else if (step.name === 'place') {
-    title = step.type === 'gate' ? 'Qual portão?' : 'Outro lugar';
+    title =
+      step.type === 'gate'
+        ? 'Qual portão?'
+        : step.type === 'block'
+          ? 'Onde é?'
+          : 'Outro lugar';
     body = (
       <PlacePicker
         key={`${step.kind}-${step.type}`}
@@ -518,7 +543,7 @@ export function ReportSheet({
             : suggestedPlace(
                 step.kind,
                 STATUSES_BY_KIND[step.kind].find(
-                  status => placeTypeOf(step.kind, status) === step.type,
+                  status => typeOf(step.kind, status) === step.type,
                 ) ?? STATUSES_BY_KIND[step.kind][0],
                 spots,
               ))
@@ -532,7 +557,7 @@ export function ReportSheet({
             const status = step.status;
             const kind = step.kind;
             setSending(status);
-            onReport({ kind, status, place })
+            onReport({ campus, kind, status, place })
               .then(result =>
                 setStep({ name: 'done', result, before: result.before }),
               )
@@ -565,12 +590,14 @@ export function ReportSheet({
         <Centered tone="muted" align="center">
           {merged
             ? notice.mine
-              ? 'Você já tinha avisado isso: o aviso continua no mapa.'
+              ? `Você já tinha avisado isso: o aviso continua ${board.on}.`
               : 'Já tinham avisado isso: você confirmou o aviso, que ganha força para todo mundo.'
             : notice.confirmed
               ? 'Seu aviso já vale para todo mundo, pelo seu nível.'
-              : 'Seu aviso já está no mapa como novo. Quando mais alguém confirmar, ele vale para todo mundo.'}
-          {replaced ? ' A situação anterior no mesmo lugar saiu do mapa.' : ''}
+              : `Seu aviso já está ${board.on} como novo. Quando mais alguém confirmar, ele vale para todo mundo.`}
+          {replaced
+            ? ` A situação anterior no mesmo lugar saiu ${board.off}.`
+            : ''}
         </Centered>
         <Pill>
           <Icon
@@ -626,6 +653,12 @@ export function ReportSheet({
   );
 }
 
+/** Onde, em São Gonçalo: o app conhece os blocos, sem a planta deles. */
+const SAO_GONCALO_PLACES: readonly NoticePlace[] = [
+  ...SAO_GONCALO_BLOCKS.map(block => ({ type: 'block', block }) as const),
+  { type: 'campus' },
+];
+
 /** O lugar escolhido à mão: o portão, o bloco e o andar. */
 function PlacePicker({
   type,
@@ -651,7 +684,8 @@ function PlacePicker({
   const [floor, setFloor] = useState<string | null>(
     initial && 'floor' in initial ? initial.floor : null,
   );
-  let place: NoticePlace | null = null;
+  const [area, setArea] = useState(type === 'block' ? initial : null);
+  let place: NoticePlace | null = type === 'block' ? area : null;
   if (type === 'gate' && gate) place = { type: 'gate', gate };
   if (type === 'floor' && block && floor && floorsOf(block).includes(floor))
     place = { type: 'floor', block, floor };
@@ -678,6 +712,17 @@ function PlacePicker({
             ))}
           </List>
         </>
+      ) : type === 'block' ? (
+        <ChipGroup accessibilityLabel="Onde é">
+          {SAO_GONCALO_PLACES.map(item => (
+            <FilterChip
+              key={placeKey(item)}
+              label={whereText(item)}
+              selected={area !== null && placeKey(area) === placeKey(item)}
+              onPress={() => setArea(item)}
+            />
+          ))}
+        </ChipGroup>
       ) : (
         <>
           <Label variant="meta" weight="medium">
@@ -733,7 +778,9 @@ function PlacePicker({
             text={
               type === 'gate'
                 ? 'Escolha o portão.'
-                : 'Escolha o bloco e o andar.'
+                : type === 'block'
+                  ? 'Escolha o bloco ou o campus todo.'
+                  : 'Escolha o bloco e o andar.'
             }
           />
         </>

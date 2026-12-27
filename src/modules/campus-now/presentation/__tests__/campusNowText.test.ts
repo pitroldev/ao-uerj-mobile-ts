@@ -1,7 +1,12 @@
 import { AppError } from '@root/shared/errors/AppError';
-import { CampusNowError, type CampusNotice } from '../../domain/campusNow';
+import {
+  CampusNowError,
+  type CampusNotice,
+  type NoticePlace,
+} from '../../domain/campusNow';
 import {
   askNotification,
+  boardText,
   campusNowErrorMessage,
   communityShareText,
   confirmedNotification,
@@ -16,8 +21,10 @@ import {
   placeText,
   problemText,
   problemTitle,
+  reportedText,
   sinceText,
   stateText,
+  whereText,
 } from '../campusNowText';
 
 const NOW = new Date(2026, 10, 23, 14, 10).getTime();
@@ -26,6 +33,7 @@ const MINUTE = 60_000;
 function notice(partial: Partial<CampusNotice> = {}): CampusNotice {
   return {
     id: 'n1',
+    campus: 'maracana',
     kind: 'elevators',
     status: 'long_queue',
     place: { type: 'elevators' },
@@ -54,22 +62,50 @@ it('names the notice and the place the way students talk', () => {
   expect(noticeTitle({ kind: 'restroom', status: 'no_water' })).toBe(
     'Banheiro sem água',
   );
-  expect(placeText({ type: 'elevators' })).toBe('Hall dos elevadores, bloco C');
-  expect(placeText({ type: 'floor', block: 'F', floor: 'T' })).toBe(
+  expect(whereText({ type: 'elevators' })).toBe('Hall dos elevadores, bloco C');
+  expect(whereText({ type: 'floor', block: 'F', floor: 'T' })).toBe(
     'Bloco F, térreo',
   );
-  expect(placeText({ type: 'floor', block: 'F', floor: 'SE' })).toBe(
+  expect(whereText({ type: 'floor', block: 'F', floor: 'SE' })).toBe(
     'Bloco F, semienterrado',
   );
-  expect(placeText({ type: 'floor', block: 'D', floor: '9' })).toBe(
+  expect(whereText({ type: 'floor', block: 'D', floor: '9' })).toBe(
     'Bloco D, 9º andar',
   );
   expect(
-    placeText({ type: 'room', block: 'B', floor: '6', room: '6019' }),
+    whereText({ type: 'room', block: 'B', floor: '6', room: '6019' }),
   ).toBe('Sala 6019, bloco B');
-  expect(placeText({ type: 'gate', gate: 'portao-sfx' })).toBe(
+  expect(whereText({ type: 'gate', gate: 'portao-sfx' })).toBe(
     'Portão 5, R. São Francisco Xavier, 524',
   );
+  expect(reportedText({ confirmations: 0 })).toBe('1 pessoa avisou');
+  expect(reportedText({ confirmations: 5 })).toBe('6 pessoas avisaram');
+});
+
+it('says the campus only outside Maracanã', () => {
+  expect(placeText({ campus: 'maracana', place: { type: 'elevators' } })).toBe(
+    'Hall dos elevadores, bloco C',
+  );
+  const campus = 'sao-goncalo';
+  expect(placeText({ campus, place: { type: 'ru' } })).toBe(
+    'Bandejão, São Gonçalo',
+  );
+  expect(placeText({ campus, place: { type: 'block', block: 'A' } })).toBe(
+    'Bloco A, São Gonçalo',
+  );
+  expect(placeText({ campus, place: { type: 'campus' } })).toBe(
+    'Campus todo, São Gonçalo',
+  );
+  // lá não há mapa: o aviso sai da lista
+  expect(boardText('maracana')).toEqual({ on: 'no mapa', off: 'do mapa' });
+  expect(boardText(campus)).toEqual({ on: 'na lista', off: 'da lista' });
+  // nem o bandejão, que tem o mesmo tipo de lugar do Maracanã
+  for (const place of [
+    { type: 'ru' },
+    { type: 'block', block: 'A' },
+    { type: 'campus' },
+  ] as const)
+    expect(mapTarget({ campus, place })).toBeUndefined();
 });
 
 it('says how the notice is doing, and the student sees their own numbers', () => {
@@ -128,15 +164,18 @@ it('explains why the notice is on the way, from the schedule', () => {
 });
 
 it('opens the map on the block, the restaurant, the gate or the room', () => {
-  expect(mapTarget({ type: 'elevators' })).toEqual({ place: 'bloco-c' });
-  expect(mapTarget({ type: 'floor', block: 'D', floor: '9' })).toEqual({
+  const target = (place: NoticePlace) =>
+    mapTarget({ campus: 'maracana', place });
+  expect(target({ type: 'elevators' })).toEqual({ place: 'bloco-c' });
+  expect(target({ type: 'ru' })).toEqual({ place: 'ru' });
+  expect(target({ type: 'floor', block: 'D', floor: '9' })).toEqual({
     place: 'bloco-d',
   });
-  expect(mapTarget({ type: 'gate', gate: 'portao-metro' })).toEqual({
+  expect(target({ type: 'gate', gate: 'portao-metro' })).toEqual({
     place: 'portao-metro',
   });
   expect(
-    mapTarget({ type: 'room', block: 'B', floor: '6', room: '6019' }),
+    target({ type: 'room', block: 'B', floor: '6', room: '6019' }),
   ).toEqual({ location: '6019 B' });
 });
 
@@ -161,29 +200,30 @@ it('summarizes the month for the student union, in plain text', () => {
   expect(problemText(problem)).toBe(
     '2h50 em média até acabar · mais comum às 9h e às 14h',
   );
-  const text = communityShareText(
-    {
-      week: {
-        from: '2026-11-23',
-        notices: 1,
-        answers: 1,
-        views: 1,
-        minutesToEnd: null,
-      },
-      month: {
-        month: '2026-11',
-        weekdays: 17,
-        notices: 240,
-        problems: [problem],
-      },
+  const summary = {
+    week: {
+      from: '2026-11-23',
+      notices: 1,
+      answers: 1,
+      views: 1,
+      minutesToEnd: null,
     },
-    { current: true },
-  );
+    month: {
+      month: '2026-11',
+      weekdays: 17,
+      notices: 240,
+      problems: [problem],
+    },
+  };
+  const text = communityShareText(summary, { current: true });
   expect(text).toContain('Agora no campus · Novembro, até hoje');
   expect(text).toContain('17 dias úteis · 240 avisos confirmados pelos alunos');
   expect(text).toContain(
     '• Wi-Fi fora · bloco A: em 6 de 17 dias, mais comum às 9h e às 14h',
   );
+  expect(
+    communityShareText(summary, { current: false, campus: 'sao-goncalo' }),
+  ).toContain('Agora no campus, São Gonçalo · Novembro\n');
 });
 
 it('builds the "still there?" phone notice with the reason', () => {
@@ -218,6 +258,9 @@ it('builds the phone notices about the student notices and the level', () => {
     title: 'Seu aviso foi confirmado',
     body: 'Fila pequena no bandejão: Bandejão (Restaurante Universitário). Agora vale para todo mundo.',
   });
+  expect(confirmedNotification({ ...own, campus: 'sao-goncalo' }).body).toBe(
+    'Fila pequena no bandejão: Bandejão, São Gonçalo. Agora vale para todo mundo.',
+  );
   expect(thanksNotification(own, 12, 37)).toMatchObject({
     id: 'campus-thanks-n1',
     title: '12 colegas agradeceram seu aviso',

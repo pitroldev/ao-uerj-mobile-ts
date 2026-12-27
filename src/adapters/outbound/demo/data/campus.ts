@@ -1,5 +1,6 @@
 import type {
   CampusProblem,
+  NoticeCampus,
   NoticeKind,
   NoticePlace,
   NoticeStatus,
@@ -8,10 +9,12 @@ import type {
 /*
  * O Agora no campus da demo: os avisos de outros alunos que já estão no ar,
  * os números do aluno da demo e os do campus. Tudo inventado; os lugares são
- * os do Mapa (blocos do Pavilhão João Lyra Filho, portões do atlas).
+ * os do Mapa (blocos do Pavilhão João Lyra Filho, portões do atlas) e, em São
+ * Gonçalo, os blocos da FFP.
  */
 
 export type DemoNoticeSeed = {
+  campus: NoticeCampus;
   kind: NoticeKind;
   status: NoticeStatus;
   place: NoticePlace;
@@ -25,6 +28,7 @@ export type DemoNoticeSeed = {
 export const DEMO_NOTICE_SEEDS: readonly DemoNoticeSeed[] = [
   // ainda sem confirmação: quem usa a demo pode dizer "Continua"
   {
+    campus: 'maracana',
     kind: 'elevators',
     status: 'long_queue',
     place: { type: 'elevators' },
@@ -33,6 +37,7 @@ export const DEMO_NOTICE_SEEDS: readonly DemoNoticeSeed[] = [
     level: 1,
   },
   {
+    campus: 'maracana',
     kind: 'power',
     status: 'no_power',
     place: { type: 'floor', block: 'F', floor: '6' },
@@ -42,12 +47,40 @@ export const DEMO_NOTICE_SEEDS: readonly DemoNoticeSeed[] = [
   },
   // A saída para a estação.
   {
+    campus: 'maracana',
     kind: 'access',
     status: 'gate_closed',
     place: { type: 'gate', gate: 'portao-metro' },
     minutesAgo: 50,
     confirmations: 1,
     level: 3,
+  },
+  {
+    campus: 'sao-goncalo',
+    kind: 'ru',
+    status: 'short_queue',
+    place: { type: 'ru' },
+    minutesAgo: 9,
+    confirmations: 3,
+    level: 2,
+  },
+  {
+    campus: 'sao-goncalo',
+    kind: 'internet',
+    status: 'wifi_down',
+    place: { type: 'block', block: 'A' },
+    minutesAgo: 12,
+    confirmations: 2,
+    level: 1,
+  },
+  {
+    campus: 'sao-goncalo',
+    kind: 'restroom',
+    status: 'no_water',
+    place: { type: 'block', block: 'B' },
+    minutesAgo: 40,
+    confirmations: 1,
+    level: 1,
   },
 ];
 
@@ -67,12 +100,15 @@ export const DEMO_WEEK = { notices: 2, views: 38, thanks: 4 };
 /** Quantos alunos ajudaram hoje, fora o da demo. */
 export const DEMO_HELPERS_TODAY = 23;
 
-/** A semana do campus antes das ações da demo. */
-export const DEMO_CAMPUS_WEEK = {
-  notices: 41,
-  answers: 96,
-  views: 1830,
-  minutesToEnd: 38,
+/** A semana de cada campus antes das ações da demo. */
+export const DEMO_CAMPUS_WEEK: Readonly<
+  Record<
+    NoticeCampus,
+    { notices: number; answers: number; views: number; minutesToEnd: number }
+  >
+> = {
+  maracana: { notices: 41, answers: 96, views: 1830, minutesToEnd: 38 },
+  'sao-goncalo': { notices: 8, answers: 19, views: 260, minutesToEnd: 45 },
 };
 
 type Problem = Omit<CampusProblem, 'days'> & {
@@ -80,7 +116,31 @@ type Problem = Omit<CampusProblem, 'days'> & {
   share: number;
 };
 
-/** Os problemas que se repetem no mês corrente e no anterior. */
+/** Os de São Gonçalo, nos dois meses. */
+export const DEMO_SAO_GONCALO_PROBLEMS: readonly Problem[] = [
+  {
+    kind: 'ru',
+    status: 'long_queue',
+    block: null,
+    gate: null,
+    share: 0.4,
+    notices: 9,
+    minutesToEnd: 30,
+    peakHours: [18],
+  },
+  {
+    kind: 'internet',
+    status: 'wifi_down',
+    block: 'A',
+    gate: null,
+    share: 0.3,
+    notices: 6,
+    minutesToEnd: 80,
+    peakHours: [19, 20],
+  },
+];
+
+/** Os problemas que se repetem no Maracanã no mês corrente e no anterior. */
 export const DEMO_PROBLEMS: Readonly<
   Record<'current' | 'previous', readonly Problem[]>
 > = {

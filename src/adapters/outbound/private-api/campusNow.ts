@@ -2,10 +2,13 @@ import axios from 'axios';
 import { AppError } from '@root/shared/errors/AppError';
 import {
   CampusNowError,
+  KINDS_BY_CAMPUS,
   NOTICE_BLOCKS,
+  NOTICE_CAMPUSES,
   NOTICE_GATES,
   NOTICE_KINDS,
   NOTICE_STATUSES,
+  SAO_GONCALO_BLOCKS,
   STATUSES_BY_KIND,
   type CampusLive,
   type WaitSummary,
@@ -15,6 +18,7 @@ import {
   type Earned,
   type NoticeAnswer,
   type NoticeBlock,
+  type NoticeCampus,
   type NoticePlace,
   type NoticeRefusal,
   type NoticeState,
@@ -43,6 +47,13 @@ import type {
 import type { PrivateApiHttpClient } from './index';
 
 const BASE = '/v2/campus-now';
+
+/**
+ * São Gonçalo tem caminho próprio: um servidor que só conhece o Maracanã
+ * responde 404, em vez de misturar os avisos.
+ */
+const baseOf = (campus: NoticeCampus) =>
+  campus === 'maracana' ? BASE : `${BASE}/${campus}`;
 
 const STATES: readonly NoticeState[] = [
   'active',
@@ -123,6 +134,13 @@ function place(value: unknown): NoticePlace {
         room,
       };
     }
+    case 'block':
+      return {
+        type: 'block',
+        block: oneOf<NoticeBlock>(SAO_GONCALO_BLOCKS, data.block),
+      };
+    case 'campus':
+      return { type: 'campus' };
     default:
       throw broken();
   }
@@ -132,6 +150,11 @@ function notice(value: unknown): CampusNotice {
   const data = object(value);
   return {
     id: text(data.id),
+    // os servidores de antes de São Gonçalo não dizem o campus
+    campus:
+      data.campus === undefined
+        ? 'maracana'
+        : oneOf(NOTICE_CAMPUSES, data.campus),
     kind: oneOf(NOTICE_KINDS, data.kind),
     status: oneOf(NOTICE_STATUSES, data.status),
     place: place(data.place),
@@ -313,14 +336,19 @@ export function createCampusNowServer(
           ).data,
         ),
       ),
-    list: options =>
+    list: (campus, options) =>
       request(async () => {
-        const { data } = await client.get(`${BASE}?live=1`, options);
+        const { data } = await client.get(`${baseOf(campus)}?live=1`, options);
         const body = object(data) as Partial<CampusNowResponse>;
         return {
           notices: list(body.notices)
             .map(notice)
-            .filter(item => STATUSES_BY_KIND[item.kind].includes(item.status)),
+            .filter(
+              item =>
+                item.campus === campus &&
+                KINDS_BY_CAMPUS[campus].includes(item.kind) &&
+                STATUSES_BY_KIND[item.kind].includes(item.status),
+            ),
           live: body.live ? live(body.live) : undefined,
           helpersToday: count(body.helpersToday),
           you: standing(body.you),
@@ -328,7 +356,7 @@ export function createCampusNowServer(
       }),
     report: input =>
       request(async () => {
-        const { data } = await client.post(`${BASE}/notices`, {
+        const { data } = await client.post(`${baseOf(input.campus)}/notices`, {
           kind: input.kind,
           status: input.status,
           place: input.place,
@@ -366,9 +394,12 @@ export function createCampusNowServer(
             ids: ids.slice(start, start + SEEN_BATCH),
           } satisfies CampusSeenRequest);
       }),
-    you: options =>
+    you: (campus, options) =>
       request(async () => {
-        const { data } = await client.get(`${BASE}/you?live=1`, options);
+        const { data } = await client.get(
+          `${baseOf(campus)}/you?live=1`,
+          options,
+        );
         const body = object(data) as Partial<CampusYouResponse>;
         const counts = object(body.counts);
         const week = object(body.week);
@@ -389,10 +420,10 @@ export function createCampusNowServer(
           today: list(body.today).map(notice),
         } satisfies YouSummary;
       }),
-    community: (month, options) =>
+    community: (campus, month, options) =>
       request(async () => {
         const { data } = await client.get(
-          `${BASE}/community?month=${encodeURIComponent(month)}`,
+          `${baseOf(campus)}/community?month=${encodeURIComponent(month)}`,
           options,
         );
         const body = object(data) as Partial<CampusCommunityResponse>;

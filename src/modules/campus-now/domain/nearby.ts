@@ -1,8 +1,7 @@
 import type { AttendedClassesSchedule } from '@root/modules/academics/domain/models';
-import {
-  parseClassLocations,
-  parseLocation,
-} from '@root/modules/campus-map/domain/parseLocation';
+import type { CampusId } from '@root/modules/campus/domain/campus';
+import { classesAt } from '@root/modules/campus/domain/presence';
+import { parseLocation } from '@root/modules/campus-map/domain/parseLocation';
 import {
   isLive,
   placeTypeOf,
@@ -62,7 +61,7 @@ function timed(item: AttendedClassesSchedule): boolean {
 function roomOf(
   item: AttendedClassesSchedule,
 ): { room: string; block: NoticeBlock; floor: NoticeFloor } | null {
-  const location = parseLocation(item.class?.uerjLocation);
+  const location = parseLocation(item.class?.uerjLocation, item.class?.id);
   if (
     location.kind !== 'room' ||
     location.building !== 'pjlf' ||
@@ -244,32 +243,29 @@ export function suggestedPlace(
 }
 
 /**
- * A aula pode ser no Maracanã. Ficam de fora só as de outro campus e as
- * virtuais (como no lembrete: sem sala informada e com a sala do AVA). Sem
- * sala, ou com um texto que o app não entende, a aula ainda pode ser aqui.
- */
-function maybeOnCampus({ class: lesson }: AttendedClassesSchedule): boolean {
-  const kinds = parseClassLocations(lesson?.uerjLocation)
-    .map(({ result }) => result.kind)
-    .filter(kind => kind !== 'empty');
-  if (!kinds.length) return !lesson?.avaLocation;
-  return kinds.some(kind => kind !== 'elsewhere' && kind !== 'virtual');
-}
-
-/**
- * O aluno deve estar no Maracanã agora, pela grade: de 1 h antes da primeira
- * aula do dia lá até 30 min depois da última. O Início só busca os avisos aí.
+ * O aluno deve estar no campus (`place`) agora, pela grade: de 1 h antes da
+ * primeira aula do dia lá até 30 min depois da última. O Início só busca os
+ * avisos aí. `home`: o campus que a pessoa confirmou.
  */
 export function onCampusToday(
   schedule: readonly AttendedClassesSchedule[],
   now: Date,
-  { before = 60, after = 30 }: { before?: number; after?: number } = {},
+  {
+    place = 'maracana',
+    home = null,
+    before = 60,
+    after = 30,
+  }: {
+    place?: CampusId;
+    home?: CampusId | null;
+    before?: number;
+    after?: number;
+  } = {},
 ): boolean {
   const weekday = now.getDay();
   const minute = now.getHours() * 60 + now.getMinutes();
-  const today = schedule.filter(
-    item =>
-      item.dayNumber % 7 === weekday && timed(item) && maybeOnCampus(item),
+  const today = classesAt(schedule, place, home).filter(
+    item => item.dayNumber % 7 === weekday && timed(item),
   );
   if (!today.length) return false;
   const first = Math.min(...today.map(item => item.start_time_in_minutes));

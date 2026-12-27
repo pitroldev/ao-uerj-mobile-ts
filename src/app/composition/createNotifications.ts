@@ -443,7 +443,7 @@ export function createNotifications({
               remoteStatus.getSnapshot().status,
               'notifications',
             ),
-          list: () => campusNow.list(),
+          list: campus => campusNow.list(campus),
           messages: {
             ask: askNotification,
             confirmed: confirmedNotification,

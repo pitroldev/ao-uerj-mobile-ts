@@ -33,6 +33,7 @@ import { NotificationsPage } from '@root/pages/Notifications';
 import { CompanionPage } from '@root/pages/Companion';
 import { CampusNowPage } from '@root/pages/CampusNow';
 import { MyIdeasPage } from '@root/pages/MyIdeas';
+import type { NoticeCampus } from '@root/modules/campus-now/domain/campusNow';
 import { showsAccount } from '@root/modules/identity/domain/identityState';
 
 export type RootDrawerParamList = {
@@ -44,9 +45,17 @@ export type RootDrawerParamList = {
   Mapa: { location?: string; place?: string } | undefined;
   /** `callId` abre uma participação de volta guardada pela versão anterior. */
   'Companhia agora': { callId?: string } | undefined;
-  /** `report`: abre a folha de avisar (o "Avisar" do Início). */
+  /**
+   * `report`: abre a folha de avisar (o "Avisar" do Início). `campus`: abre
+   * nos avisos dele; sem isso, nos do campus da pessoa.
+   */
   'Agora no campus':
-    | { report?: boolean; noticeId?: string; view?: 'alerts' | 'wait' }
+    | {
+        report?: boolean;
+        noticeId?: string;
+        view?: 'alerts' | 'wait';
+        campus?: NoticeCampus;
+      }
     | undefined;
   'Mural de Mensagens': undefined;
   'Disciplinas Realizadas': undefined;

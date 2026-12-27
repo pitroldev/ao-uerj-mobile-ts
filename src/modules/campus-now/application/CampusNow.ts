@@ -5,6 +5,7 @@ import type {
   CampusLive,
   NoticeAction,
   NoticeAnswer,
+  NoticeCampus,
   NoticeList,
   NoticeRequest,
   NoticeResult,
@@ -92,8 +93,8 @@ export class CampusNow {
     return server;
   }
 
-  list(options?: RequestOptions): Promise<NoticeList> {
-    return this.server.list(options);
+  list(campus: NoticeCampus, options?: RequestOptions): Promise<NoticeList> {
+    return this.server.list(campus, options);
   }
 
   wait(command?: WaitCommand, options?: RequestOptions): Promise<WaitSummary> {
@@ -129,6 +130,7 @@ export class CampusNow {
             ...state.own,
             {
               id: result.notice.id,
+              campus: result.notice.campus,
               kind: result.notice.kind,
               status: result.notice.status,
               createdAt: result.notice.createdAt,
@@ -155,15 +157,16 @@ export class CampusNow {
     return this.server.flag(id);
   }
 
-  you(options?: RequestOptions): Promise<YouSummary> {
-    return this.server.you(options);
+  you(campus: NoticeCampus, options?: RequestOptions): Promise<YouSummary> {
+    return this.server.you(campus, options);
   }
 
   community(
+    campus: NoticeCampus,
     month: string,
     options?: RequestOptions,
   ): Promise<CommunitySummary> {
-    return this.server.community(month, options);
+    return this.server.community(campus, month, options);
   }
 
   /**

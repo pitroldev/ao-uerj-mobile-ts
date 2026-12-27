@@ -1,5 +1,7 @@
 import {
   floorsOf,
+  hasNotices,
+  KINDS_BY_CAMPUS,
   monthOf,
   NOTICE_KINDS,
   NOTICE_STATUSES,
@@ -19,6 +21,26 @@ describe('os tipos e os lugares', () => {
     expect(placeTypeOf('access', 'gate_closed')).toBe('gate');
     expect(placeTypeOf('access', 'ramp_closed')).toBe('floor');
     expect(placeTypeOf('access', 'room_locked')).toBe('room');
+  });
+
+  it('em São Gonçalo, o bandejão e o resto por bloco, sem elevador nem portão', () => {
+    const at = 'sao-goncalo';
+    expect(KINDS_BY_CAMPUS[at]).toEqual([
+      'ru',
+      'power',
+      'internet',
+      'restroom',
+    ]);
+    expect(placeTypeOf('ru', 'closed', at)).toBe('ru');
+    for (const kind of ['power', 'internet', 'restroom'] as const)
+      expect(placeTypeOf(kind, STATUSES_BY_KIND[kind][0], at)).toBe('block');
+  });
+
+  it('só o Maracanã e São Gonçalo têm avisos', () => {
+    expect(hasNotices('maracana')).toBe(true);
+    expect(hasNotices('sao-goncalo')).toBe(true);
+    expect(hasNotices('zona-oeste')).toBe(false);
+    expect(hasNotices(null)).toBe(false);
   });
 
   it('as listas são as do servidor, sem repetir situação', () => {
@@ -48,6 +70,8 @@ describe('os tipos e os lugares', () => {
     expect(
       placeKey({ type: 'room', block: 'B', floor: '6', room: '6019' }),
     ).toBe('room:B:6019');
+    expect(placeKey({ type: 'block', block: 'A' })).toBe('block:A');
+    expect(placeKey({ type: 'campus' })).toBe('campus');
   });
 
   it('o mês de agora e o anterior, com a virada do ano', () => {

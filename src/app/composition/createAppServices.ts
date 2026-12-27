@@ -69,6 +69,7 @@ import {
 import { COMPANION_WATCH_KEY } from '@root/modules/companion/application/CompanionWatch';
 import { CLASS_CALENDAR_KEY } from '@root/modules/calendar/application/ClassCalendar';
 import { HOME_LAYOUT_KEY } from '@root/modules/home/domain/homeLayout';
+import { CAMPUS_KEY } from '@root/modules/campus/domain/campusChoice';
 import { CAMPUS_STATE_KEY } from '@root/modules/campus-now/application/campusState';
 import { IDEAS_STATE_KEY } from '@root/modules/ideas/application/Ideas';
 import { SEAT_ALERTS_KEY } from '@root/modules/seat-alerts/application/seatState';
@@ -102,6 +103,7 @@ const ACCOUNT_PREFERENCES = [
   DEPARTURE_KEY,
   COMPANION_INVITE_KEY,
   HOME_LAYOUT_KEY,
+  CAMPUS_KEY,
   CAMPUS_STATE_KEY,
   IDEAS_STATE_KEY,
   SEAT_ALERTS_KEY,

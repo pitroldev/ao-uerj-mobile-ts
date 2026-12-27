@@ -10,16 +10,17 @@ import {
   snackbar,
   type IconName,
 } from '@components/ui';
-import {
-  STATUSES_BY_KIND,
-  type CampusLive,
-  type CampusNotice,
-  type NoticeStatus,
+import type {
+  CampusLive,
+  CampusNotice,
+  NoticeCampus,
+  NoticeStatus,
 } from '@root/modules/campus-now/domain/campusNow';
 import {
   canFollow,
   pendingInterest,
   situation,
+  statusesFor,
 } from '@root/modules/campus-now/domain/live';
 import {
   campusNowErrorMessage,
@@ -30,7 +31,7 @@ import {
 import { useCampusActions } from '@root/modules/campus-now/presentation/useCampusNow';
 import { campusNotifies } from '@root/modules/notifications/application/NotificationSettings';
 import { useNotificationSettings } from '@root/modules/notifications/presentation/useNotificationSettings';
-import { RestaurantArt } from './RestaurantArt';
+import { PlacePanel, RestaurantBand } from './RestaurantBand';
 import {
   InterestTime,
   RequestButton,
@@ -38,25 +39,6 @@ import {
   WatchUpdate,
 } from './WatchButton';
 
-const Panel = styled.View`
-  overflow: hidden;
-  border-radius: ${({ theme }) => theme.radii.xl}px;
-  border-top-right-radius: 0px;
-  background-color: ${({ theme }) => theme.colors.surface};
-  border-width: ${({ theme }) => theme.borders.hairline}px;
-  border-color: ${({ theme }) => theme.colors.rule};
-`;
-const Banner = styled.Pressable`
-  flex-direction: row;
-  align-items: center;
-  background-color: ${({ theme }) => theme.colors.brand};
-`;
-const Name = styled.View`
-  flex: 1;
-  padding: ${({ theme }) => theme.spacing.lg}px 0px
-    ${({ theme }) => theme.spacing.lg}px ${({ theme }) => theme.spacing.lg}px;
-  gap: ${({ theme }) => theme.spacing.xs}px;
-`;
 const Content = styled.View`
   padding: ${({ theme }) => theme.spacing.md}px;
   gap: ${({ theme }) => theme.spacing.md}px;
@@ -102,7 +84,9 @@ type QuickKind = 'ru' | 'elevators';
 type Props = {
   notices: readonly CampusNotice[];
   now: number;
+  /** Os pedidos, os alertas e a espera: só no Maracanã. */
   live?: CampusLive;
+  campus?: NoticeCampus;
   disabled?: boolean;
 };
 const icons: Partial<Record<NoticeStatus, IconName>> = {
@@ -124,6 +108,7 @@ function Choices({
   kind,
   notices,
   live,
+  campus = 'maracana',
   disabled,
   now,
 }: Props & { kind: QuickKind }) {
@@ -138,6 +123,7 @@ function Choices({
     setBusy(status);
     try {
       const result = await actions.report({
+        campus,
         kind,
         status,
         place: { type: kind },
@@ -188,58 +174,54 @@ function Choices({
   }
   return (
     <Actions>
-      {STATUSES_BY_KIND[kind]
-        .filter(status => live || status !== 'no_queue')
-        .map(status => {
-          const existing = [pending, confirmed].find(n => n?.status === status);
-          const answered = Boolean(existing?.mine || existing?.answer);
-          const blocked = Boolean(disabled || busy || answered);
-          const title = optionText(kind, status);
-          return (
-            <Choice
-              key={status}
-              $wide={width < 365 || fontScale > 1.12}
-              $selected={Boolean(existing)}
-              accessibilityRole="button"
-              accessibilityState={{
-                busy: busy === status,
-                disabled: blocked,
-                selected: answered,
-              }}
-              accessibilityLabel={`${kind === 'ru' ? 'Bandejão' : 'Elevadores'}, ${title}${answered ? ', você já informou' : existing ? ', confirmar' : ''}`}
-              disabled={blocked}
-              style={({ pressed }) =>
-                pressed
-                  ? { backgroundColor: theme.colors.accentSoft }
-                  : undefined
+      {statusesFor(kind, { campus, live: Boolean(live) }).map(status => {
+        const existing = [pending, confirmed].find(n => n?.status === status);
+        const answered = Boolean(existing?.mine || existing?.answer);
+        const blocked = Boolean(disabled || busy || answered);
+        const title = optionText(kind, status);
+        return (
+          <Choice
+            key={status}
+            $wide={width < 365 || fontScale > 1.12}
+            $selected={Boolean(existing)}
+            accessibilityRole="button"
+            accessibilityState={{
+              busy: busy === status,
+              disabled: blocked,
+              selected: answered,
+            }}
+            accessibilityLabel={`${kind === 'ru' ? 'Bandejão' : 'Elevadores'}, ${title}${answered ? ', você já informou' : existing ? ', confirmar' : ''}`}
+            disabled={blocked}
+            style={({ pressed }) =>
+              pressed ? { backgroundColor: theme.colors.accentSoft } : undefined
+            }
+            onPress={() => {
+              void report(status);
+            }}
+          >
+            <Icon
+              name={
+                busy === status
+                  ? 'progress_activity'
+                  : answered
+                    ? 'check_circle'
+                    : (icons[status] ?? 'campaign')
               }
-              onPress={() => {
-                void report(status);
-              }}
+              size={22}
+              filled
+              color={disabled ? theme.colors.inkMuted : theme.colors.accent}
+            />
+            <Text
+              variant="caption"
+              weight="semibold"
+              tone={disabled ? 'muted' : 'accent'}
+              align="center"
             >
-              <Icon
-                name={
-                  busy === status
-                    ? 'progress_activity'
-                    : answered
-                      ? 'check_circle'
-                      : (icons[status] ?? 'campaign')
-                }
-                size={22}
-                filled
-                color={disabled ? theme.colors.inkMuted : theme.colors.accent}
-              />
-              <Text
-                variant="caption"
-                weight="semibold"
-                tone={disabled ? 'muted' : 'accent'}
-                align="center"
-              >
-                {statusLabel(kind, status)}
-              </Text>
-            </Choice>
-          );
-        })}
+              {statusLabel(kind, status)}
+            </Text>
+          </Choice>
+        );
+      })}
     </Actions>
   );
 }
@@ -274,7 +256,8 @@ export function RestaurantCard({
   home = false,
   ...props
 }: Props & {
-  onWait: () => void;
+  /** "Ver espera", com `live`. */
+  onWait?: () => void;
   onDetails: (notice: CampusNotice) => void;
   home?: boolean;
 }) {
@@ -330,44 +313,21 @@ export function RestaurantCard({
     live && !waiting && canRequest && !pending?.mine && !disabled && !asking,
   );
   return (
-    <Panel>
-      <Banner
-        disabled={!detail}
-        accessible={!!detail}
-        accessibilityRole={detail ? 'button' : undefined}
-        accessibilityLabel={
+    <PlacePanel>
+      <RestaurantBand
+        title={title}
+        subtitle={subtitle}
+        asking={Boolean(waiting || asking)}
+        action={
           detail
-            ? `Bandejão, ${title}. ${subtitle}. Ver detalhes do aviso`
+            ? {
+                icon: 'chevron_right',
+                accessibilityLabel: `Bandejão, ${title}. ${subtitle}. Ver detalhes do aviso`,
+                onPress: () => onDetails(detail),
+              }
             : undefined
         }
-        onPress={() => {
-          if (detail) onDetails(detail);
-        }}
-      >
-        <Name accessibilityLiveRegion="polite">
-          <Text variant="meta" weight="semibold" tone="onBrandMuted">
-            Bandejão
-          </Text>
-          <Text variant="titleL" tone="onBrand">
-            {title}
-          </Text>
-          {subtitle ? (
-            <Line>
-              <Text variant="caption" tone="onBrand" style={{ flexShrink: 1 }}>
-                {subtitle}
-              </Text>
-              {detail ? (
-                <Icon
-                  name="chevron_right"
-                  size={15}
-                  color={theme.colors.onBrandMuted}
-                />
-              ) : null}
-            </Line>
-          ) : null}
-        </Name>
-        <RestaurantArt asking={Boolean(waiting || asking)} />
-      </Banner>
+      />
       <Content>
         {waiting ? (
           <>
@@ -470,7 +430,7 @@ export function RestaurantCard({
           </Footer>
         ) : null}
       </Content>
-    </Panel>
+    </PlacePanel>
   );
 }
 
@@ -482,7 +442,7 @@ export function ElevatorCard(props: Props) {
     ? `${optionText('elevators', latest.status)} · ${freshness(latest, now)}`
     : 'Sem relato recente';
   return (
-    <Panel>
+    <PlacePanel>
       <Content>
         <Line>
           <IconTile icon="elevator" tone="accent" />
@@ -509,6 +469,6 @@ export function ElevatorCard(props: Props) {
           />
         ) : null}
       </Content>
-    </Panel>
+    </PlacePanel>
   );
 }
