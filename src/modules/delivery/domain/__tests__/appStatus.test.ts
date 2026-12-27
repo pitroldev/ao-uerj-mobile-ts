@@ -3,6 +3,8 @@ import committed from '@/config/app-status.json';
 // lugar de `\\d`) já quebra esta suíte
 import schema from '@/config/app-status.schema.json';
 import { classCity } from '@root/modules/academics/domain/rules/term';
+import { CAMPI } from '@root/modules/campus/domain/campus';
+import { MEAL_NAMES } from '@root/modules/campus/domain/restaurants';
 import {
   compareVersions,
   isEnrollmentSeason,
@@ -47,6 +49,8 @@ describe('parseAppStatus', () => {
         breaks: breaks.map(({ name: _name, ...pause }) => pause),
       })),
     );
+    // um horário mal copiado tiraria o bandejão do campus em silêncio
+    expect(status?.restaurants).toEqual(committed.restaurants);
   });
 
   it('has the breaks of each committed term inside it, in order', () => {
@@ -326,6 +330,61 @@ describe('the academic terms', () => {
   });
 });
 
+describe('the bandejão of the other campuses', () => {
+  const bare = {
+    campus: 'zona-oeste',
+    days: [1, 2, 3, 4, 5],
+    meals: [
+      { name: 'Almoço', from: '11:00', until: '14:00' },
+      { name: 'Jantar', from: '17:00', until: '19:30' },
+    ],
+  };
+  const restaurant = {
+    ...bare,
+    note: 'Segunda a sexta',
+    url: 'https://www.uerj.br/bandejao',
+  };
+  const other = { ...bare, campus: 'nova-friburgo' };
+  const read = (restaurants: unknown) =>
+    parseAppStatus(doc({ restaurants }))?.restaurants;
+
+  it('keeps the hours, and nothing without the field', () => {
+    expect(read([restaurant, other])).toEqual([restaurant, other]);
+    expect(read(undefined)).toBeUndefined();
+    expect(read('11h às 14h')).toBeUndefined();
+  });
+
+  it('puts the meals in the order of the day', () => {
+    const [lunch, dinner] = restaurant.meals;
+    expect(
+      read([{ ...bare, days: [1, 1, 2], meals: [dinner, lunch] }]),
+    ).toEqual([{ ...bare, days: [1, 2], meals: [lunch, dinner] }]);
+  });
+
+  const [lunch] = restaurant.meals;
+  it.each([
+    ['a campus the app does not know', { campus: 'teresopolis' }],
+    ['Maracanã, which has the notices', { campus: 'maracana' }],
+    ['no days', { days: [] }],
+    ['a day that does not exist', { days: [1, 7] }],
+    ['no meals', { meals: [] }],
+    ['too many meals', { meals: [lunch, lunch, lunch, lunch] }],
+    // metade do horário enganaria mais do que nenhum
+    ['one bad meal', { meals: [lunch, { ...lunch, name: 'Lanche' }] }],
+    ['an hour without two digits', { meals: [{ ...lunch, from: '9:00' }] }],
+    ['an hour that does not exist', { meals: [{ ...lunch, until: '24:00' }] }],
+    [
+      'a meal that ends before it starts',
+      { meals: [{ ...lunch, from: '15:00' }] },
+    ],
+    ['a long note', { note: 'x'.repeat(41) }],
+    ['an address in the note', { note: 'Veja em exemplo.com' }],
+    ['a link outside the allowed ones', { url: 'https://exemplo.com/' }],
+  ])('drops the whole bandejão with %s', (_case, change) => {
+    expect(read([{ ...restaurant, ...change }, other])).toEqual([other]);
+  });
+});
+
 describe('config/app-status.schema.json', () => {
   it('validates the committed config/app-status.json', () => {
     expect(validate(schema, committed)).toEqual([]);
@@ -346,6 +405,9 @@ describe('config/app-status.schema.json', () => {
     };
     expect(validate(schema, doc())).toEqual([]);
     expect(validate(schema, doc({ terms: [term] }))).toEqual([]);
+    const lunch = { name: 'Almoço', from: '11:00', until: '14:00' };
+    const restaurant = { campus: 'resende', days: [1], meals: [lunch] };
+    expect(validate(schema, doc({ restaurants: [restaurant] }))).toEqual([]);
     for (const invalid of [
       doc({ schemaVersion: 2 }),
       doc({ minSupportedVersion: 'v1.3' }),
@@ -365,6 +427,18 @@ describe('config/app-status.schema.json', () => {
         // sem a cidade certa, o feriado municipal não valeria para ninguém
         { breaks: [{ ...holiday, city: 'Niterói' }] },
       ].map(change => doc({ terms: [{ ...term, ...change }] })),
+      ...[
+        { campus: 'maracana' },
+        { campus: 'teresopolis' },
+        { days: [7] },
+        { days: undefined },
+        { meals: [{ ...lunch, name: 'Lanche' }] },
+        { meals: [{ ...lunch, from: '9:00' }] },
+        { meals: [{ name: 'Almoço', from: '11:00' }] },
+        { note: '' },
+        { note: 'x'.repeat(41) },
+        { url: 'https://exemplo.com/' },
+      ].map(change => doc({ restaurants: [{ ...restaurant, ...change }] })),
     ])
       expect(validate(schema, invalid)).not.toEqual([]);
   });
@@ -375,8 +449,18 @@ describe('config/app-status.schema.json', () => {
       expect(classCity(`Campus ${city} · Sala 10`)).toBe(city);
   });
 
-  it('accepts the same notice links as the app', () => {
-    const { url } = schema.properties.notices.items.properties;
+  it('knows the same campuses and meals as the app', () => {
+    const { campus, meals } = schema.properties.restaurants.items.properties;
+    expect(campus.enum).toEqual(
+      CAMPI.map(({ id }) => id).filter(id => id !== 'maracana'),
+    );
+    expect(meals.items.properties.name.enum).toEqual([...MEAL_NAMES]);
+  });
+
+  it.each([
+    ['notices', schema.properties.notices.items.properties.url],
+    ['restaurants', schema.properties.restaurants.items.properties.url],
+  ])('accepts the same links as the app in %s', (_field, url) => {
     for (const link of [
       ...ALLOWED_LINKS.map(([value]) => value),
       ...BLOCKED_LINKS,

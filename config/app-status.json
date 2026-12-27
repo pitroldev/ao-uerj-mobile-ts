@@ -37,5 +37,26 @@
         }
       ]
     }
+  ],
+  "restaurants": [
+    {
+      "campus": "zona-oeste",
+      "days": [1, 2, 3, 4, 5],
+      "meals": [
+        { "name": "Almoço", "from": "11:00", "until": "14:00" },
+        { "name": "Jantar", "from": "17:00", "until": "19:30" }
+      ],
+      "note": "Segunda a sexta"
+    },
+    {
+      "campus": "nova-friburgo",
+      "days": [1, 2, 3, 4, 5],
+      "meals": [
+        { "name": "Almoço", "from": "11:30", "until": "13:00" },
+        { "name": "Jantar", "from": "17:30", "until": "18:30" }
+      ],
+      "note": "Com reserva e PIX no site",
+      "url": "https://ru.iprj.uerj.br/"
+    }
   ]
 }

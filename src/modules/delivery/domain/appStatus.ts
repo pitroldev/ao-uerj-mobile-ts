@@ -2,6 +2,12 @@ import type {
   AcademicTerm,
   TermBreak,
 } from '@root/modules/academics/domain/rules/term';
+import { isCampusId } from '@root/modules/campus/domain/campus';
+import {
+  MEAL_NAMES,
+  type Meal,
+  type Restaurant,
+} from '@root/modules/campus/domain/restaurants';
 
 /**
  * Aviso remoto (config/app-status.json, servido pelo GitHub). Versão 1 do
@@ -61,6 +67,12 @@ export type AppStatus = {
    * vão só pelas próximas semanas.
    */
   terms?: AcademicTerm[];
+  /**
+   * Os horários do bandejão nos campi fora do Maracanã, um por campus. Só
+   * entram os publicados pela UERJ; sem o campus aqui, o Início dele não
+   * mostra bandejão.
+   */
+  restaurants?: Restaurant[];
 };
 
 /**
@@ -106,6 +118,9 @@ const MAX_BREAKS = 40;
 /** Um período letivo maior que isso é erro de digitação: ele sai. */
 const MAX_TERM_DAYS = 300;
 const DAY_MS = 24 * 60 * 60 * 1000;
+const CLOCK = /^([01]\d|2[0-3]):[0-5]\d$/;
+const MAX_RESTAURANTS = 8;
+const MAX_NOTE = 40;
 
 type LinkDestination = {
   host: string;
@@ -249,6 +264,10 @@ export function parseAppStatus(raw: unknown): AppStatus | null {
   if (enrollment) status.enrollment = enrollment;
   if (Array.isArray(raw.terms))
     status.terms = raw.terms.slice(0, MAX_TERMS).flatMap(parseTerm);
+  if (Array.isArray(raw.restaurants))
+    status.restaurants = raw.restaurants
+      .slice(0, MAX_RESTAURANTS)
+      .flatMap(parseRestaurant);
   return status;
 }
 
@@ -290,6 +309,51 @@ function parseTerm(raw: unknown): AcademicTerm[] {
   if (Date.parse(until) - Date.parse(from) > MAX_TERM_DAYS * DAY_MS) return [];
   const pauses = Array.isArray(breaks) ? breaks.slice(0, MAX_BREAKS) : [];
   return [{ period, from, until, breaks: pauses.flatMap(parseBreak) }];
+}
+
+function parseMeal(raw: unknown): Meal[] {
+  if (!isRecord(raw)) return [];
+  const { name, from, until } = raw;
+  const known = MEAL_NAMES.find(meal => meal === name);
+  if (!known || typeof from !== 'string' || typeof until !== 'string')
+    return [];
+  return CLOCK.test(from) && CLOCK.test(until) && from < until
+    ? [{ name: known, from, until }]
+    : [];
+}
+
+const isWeekday = (value: unknown): value is number =>
+  Number.isInteger(value) && Number(value) >= 0 && Number(value) <= 6;
+
+/**
+ * Um dia, uma refeição ou um link malformado tira o bandejão inteiro: metade
+ * de um horário engana mais do que nenhum. O Maracanã não entra: lá quem diz
+ * é o Agora no campus.
+ */
+function parseRestaurant(raw: unknown): Restaurant[] {
+  if (!isRecord(raw)) return [];
+  const { campus, days, meals, note, url } = raw;
+  if (!isCampusId(campus) || campus === 'maracana') return [];
+  if (!Array.isArray(days) || !days.length || !days.every(isWeekday)) return [];
+  if (!Array.isArray(meals) || !meals.length) return [];
+  const parsed = meals.flatMap(parseMeal);
+  if (parsed.length !== meals.length || meals.length > MEAL_NAMES.length)
+    return [];
+  const restaurant: Restaurant = {
+    campus,
+    days: [...new Set(days)],
+    meals: parsed.sort((a, b) => a.from.localeCompare(b.from)),
+  };
+  if (note !== undefined) {
+    const text = boundedText(note, MAX_NOTE);
+    if (!text) return [];
+    restaurant.note = text;
+  }
+  if (url !== undefined) {
+    if (typeof url !== 'string' || !noticeLinkHost(url)) return [];
+    restaurant.url = url;
+  }
+  return [restaurant];
 }
 
 /** Agora é a época de inscrição do aviso remoto. */

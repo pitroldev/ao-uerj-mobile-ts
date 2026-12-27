@@ -149,7 +149,7 @@
                   "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
                 },
                 "city": {
-                  "description": "Feriado municipal: vale só para as aulas nesta cidade. A lista fica em CITIES (src/modules/academics/domain/rules/term.ts).",
+                  "description": "Feriado municipal: vale só para as aulas nesta cidade. O app tira a cidade do campus da aula (classCity, em src/modules/academics/domain/rules/term.ts).",
                   "enum": [
                     "Rio de Janeiro",
                     "Duque de Caxias",
@@ -163,6 +163,68 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "restaurants": {
+      "description": "Os horários do bandejão nos campi fora do Maracanã, um por campus (no máximo 8). O Início de quem é de lá mostra a refeição de agora ou a próxima do dia; some depois da última, fora dos dias de days e nos dias sem aula de terms. Inclua só horário publicado pela UERJ: sem o campus aqui, o app não mostra bandejão. Um bandejão com refeição, dia ou link inválido sai inteiro.",
+      "type": "array",
+      "maxItems": 8,
+      "items": {
+        "type": "object",
+        "required": ["campus", "days", "meals"],
+        "properties": {
+          "campus": {
+            "enum": [
+              "sao-goncalo",
+              "zona-oeste",
+              "resende",
+              "caxias",
+              "nova-friburgo",
+              "cabo-frio",
+              "petropolis",
+              "lapa"
+            ]
+          },
+          "days": {
+            "description": "Os dias em que abre: 0 é domingo e 6, sábado.",
+            "type": "array",
+            "maxItems": 7,
+            "uniqueItems": true,
+            "items": { "enum": [0, 1, 2, 3, 4, 5, 6] }
+          },
+          "meals": {
+            "description": "As refeições do dia, com a hora em dois dígitos (09:00).",
+            "type": "array",
+            "maxItems": 3,
+            "items": {
+              "type": "object",
+              "required": ["name", "from", "until"],
+              "properties": {
+                "name": { "enum": ["Café da manhã", "Almoço", "Jantar"] },
+                "from": {
+                  "type": "string",
+                  "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+                },
+                "until": {
+                  "type": "string",
+                  "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+                }
+              }
+            }
+          },
+          "note": {
+            "description": "Uma linha curta abaixo do horário, como \"Segunda a sexta\". Sem endereços e sem a palavra senha.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 40
+          },
+          "url": {
+            "description": "A página do bandejão, que abre no toque. Os mesmos destinos do url dos avisos.",
+            "type": "string",
+            "maxLength": 300,
+            "pattern": "^(?!.*[@\\\\])https://(?:(?:(?:[a-z0-9-]+\\.)*uerj\\.br|pitrol\\.dev)(?:[/?#][!-~]*)?|(?:github\\.com/pitroldev/ao-uerj-mobile-ts|play\\.google\\.com/store/apps/details\\?id=com\\.aouerjmobile|apps\\.apple\\.com/br/app/(?:ao-uerj-aluno-online/)?id6835308883)(?:[/?#&][!-~]*)?)$"
           }
         }
       }

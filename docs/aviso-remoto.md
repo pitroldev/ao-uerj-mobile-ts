@@ -50,11 +50,29 @@ As datas dos períodos letivos, do calendário acadêmico que a UERJ publica. O 
 
 - **`period`:** como o Aluno Online escreve (`2026.2`).
 - **`from` e `until`:** o primeiro e o último dia de aula (`2027-04-17`, sem hora). Os exames finais ficam de fora.
-- **`breaks`:** os feriados, o recesso e as férias, com `from` e `until` (iguais num dia só). O `name` é só para quem lê o arquivo. Num feriado municipal, `city` diz a cidade: ele vale só para as aulas de lá. A lista de cidades fica em `CITIES` (`src/modules/academics/domain/rules/term.ts`).
+- **`breaks`:** os feriados, o recesso e as férias, com `from` e `until` (iguais num dia só). O `name` é só para quem lê o arquivo. Num feriado municipal, `city` diz a cidade: ele vale só para as aulas de lá. A cidade de cada aula sai do campus dela (`classCity`, em `src/modules/academics/domain/rules/term.ts`), e o esquema lista as que valem.
 
 Inclua o período novo assim que o calendário dele sair. Sem ele, o app põe só as próximas 4 semanas de aula, até a data chegar. Uma mudança aqui corrige o calendário de quem já levou as aulas, na próxima abertura do app.
 
 O app lê até 4 períodos, com até 40 `breaks` cada. Ele ignora um período com as datas trocadas, com um dia que não existe ou com mais de 300 dias, e um feriado malformado sai sozinho.
+
+### `restaurants`
+
+O horário do bandejão nos campi fora do Maracanã. O [Início de quem é de lá](no-campus.md#o-campus-do-aluno) mostra a refeição de agora ou a próxima do dia. O cartão some depois da última refeição, nos dias em que o bandejão não abre e nos dias sem aula de `terms`. Cada bandejão tem:
+
+- **`campus`:** um dos campi do esquema, sem repetir. O Maracanã não entra: lá, a fila vem dos alunos, no Agora no campus.
+- **`days`:** os dias em que abre (`0` é domingo).
+- **`meals`:** as refeições na ordem do dia, com `name` ("Café da manhã", "Almoço" ou "Jantar"), `from` e `until` (`17:00`).
+- **`note` e `url`** (opcionais): uma linha curta ("Segunda a sexta", até 40 caracteres) e a página do bandejão, que abre no toque, com os mesmos destinos do `url` dos avisos.
+
+Inclua só o horário que a UERJ publica. Sem ele, deixe o campus de fora, e o app não mostra bandejão. Um bandejão com refeição, dia ou link inválido sai inteiro, sem derrubar o resto do arquivo.
+
+| Campus        | Fonte                                                                                               | Conferido em |
+| ------------- | --------------------------------------------------------------------------------------------------- | ------------ |
+| Zona Oeste    | [Agenda da UERJ](https://www.uerj.br/agenda/evento-teste-do-ru-do-campus-zona-oeste/)               | 27/12/2026   |
+| Nova Friburgo | [Site do bandejão do IPRJ](https://ru.iprj.uerj.br/), que não diz os dias: ficou de segunda a sexta | 27/12/2026   |
+
+Falta confirmar o horário em São Gonçalo, Duque de Caxias e Resende. O site do bandejão de São Gonçalo traz um, mas está com o certificado vencido desde antes da reabertura.
 
 ### `tokenKeys`
 
