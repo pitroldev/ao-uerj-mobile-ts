@@ -4,7 +4,7 @@ Os lembretes, os avisos do portal, os widgets da tela inicial e os atalhos do í
 
 ## Notificações
 
-A tela **Notificações** liga cada aviso separadamente; o Início convida uma vez a ligar o lembrete de aula. No iPhone, ela diz que é o iOS quem escolhe quando o app olha o portal, que o aviso pode chegar horas depois e que a "Atualização em 2º Plano" precisa estar ligada (ver [iOS](ios.md#verificação-em-segundo-plano)).
+A tela **Notificações** liga cada aviso separadamente e mostra, embaixo de cada chave, um exemplo de como ele chega. O da aula usa a próxima aula da grade salva, com a antecedência escolhida; os outros usam dados inventados. O Início convida uma vez a ligar o lembrete de aula. No iPhone, ela diz que é o iOS quem escolhe quando o app olha o portal, que o aviso pode chegar horas depois e que a "Atualização em 2º Plano" precisa estar ligada (ver [iOS](ios.md#verificação-em-segundo-plano)).
 
 ### Lembrete antes da aula
 

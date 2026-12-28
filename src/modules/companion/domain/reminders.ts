@@ -33,6 +33,12 @@ type CompanionReminder = {
 /** O que fica agendado no aparelho; o plano novo substitui o anterior. */
 export type CompanionReminderPlan = { reminders: CompanionReminder[] };
 
+/** O aviso de 10 minutos antes da saída. */
+export const DEPARTURE_SOON = {
+  title: 'Companhia agora',
+  body: 'Sua saída está próxima. Confira o grupo antes de sair.',
+};
+
 /** Cada participação tem até dois avisos, e o app tem poucas de uma vez. */
 const MAX_COMPANION_REMINDERS = 8;
 
@@ -112,16 +118,11 @@ export function buildCompanionReminderPlan(
         at,
         until,
         local: { at: wall(at), until: wall(until) },
-        title: 'Companhia agora',
+        title: DEPARTURE_SOON.title,
         body,
       });
     };
-    add(
-      departure.at - SOON_LEAD_MS,
-      departure.at,
-      'soon',
-      'Sua saída está próxima. Confira o grupo antes de sair.',
-    );
+    add(departure.at - SOON_LEAD_MS, departure.at, 'soon', DEPARTURE_SOON.body);
     if (!departure.answered)
       add(
         feedbackAt(departure.at),

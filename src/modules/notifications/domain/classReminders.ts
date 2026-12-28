@@ -9,7 +9,7 @@ const DAY_MINUTES = 24 * 60;
  */
 export const REMINDER_VALIDITY = 21 * DAY;
 
-type ClassReminder = {
+export type ClassReminder = {
   /** Estável enquanto a aula não mudar (disciplina, turma, dia e horário). */
   id: string;
   /**
@@ -81,4 +81,25 @@ export function buildReminderPlan(
     ];
   });
   return { expiresAt: fetchedAt + REMINDER_VALIDITY, leadMinutes, reminders };
+}
+
+const WEEK_MINUTES = 7 * DAY_MINUTES;
+
+/** O lembrete que chega primeiro a partir de agora (cada um repete por semana). */
+export function nextReminder(
+  reminders: readonly ClassReminder[],
+  now: Date,
+): ClassReminder | null {
+  const minuteOfWeek = (weekday: number, minutes: number) =>
+    (weekday % 7) * DAY_MINUTES + minutes;
+  const current = minuteOfWeek(
+    now.getDay(),
+    now.getHours() * 60 + now.getMinutes(),
+  );
+  const wait = ({ weekday, minutes }: ClassReminder) =>
+    (minuteOfWeek(weekday, minutes) - current + WEEK_MINUTES) % WEEK_MINUTES;
+  return reminders.reduce<ClassReminder | null>(
+    (next, item) => (next && wait(next) <= wait(item) ? next : item),
+    null,
+  );
 }

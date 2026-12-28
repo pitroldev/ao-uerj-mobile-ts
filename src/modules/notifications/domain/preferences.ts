@@ -8,7 +8,7 @@ import {
 
 /** Antecedências oferecidas para o lembrete de aula, em minutos. */
 export const REMINDER_LEADS = [10, 15, 30] as const;
-export type ReminderLead = (typeof REMINDER_LEADS)[number];
+type ReminderLead = (typeof REMINDER_LEADS)[number];
 
 /** O que uma avaliação nova traz de lembretes (cada uma muda os seus). */
 export type EvaluationDefaults = {

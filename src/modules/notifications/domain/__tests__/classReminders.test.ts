@@ -1,5 +1,9 @@
 import type { AttendedClassesSchedule } from '@root/modules/academics/domain/models';
-import { buildReminderPlan, REMINDER_VALIDITY } from '../classReminders';
+import {
+  buildReminderPlan,
+  nextReminder,
+  REMINDER_VALIDITY,
+} from '../classReminders';
 
 const meeting = (
   overrides: Partial<AttendedClassesSchedule> = {},
@@ -82,4 +86,25 @@ it('moves the reminder of a class right after midnight to the night before', () 
     expect.objectContaining({ weekday: 7, minutes: 24 * 60 - 5 }),
     expect.objectContaining({ weekday: 2, minutes: 24 * 60 - 10 }),
   ]);
+});
+
+it('finds the reminder that comes first, going around the week', () => {
+  const { reminders } = buildReminderPlan(
+    [
+      meeting(),
+      meeting({ dayNumber: 4, dayAlias: 'Quinta-feira' }),
+      meeting({ dayNumber: 1, start_time_in_minutes: 5 }),
+    ],
+    { leadMinutes: 15, fetchedAt: 1000, text },
+  );
+  // 21/12/2026 é uma segunda
+  const next = (day: number, hour: number, minute = 0) =>
+    nextReminder(reminders, new Date(2026, 11, day, hour, minute))?.id;
+  expect(next(21, 9)).toBe('IME02-00001#3@2:860');
+  // na hora do aviso ele ainda é o próximo; um minuto depois, não
+  expect(next(22, 14, 5)).toBe('IME02-00001#3@2:860');
+  expect(next(22, 14, 6)).toBe('IME02-00001#3@4:860');
+  // a aula de segunda logo depois da meia-noite avisa no domingo
+  expect(next(25, 9)).toBe('IME02-00001#3@1:5');
+  expect(nextReminder([], new Date(2026, 11, 21))).toBeNull();
 });

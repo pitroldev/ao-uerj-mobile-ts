@@ -636,3 +636,22 @@ it('on the iPhone, registers for the server nudge together with the portal check
   expect(device.setPortalCheck).toHaveBeenLastCalledWith(false, 4);
   expect(nudge.apply).toHaveBeenLastCalledWith(false);
 });
+
+it('tells the next class reminder as it would come, on or off', async () => {
+  const { settings, account, current } = setup();
+  const monday = new Date(2026, 11, 21, 9, 0);
+  // sem conta, nada a mostrar
+  expect(settings.nextClassReminder(monday)).toBeNull();
+  account.set(ACCOUNT);
+  await settle();
+  expect(settings.getSnapshot().preferences.classReminders).toBe(false);
+  expect(settings.nextClassReminder(monday)).toMatchObject({
+    title: 'Cálculo II às 14:20',
+    body: 'Sala 6019 B',
+    minutes: 845,
+  });
+  await settings.update({ reminderLead: 30 });
+  expect(settings.nextClassReminder(monday)?.minutes).toBe(830);
+  current.schedule = null;
+  expect(settings.nextClassReminder(monday)).toBeNull();
+});

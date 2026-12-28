@@ -17,6 +17,7 @@ import {
   createStore,
   settle,
 } from '@root/modules/notifications/application/__tests__/fakes';
+import type { AttendedClassesSchedule } from '@root/modules/academics/domain/models';
 import type { CheckState } from '@root/modules/notifications/domain/checkState';
 import { NotificationsPage } from '../Notifications';
 
@@ -32,6 +33,11 @@ jest.mock('@root/app/providers/AppServicesProvider', () => ({
     campusNow: { supported: mockCampus },
   }),
 }));
+/** Quinta, 17/12/2026, 10:00. */
+const mockNow = new Date(2026, 11, 17, 10, 0);
+jest.mock('@features/AttendedClassesSchedule/useNow', () => ({
+  useNow: () => mockNow,
+}));
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
 }));
@@ -45,12 +51,23 @@ const setOS = (value: typeof Platform.OS) =>
 beforeEach(() => setOS('android'));
 afterEach(() => setOS(originalOS));
 
+const CLASS = {
+  subject_id: '10871',
+  dayNumber: 2,
+  start_time_in_minutes: 530,
+  end_time_in_minutes: 630,
+  startTimeAlias: '8:50',
+  endTimeAlias: '10:30',
+} as AttendedClassesSchedule;
+
 async function mount({
   device = createDevice(),
   saved,
+  schedule = null,
 }: {
   device?: ReturnType<typeof createDevice> | null;
   saved?: Record<string, unknown>;
+  schedule?: AttendedClassesSchedule[] | null;
 } = {}) {
   const store = createStore(
     saved ? { [`${ACCOUNT.scope}/notifications`]: saved } : {},
@@ -61,8 +78,12 @@ async function mount({
     account: createAccount(ACCOUNT).get,
     subscribeAccount: () => () => undefined,
     remote: createRemote(),
-    schedule: () => null,
-    reminderText: () => ({ title: '', body: '' }),
+    schedule: () =>
+      schedule && { data: schedule, updatedAt: mockNow.getTime() },
+    reminderText: () => ({
+      title: 'Compiladores às 8:50',
+      body: 'Sala 6113 D',
+    }),
   });
   mockSettings.start();
   await act(settle);
@@ -70,18 +91,22 @@ async function mount({
   return { device, store };
 }
 
-const row = (name: string) =>
-  screen.getByRole('switch', { name: new RegExp(name) });
+const row = (name: string) => screen.getByRole('switch', { name });
+/** O chip está marcado (o `toBeChecked` não conhece o papel dele). */
+const chosen = (name: string): boolean =>
+  screen.getByRole('togglebutton', { name }).props.accessibilityState.checked;
+const notice = (text: string) =>
+  screen.getByLabelText(`Exemplo do aviso, às ${text}`);
 
 it('turns the class reminder on and offers the lead time', async () => {
   const { device } = await mount();
-  expect(row('Lembrete antes da aula')).not.toBeChecked();
-  expect(screen.queryByText('Avisar antes do início')).toBeNull();
+  expect(row('Antes da aula')).not.toBeChecked();
+  expect(screen.queryByLabelText('30 minutos antes')).toBeNull();
 
-  await userEvent.press(row('Lembrete antes da aula'));
+  await userEvent.press(row('Antes da aula'));
   await act(settle);
-  expect(row('Lembrete antes da aula')).toBeChecked();
-  expect(screen.getByText('Avisar antes do início')).toBeOnTheScreen();
+  expect(row('Antes da aula')).toBeChecked();
+  expect(chosen('15 minutos antes')).toBe(true);
 
   await userEvent.press(screen.getByLabelText('30 minutos antes'));
   await act(settle);
@@ -89,23 +114,46 @@ it('turns the class reminder on and offers the lead time', async () => {
   expect(device!.requestPermission).not.toHaveBeenCalled();
 });
 
-it('describes the RID and the document notices as the app and the check do', async () => {
-  await mount();
-  expect(
-    screen.getByText('Posição no RID Parcial e resultado da inscrição.'),
-  ).toBeOnTheScreen();
-  expect(
-    screen.getByText('Até 3 dias antes do vencimento de um documento emitido.'),
-  ).toBeOnTheScreen();
+it('shows the next class reminder of the student, at the hour it comes', async () => {
+  await mount({ schedule: [CLASS], saved: { classReminders: true } });
+  expect(notice('8:35. Compiladores às 8:50. Sala 6113 D')).toBeOnTheScreen();
+  await userEvent.press(screen.getByLabelText('10 minutos antes'));
+  await act(settle);
+  expect(notice('8:40. Compiladores às 8:50. Sala 6113 D')).toBeOnTheScreen();
 });
 
-it('shows the grade value switch only with grade notifications on', async () => {
+it('shows each notice as it comes, even while it is off', async () => {
+  await mount();
+  [
+    // sem a grade salva, o da aula também é um exemplo
+    '8:35. Cálculo I às 8:50. Sala 6113 D · Pav. João Lyra Filho · 6º andar',
+    '20:00. Amanhã: P2 de Cálculo I. Quinta, 24 de dezembro, 8:50 · Sala 6113 D',
+    '11:00. Nova nota em Cálculo I. Saiu a nota da P2.',
+    '15:00. RID: Cálculo I. Sua posição passou de 22 para 15, com 30 vagas.',
+    '9:00. Documento vence em 3 dias. Histórico Escolar: válido até 20/12/2026.',
+  ].forEach(text => expect(notice(text)).toBeOnTheScreen());
+  expect(row('RID e inscrição')).not.toBeChecked();
+});
+
+it('shows the grade in the notice only when the student asks for it', async () => {
   await mount({ saved: { grades: true } });
-  expect(row('Notas novas')).toBeChecked();
-  expect(row('Mostrar a nota no aviso')).not.toBeChecked();
+  expect(row('Nota nova')).toBeChecked();
   expect(
     screen.getByText('A primeira verificação acontece nas próximas horas.'),
   ).toBeOnTheScreen();
+  expect(chosen('Mostrar a nota')).toBe(false);
+
+  await userEvent.press(
+    screen.getByRole('togglebutton', { name: 'Mostrar a nota' }),
+  );
+  await act(settle);
+  expect(chosen('Mostrar a nota')).toBe(true);
+  expect(notice('11:00. Nova nota em Cálculo I. P2: 8,0')).toBeOnTheScreen();
+
+  // com o aviso desligado, não há o que escolher
+  await userEvent.press(row('Nota nova'));
+  await act(settle);
+  expect(screen.queryByText('Mostrar a nota')).toBeNull();
 });
 
 it('explains a refused permission and keeps the switch off', async () => {
@@ -113,12 +161,12 @@ it('explains a refused permission and keeps the switch off', async () => {
   const device = createDevice({ permission: 'denied', request: 'blocked' });
   await mount({ device });
 
-  await userEvent.press(row('RID'));
+  await userEvent.press(row('RID e inscrição'));
   await act(settle);
   // na volta do diálogo o sistema só diz "não permitido"; a recusa de vez fica
   device.state.permission = 'denied';
   await act(() => mockSettings.refreshDevice());
-  expect(row('RID')).not.toBeChecked();
+  expect(row('RID e inscrição')).not.toBeChecked();
   expect(info).toHaveBeenCalledWith(
     'Avisos bloqueados no Android',
     expect.any(String),
@@ -158,10 +206,10 @@ it('explains on the iPhone that iOS picks when the app looks at the portal', asy
       'Precisa da Atualização em 2º Plano ligada nos Ajustes. Se você fechar o app no seletor de apps, o iPhone só volta a olhar depois que você abrir o app de novo.',
     ),
   ).toBeOnTheScreen();
-  expect(row('Notas novas')).toBeChecked();
-  await userEvent.press(row('RID'));
+  expect(row('Nota nova')).toBeChecked();
+  await userEvent.press(row('RID e inscrição'));
   await act(settle);
-  expect(row('RID')).toBeChecked();
+  expect(row('RID e inscrição')).toBeChecked();
   expect(device.setPortalCheck).toHaveBeenLastCalledWith(true, 4);
   // as palavras dos alunos: nada de "chamada"
   expect(screen.queryAllByText(/chamada/i)).toHaveLength(0);
@@ -177,12 +225,12 @@ it('shows only the reminders where there is no background check, in the iPhone w
   });
   await mount({ device });
   // sem a verificação em segundo plano, sem os avisos do Aluno Online
-  expect(screen.queryByText('Aluno Online')).toBeNull();
-  expect(screen.queryByRole('switch', { name: /Notas novas/ })).toBeNull();
+  expect(screen.queryByRole('switch', { name: 'Nota nova' })).toBeNull();
+  expect(screen.queryByRole('switch', { name: 'RID e inscrição' })).toBeNull();
 
-  await userEvent.press(row('Lembrete antes da aula'));
+  await userEvent.press(row('Antes da aula'));
   await act(settle);
-  expect(row('Lembrete antes da aula')).not.toBeChecked();
+  expect(row('Antes da aula')).not.toBeChecked();
   expect(info).toHaveBeenCalledWith(
     'Avisos bloqueados no iPhone',
     'Toque em “Abrir Ajustes”, no topo da tela, para liberar.',
@@ -253,13 +301,15 @@ it('explains when the device has no support', async () => {
 
 it('keeps the evaluation reminders on and changes the defaults of the next ones', async () => {
   const { store } = await mount();
-  expect(row('Lembretes de avaliações')).toBeChecked();
-  expect(screen.getByText('Padrão das novas avaliações')).toBeOnTheScreen();
-  const chip = (name: string) =>
-    screen.getByRole('togglebutton', { name }).props.accessibilityState;
-  expect(chip('Na véspera')).toMatchObject({ checked: true });
-  expect(chip('No dia')).toMatchObject({ checked: true });
-  expect(chip('1 h antes')).toMatchObject({ checked: false });
+  expect(row('Provas e trabalhos')).toBeChecked();
+  await userEvent.press(
+    screen.getByRole('button', {
+      name: 'Lembretes das próximas avaliações: Na véspera e no dia. Mudar',
+    }),
+  );
+  expect(chosen('Na véspera')).toBe(true);
+  expect(chosen('No dia')).toBe(true);
+  expect(chosen('1 h antes')).toBe(false);
 
   await userEvent.press(
     screen.getByRole('togglebutton', { name: '1 h antes' }),
@@ -279,10 +329,19 @@ it('keeps the evaluation reminders on and changes the defaults of the next ones'
     evaluationDefaults: { reminders: ['eve', 'day', 'h1'] },
   });
 
-  await userEvent.press(row('Lembretes de avaliações'));
+  // o aviso mostra a escolha
+  expect(
+    notice(
+      '19:30. Amanhã: P2 de Cálculo I. Quinta, 24 de dezembro, 8:50 · Sala 6113 D',
+    ),
+  ).toBeOnTheScreen();
+  await userEvent.press(screen.getByRole('button', { name: 'Pronto' }));
+  expect(screen.getByText('3 lembretes')).toBeOnTheScreen();
+
+  await userEvent.press(row('Provas e trabalhos'));
   await act(settle);
-  expect(row('Lembretes de avaliações')).not.toBeChecked();
-  expect(screen.queryByText('Padrão das novas avaliações')).toBeNull();
+  expect(row('Provas e trabalhos')).not.toBeChecked();
+  expect(screen.queryByText('3 lembretes')).toBeNull();
 });
 
 it('asks for the permission the evaluation reminders need, without a banner on top', async () => {
@@ -311,8 +370,8 @@ it('turns the Companhia agora reminders off where the device has the feature', a
   mockCompanion = true;
   try {
     await mount();
-    expect(row('Lembretes da volta em grupo')).toBeChecked();
-    await userEvent.press(row('Lembretes da volta em grupo'));
+    expect(row('Volta em grupo')).toBeChecked();
+    await userEvent.press(row('Volta em grupo'));
     await act(settle);
     expect(mockSettings.getSnapshot().preferences.companionReminders).toBe(
       false,
@@ -324,15 +383,15 @@ it('turns the Companhia agora reminders off where the device has the feature', a
 
 it('leaves the Companhia agora reminders out without a student session', async () => {
   await mount();
-  expect(screen.queryByText('Lembretes da volta em grupo')).toBeNull();
+  expect(screen.queryByText('Volta em grupo')).toBeNull();
 });
 
 it('turns the Agora no campus notices off where the app signs in as a student', async () => {
   mockCampus = true;
   try {
     await mount();
-    expect(row('Avisos no caminho das aulas')).toBeChecked();
-    await userEvent.press(row('Avisos no caminho das aulas'));
+    expect(row('No caminho da aula')).toBeChecked();
+    await userEvent.press(row('No caminho da aula'));
     await act(settle);
     expect(mockSettings.getSnapshot().preferences.campusAlerts).toBe(false);
   } finally {
@@ -342,15 +401,15 @@ it('turns the Agora no campus notices off where the app signs in as a student', 
 
 it('leaves the Agora no campus notices out without the student session or on the iPhone without push', async () => {
   await mount();
-  expect(screen.queryByText('Avisos no caminho das aulas')).toBeNull();
+  expect(screen.queryByText('No caminho da aula')).toBeNull();
   // no iPhone, mesmo com a sessão de aluno: sem o push do servidor, nada
   // acorda o app (o iOS não roda a leitura a cada 15 minutos)
   mockCampus = true;
   setOS('ios');
   try {
     await mount({ device: createDevice({ frequentWatches: false }) });
-    expect(screen.queryByText('Aluno Online')).toBeOnTheScreen();
-    expect(screen.queryByText('Avisos no caminho das aulas')).toBeNull();
+    expect(row('Nota nova')).toBeOnTheScreen();
+    expect(screen.queryByText('No caminho da aula')).toBeNull();
   } finally {
     mockCampus = false;
   }

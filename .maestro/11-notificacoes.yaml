@@ -18,13 +18,14 @@ tags:
     commands:
       - tapOn: Notificações
       - extendedWaitUntil:
-          visible: Lembrete antes da aula.*
+          visible: Antes da aula
           timeout: 30000
-      - assertVisible: Aluno Online
       - scrollUntilVisible:
-          element: Documentos perto de vencer.*
+          element: Nota nova
           direction: DOWN
-      - assertVisible: Notas novas.*
+      - scrollUntilVisible:
+          element: Documento vencendo
+          direction: DOWN
 - runFlow:
     when:
       visible: Notificações, indisponível

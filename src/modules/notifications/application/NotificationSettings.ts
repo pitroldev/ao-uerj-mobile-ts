@@ -3,6 +3,8 @@ import type { CompanionReminderPlan } from '@root/modules/companion/domain/remin
 import type { EvaluationReminderPlan } from '@root/modules/evaluations/domain/reminders';
 import {
   buildReminderPlan,
+  nextReminder,
+  type ClassReminder,
   type ReminderPlan,
   type ReminderText,
 } from '../domain/classReminders';
@@ -503,6 +505,29 @@ export class NotificationSettings {
     if (scope === this.scope) this.publish({ check });
   }
 
+  /**
+   * O próximo lembrete de aula como ele chega, ligado ou não: a tela de
+   * Notificações mostra o aviso antes de o aluno escolher. `null` sem a grade
+   * salva.
+   */
+  nextClassReminder(now: Date): ClassReminder | null {
+    const account = this.dependencies.account();
+    const plan = account ? this.classPlan(account) : null;
+    return plan ? nextReminder(plan.reminders, now) : null;
+  }
+
+  private classPlan(account: ActiveAccount): ReminderPlan | null {
+    const schedule = this.dependencies.schedule(account);
+    return (
+      schedule &&
+      buildReminderPlan(schedule.data, {
+        leadMinutes: this.snapshot.preferences.reminderLead,
+        fetchedAt: schedule.updatedAt,
+        text: this.dependencies.reminderText,
+      })
+    );
+  }
+
   private desired(account: ActiveAccount | null): Desired {
     const { permission, remoteDisabled, preferences, backgroundChecks } =
       this.snapshot;
@@ -510,18 +535,9 @@ export class NotificationSettings {
       return { plan: null, portal: false };
     const portal = backgroundChecks && usesPortalChecks(preferences);
     if (!preferences.classReminders) return { plan: null, portal };
-    const schedule = this.dependencies.schedule(account);
     // sem a grade salva (o cache em disco dura menos que os lembretes, ou o
     // app abriu sem rede), os lembretes agendados seguem até a validade deles
-    if (!schedule) return { plan: undefined, portal };
-    return {
-      plan: buildReminderPlan(schedule.data, {
-        leadMinutes: preferences.reminderLead,
-        fetchedAt: schedule.updatedAt,
-        text: this.dependencies.reminderText,
-      }),
-      portal,
-    };
+    return { plan: this.classPlan(account) ?? undefined, portal };
   }
 
   /**

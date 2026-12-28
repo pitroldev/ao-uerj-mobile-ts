@@ -228,7 +228,10 @@ export function enrollmentMessage(
 export function documentMessage({
   document,
   daysLeft,
-}: ExpiringDocument): NotificationContent {
+}: {
+  document: Pick<ExpiringDocument['document'], 'id' | 'title' | 'validUntil'>;
+  daysLeft: number;
+}): NotificationContent {
   const when =
     daysLeft === 0
       ? 'vence hoje'
