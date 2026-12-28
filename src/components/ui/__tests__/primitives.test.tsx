@@ -89,7 +89,7 @@ it('renders every primitive with the light theme (styles parse at render time)',
       <Divider />
       <Divider label="Grupo 1" />
       <Divider label="Hoje" labelAlign="center" />
-      <Section title="Notas" note="6 turmas" noteIcon="how_to_reg" first>
+      <Section title="Notas" note="6 turmas" first>
         <Card padding={0}>
           <PropertyList
             items={[

@@ -1,37 +1,45 @@
 import styled from 'styled-components/native';
 
-import { Text } from '@components/ui';
+import { Card, Text } from '@components/ui';
 
-/** ".rid-h": data da última atualização logo abaixo do título. */
-export const UpdatedAt = styled(Text)`
-  margin: -6px 0px 6px;
+/** Os pedidos sem lugar, um card para cada. */
+export const Cards = styled.View`
+  gap: ${({ theme }) => theme.spacing.md}px;
 `;
 
-/** ".kv": dois valores lado a lado (Solicitadas/Oferecidas e Sua posição). */
-export const Values = styled.View`
+export const RequestCard = styled(Card)`
+  padding-bottom: ${({ theme }) => theme.spacing.xs}px;
+`;
+
+/** "Faltam 6 lugares", ou a situação de quem ficou sem posição. */
+export const Answer = styled(Text)`
+  margin-top: 10px;
+`;
+
+/** A ação do card, com o texto na margem dos outros. */
+export const CardAction = styled.View`
   flex-direction: row;
-  gap: 12px;
-  margin: 6px 0px 2px;
+  margin: ${({ theme }) => theme.spacing.xs}px 0px 0px -10px;
 `;
 
-export const Value = styled.View`
+/** O nome à esquerda e "38º de 40" à direita, na primeira linha. */
+export const RowHead = styled.View`
+  flex-direction: row;
+  justify-content: space-between;
+  gap: ${({ theme }) => theme.spacing.lg}px;
+`;
+
+export const RowName = styled.View`
   flex: 1;
   min-width: 0px;
-  gap: 2px;
 `;
 
-/** ".rid-alert": situação destacada quando não há posição na fila. */
-export const Alert = styled.View`
-  flex-direction: row;
-  align-items: center;
-  gap: 8px;
-  margin-top: 8px;
-  padding: 8px 10px;
-  border-radius: ${({ theme }) => theme.radii.md}px;
-  border-top-right-radius: 0px;
-  background-color: ${({ theme }) => theme.status.bad.wash};
+/** O que o toque numa linha abre, embaixo dela. */
+export const Details = styled.View`
+  padding: 0px ${({ theme }) => theme.layout.gutter}px
+    ${({ theme }) => theme.spacing.xs}px;
 `;
 
-export const AlertText = styled(Text)`
-  flex: 1;
+export const Good = styled.View`
+  margin-bottom: ${({ theme }) => theme.spacing.xs}px;
 `;

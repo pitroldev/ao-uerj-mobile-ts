@@ -907,27 +907,22 @@ it('lists the subjects without a time in the grid instead of an empty week', asy
   expect(screen.queryByText(NOT_STARTED)).not.toBeOnTheScreen();
 });
 
-it('shows the partial RID during enrollment, with the queue status spelled out', async () => {
+it('shows the partial RID during enrollment, with who did not get in first', async () => {
   mockSchedule = makeQuery<AttendedClassesSchedule[]>([]);
   mockGrades = makeQuery<ClassGrade[]>([]);
   mockRid = makeQuery(rid);
   await renderHome();
   expect(screen.getByRole('header', { name: 'RID Parcial' })).toBeOnTheScreen();
-  expect(
-    screen.getByText('Última atualização em 12/10/2026 14:32'),
-  ).toBeOnTheScreen();
-  expect(screen.getByText('Sem posição')).toBeOnTheScreen();
+  expect(screen.getByText('Atualizado em 12/10, 14:32')).toBeOnTheScreen();
   expect(screen.getByText('Indeferida: choque de horário')).toBeOnTheScreen();
-  expect(screen.getByText('Situação: Deferida')).toBeOnTheScreen();
-  await userEvent.setup().press(
+  expect(
+    screen.getByText('Sem posição na fila. 44 pedidos para 30 vagas.'),
+  ).toBeOnTheScreen();
+  expect(
     screen.getByRole('button', {
-      name: 'Sistemas Distribuídos, IME02-10892, Turma 2. Solicitadas/Oferecidas: 38 de 40, Crítico. Sua posição: 12, Bom. Situação: Deferida',
+      name: 'Sistemas Distribuídos, turma 2. Dentro das vagas, em 12º de 40. 38 pedidos para 40 vagas. Você está 28 lugares antes do limite.',
     }),
-  );
-  expect(mockNavigate).toHaveBeenCalledWith('Pesquisa de Disciplinas', {
-    subjectId: 'IME02-10892',
-    sourceRoute: 'Início',
-  });
+  ).toBeOnTheScreen();
 });
 
 it('keeps the sheet of what is new open when the portal turns out blocked', async () => {

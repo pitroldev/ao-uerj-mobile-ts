@@ -11,6 +11,7 @@ Como cada funcionalidade se comporta, com as regras que o código segue. Serve p
 | Sala da aula: anotar e confirmar com a turma   | [Abaixo](#sala-da-aula)                                                                                   |
 | A tela de cada disciplina em curso             | [Abaixo](#a-tela-da-disciplina)                                                                           |
 | Pesquisa de Disciplinas: nome e vagas          | [Abaixo](#pesquisa-de-disciplinas)                                                                        |
+| RID Parcial: entrou ou não                     | [Abaixo](#rid-parcial)                                                                                    |
 | Mural da turma: onde tem mensagem              | [Abaixo](#mural-da-turma)                                                                                 |
 | Início do seu jeito                            | [Abaixo](#início-do-seu-jeito)                                                                            |
 | Aulas no calendário do celular                 | [Abaixo](#aulas-no-calendário-do-celular)                                                                 |
@@ -152,6 +153,16 @@ O código fica em `src/pages/SubjectDetails`, e as regras da busca, em `src/modu
   - As de outro curso não estão nas listas: só pelo código, em "Buscar o código …".
   - Com o campo vazio, aparecem as disciplinas abertas há pouco, menos as que o aluno cursa (essas abrem pelo Início), e os avisos de vaga.
 - **As vagas de cada turma:** o destaque é quantas sobram ("28 vagas de 40") ou "Lotada", com uma cadeira para cada lugar, cheia nos ocupados. Embaixo, o horário, quem dá a aula e quantos pediram na inscrição. Acima de 160 lugares, fica só o número. Sem os números do portal, "Vagas não informadas".
+
+## RID Parcial
+
+Na inscrição, o RID Parcial aparece no Início enquanto não há grade, até 30 dias depois da última atualização do portal. Ele responde se o aluno entrou. O código fica em `src/features/PartialRID`, e a regra, em `src/modules/academics/domain/rules/partialRid.ts`.
+
+- **Quem ficou de fora vem primeiro,** num cartão com a resposta grande ("Faltam 6 lugares"), de quem está mais perto de entrar ao mais longe. Sem posição na fila, o cartão mostra a situação que o portal escreveu ("Aguardando").
+- **Dentro das vagas:** uma linha por matéria, com a posição ("38º de 40"), da que tem menos folga à que tem mais. Com menos de 4 lugares de folga, a posição fica amarela. O toque mostra os pedidos, as vagas e a folga.
+- **A fila desenhada:** uma bolinha por pedido, o aluno no lugar dele e, com mais pedidos que vagas, um traço na última vaga. As vagas que sobram ficam vazadas. As filas de até 60 pessoas dividem a mesma escala, para comparar uma com a outra; quando as bolinhas não cabem, a fila vira uma faixa.
+- **Quem decide** é a situação do portal ("Classificado", "Excedente"). Sem uma que o app conheça, vale a conta entre a posição e as vagas. Quando as duas não batem, o app não diz quantos lugares faltam nem sobram.
+- **"Ver outra turma"** lista as outras turmas da disciplina, com o horário, as vagas que sobram e se ela cabe junto com o resto do que o aluno pediu. As que cabem vêm primeiro. O app só lê as páginas dos outros pedidos com a folha aberta, e não troca o pedido: isso continua no Aluno Online.
 
 ## Mural da turma
 

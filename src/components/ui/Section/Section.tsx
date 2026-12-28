@@ -1,8 +1,7 @@
 import React from 'react';
 import type { StyleProp, ViewStyle } from 'react-native';
-import styled, { useTheme } from 'styled-components/native';
+import styled from 'styled-components/native';
 
-import { Icon, type IconName } from '../Icon';
 import { Text } from '../Text';
 
 type SectionHeaderProps = {
@@ -12,10 +11,8 @@ type SectionHeaderProps = {
    * ("Compartilhar grade") ou um `IconButton` (engrenagem).
    */
   action?: React.ReactNode;
-  /** Nota à direita em texto secundário ("6 turmas", "Período de inscrição"). */
+  /** Nota à direita em texto secundário ("6 turmas"). */
   note?: React.ReactNode;
-  /** Ícone da nota. */
-  noteIcon?: IconName;
   /** Remove a margem inferior padrão (10). */
   dense?: boolean;
   style?: StyleProp<ViewStyle>;
@@ -66,11 +63,9 @@ function SectionHeader({
   title,
   action,
   note,
-  noteIcon,
   dense = false,
   style,
 }: SectionHeaderProps) {
-  const theme = useTheme();
   return (
     <HeaderRow $dense={dense} style={style}>
       <Title variant="headline" accessibilityRole="header">
@@ -78,13 +73,6 @@ function SectionHeader({
       </Title>
       {note != null ? (
         <Note>
-          {noteIcon ? (
-            <Icon
-              name={noteIcon}
-              size={theme.sizes.icon.md}
-              color={theme.colors.inkMuted}
-            />
-          ) : null}
           {typeof note === 'string' ? (
             <Text variant="meta" weight="medium" tone="muted">
               {note}

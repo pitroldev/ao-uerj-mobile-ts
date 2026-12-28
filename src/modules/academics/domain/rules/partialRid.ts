@@ -1,4 +1,4 @@
-import type { PartialRidResult } from '../models';
+import type { PartialRID, PartialRidResult } from '../models';
 
 const DAY = 24 * 60 * 60 * 1000;
 /**
@@ -38,4 +38,74 @@ export function isPastPartialRid(
   now: Date,
 ): boolean {
   return Boolean(rid?.subjects.length) && !isCurrentPartialRid(rid, now);
+}
+
+/** Onde um pedido está na fila da turma. */
+export type RidStanding =
+  /** Dentro das vagas; `slack` são os lugares até a última vaga. */
+  | { kind: 'in'; slack: number | null }
+  /** Fora das vagas; `missing` são os lugares que faltam para entrar. */
+  | { kind: 'out'; missing: number | null }
+  /** O portal não deu posição ("Aguardando", "Indeferida: choque de…"). */
+  | { kind: 'none' };
+
+const ACCEPTED = /^(?:classificad|deferid|aceit)/i;
+const REFUSED =
+  /^(?:excedente|desclassificad|n[ãa]o\s|indeferid|recusad|cancelad|exclu[ií]d)/i;
+
+/** A situação que o portal escreveu é uma recusa. */
+export function isRidRefusal(status: string): boolean {
+  return REFUSED.test(status.trim());
+}
+
+/**
+ * A situação do portal decide; sem uma que se conheça, decide a conta entre a
+ * posição e as vagas. Quando os dois não batem, não há número de lugares.
+ */
+export function ridStanding({
+  position,
+  available,
+  status,
+}: Pick<PartialRID, 'position' | 'available' | 'status'>): RidStanding {
+  if (position <= 0) return { kind: 'none' };
+  const room = available - position;
+  const inside =
+    ACCEPTED.test(status.trim()) || (!isRidRefusal(status) && room >= 0);
+  return inside
+    ? { kind: 'in', slack: room >= 0 ? room : null }
+    : { kind: 'out', missing: room < 0 ? -room : null };
+}
+
+type RidEntry<Kind extends RidStanding['kind']> = {
+  subject: PartialRID;
+  standing: Extract<RidStanding, { kind: Kind }>;
+};
+
+export type RidGroups = {
+  /** Fora das vagas, de quem está mais perto de entrar ao mais longe. */
+  outside: RidEntry<'out'>[];
+  /** Sem posição, na ordem do portal. */
+  unplaced: RidEntry<'none'>[];
+  /** Dentro das vagas, de quem tem menos folga a quem tem mais. */
+  inside: RidEntry<'in'>[];
+};
+
+/** Os pedidos separados pelo que o aluno quer saber: entrou ou não. */
+export function groupRid(subjects: readonly PartialRID[]): RidGroups {
+  const groups: RidGroups = { outside: [], unplaced: [], inside: [] };
+  subjects.forEach(subject => {
+    const standing = ridStanding(subject);
+    if (standing.kind === 'in') groups.inside.push({ subject, standing });
+    else if (standing.kind === 'out')
+      groups.outside.push({ subject, standing });
+    else groups.unplaced.push({ subject, standing });
+  });
+  groups.outside.sort(
+    (a, b) =>
+      (a.standing.missing ?? Infinity) - (b.standing.missing ?? Infinity) || 0,
+  );
+  groups.inside.sort(
+    (a, b) => (a.standing.slack ?? 0) - (b.standing.slack ?? 0),
+  );
+  return groups;
 }

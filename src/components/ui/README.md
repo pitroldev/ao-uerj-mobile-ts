@@ -198,7 +198,7 @@ Fora do `Text` (por exemplo num `TextInput`) use `typeStyle(theme, 'body')`.
 
 **`Divider`**: `inset`, `strong`, `vertical`, `spacing`, `label` + `labelAlign` (`start` = "Grupo 1 ——", `center` = "—— Hoje ——" do mural).
 
-**`Section`**: `title`, `action` (nó à direita, já com margens negativas), `note` + `noteIcon` (texto secundário à direita), `description` (".sec-p"), `first`, `dense`.
+**`Section`**: `title`, `action` (nó à direita, já com margens negativas), `note` (texto secundário à direita), `description` (".sec-p"), `first`, `dense`.
 
 ```tsx
 <Section
@@ -207,7 +207,7 @@ Fora do `Text` (por exemplo num `TextInput`) use `typeStyle(theme, 'body')`.
 >
   …
 </Section>
-<Section title="RID Parcial" note="Período de inscrição" noteIcon="how_to_reg">…</Section>
+<Section title="Dentro das vagas" note="3 de 5">…</Section>
 ```
 
 **`List` / `ListRow` / `ListHeading` / `ListSeparator`**: a linha aceita `title`, `titleWeight`, `code`, `subtitle`, `meta` (string ou array), `facts`, `children` (tag, barra), `leading` (`Checkbox`, `Radio`, `IconTile`, `Avatar`), `leadingIcon`, `leadingAlign`, `trailing`, `aside` (texto tabular à direita), `chevron`, `external`, `onPress`, `onLongPress`, `highlighted` (fundo de acento suave), `divider`, `inset` (14 dentro de cards), `dense`, `accessibilityRole` e `accessibilityState`. `List`: `bleed` (padrão true), `lastDivider`. Em `FlatList`, use `ListRow divider={false}` + `ItemSeparatorComponent={ListSeparator}`. `ListHeading` (`title`) é o título miúdo de um grupo de linhas ("Do seu curso", "Ainda sem mensagens"), dentro do `List` ou no cabeçalho de uma `SectionList`.

@@ -1,7 +1,5 @@
 import {
-  groupSchedule,
   isCreditLock,
-  joinPt,
   plural,
   requestsText,
   requirementMet,
@@ -18,29 +16,6 @@ const classWith = (
 ): SubjectClassesSchedule => ({ vacancies: { uerj, freshman: {} } });
 
 describe('subject details formatting', () => {
-  it('groups days that share the same time range', () => {
-    const groups = groupSchedule([
-      { Quarta: [['M3', 'M4']] },
-      { Segunda: [['M3', 'M4']] },
-      { Sexta: [['T1']] },
-    ]);
-    expect(groups.map(g => g.text)).toEqual([
-      'Segunda e Quarta · 8:50–10:30',
-      'Sexta · 12:20–13:20',
-    ]);
-    expect(groups[0].accessibilityLabel).toBe(
-      'Segunda e Quarta, 8:50 às 10:30',
-    );
-  });
-
-  it('ignores empty blocks and unknown times without crashing', () => {
-    expect(groupSchedule(undefined)).toEqual([]);
-    expect(groupSchedule([{ Terça: [[]] }])).toEqual([]);
-    expect(groupSchedule([{ Terça: [['X9' as never]] }])[0].text).toBe(
-      'Terça · X9',
-    );
-  });
-
   it('says how many seats are left, and out of how many', () => {
     expect(seatInfo(classWith({ taken: 12, available: 40 }))).toEqual({
       headline: '28 vagas',
@@ -113,7 +88,6 @@ describe('subject details formatting', () => {
   it('keeps the small text helpers in Portuguese', () => {
     expect(plural(1, 'turma', 'turmas')).toBe('1 turma');
     expect(plural(3, 'turma', 'turmas')).toBe('3 turmas');
-    expect(joinPt(['Terça', 'Quinta', 'Sexta'])).toBe('Terça, Quinta e Sexta');
     expect(isCreditLock('Trava de Créditos')).toBe(true);
     expect(isCreditLock('IME02-10860')).toBe(false);
     expect(syllabusUrl('IME02-10892')).toBe(

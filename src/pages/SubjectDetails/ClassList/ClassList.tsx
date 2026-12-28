@@ -4,13 +4,14 @@ import { View } from 'react-native';
 import { StatusLabel, Text } from '@components/ui';
 import { SeatAlertSwitch } from '@features/SeatAlerts/SeatAlertSwitch';
 import type { SubjectClassesSchedule } from '@root/modules/academics/domain/models';
+import { groupSchedule } from '@root/modules/academics/presentation/classSchedule';
 import {
   classSeats,
   isFull,
 } from '@root/modules/seat-alerts/domain/seatAlerts';
 import { useSeatAlerts } from '@root/modules/seat-alerts/presentation/useSeatAlerts';
 
-import { groupSchedule, requestsText, seatInfo } from '../subjectFormat';
+import { requestsText, seatInfo } from '../subjectFormat';
 import {
   AlertSlot,
   ClassHead,
