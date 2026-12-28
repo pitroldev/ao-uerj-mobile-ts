@@ -148,6 +148,52 @@ export function Tag({
   );
 }
 
+/* ---------------------------------------------------------------- CountBadge */
+
+export type CountBadgeProps = {
+  /** Quantas; com zero, nada aparece. */
+  count: number;
+  /** "2 mensagens novas". Sem ele, a linha em volta já diz a contagem. */
+  accessibilityLabel?: string;
+  style?: StyleProp<ViewStyle>;
+};
+
+const CountBox = styled.View`
+  min-width: 20px;
+  min-height: 20px;
+  padding: 0px 6px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px;
+  background-color: ${({ theme }) => theme.colors.fill};
+`;
+
+/** Contador de novidades: o que o aluno ainda não viu ("2", "99+"). */
+export function CountBadge({
+  count,
+  accessibilityLabel,
+  style,
+}: CountBadgeProps) {
+  const theme = useTheme();
+  if (count <= 0) return null;
+  return (
+    <CountBox
+      style={style}
+      accessible={Boolean(accessibilityLabel)}
+      accessibilityLabel={accessibilityLabel}
+    >
+      <Text
+        variant="caption"
+        weight="semibold"
+        color={theme.colors.onFill}
+        tabular
+      >
+        {count > 99 ? '99+' : count}
+      </Text>
+    </CountBox>
+  );
+}
+
 /* ----------------------------------------------------------------- GradeCell */
 
 export { formatGrade };

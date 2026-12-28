@@ -2,6 +2,8 @@ import React from 'react';
 import type { AccessibilityRole, StyleProp, ViewStyle } from 'react-native';
 import styled from 'styled-components/native';
 
+import { Text } from '../Text';
+
 export type ListProps = {
   children?: React.ReactNode;
   /**
@@ -58,6 +60,40 @@ export function List({
         return el;
       })}
     </Root>
+  );
+}
+
+const Heading = styled.View`
+  margin-left: ${({ theme }) => theme.layout.gutter}px;
+  padding: 0px ${({ theme }) => theme.layout.gutter}px
+    ${({ theme }) => theme.spacing.sm}px 0px;
+  border-bottom-width: ${({ theme }) => theme.borders.hairline}px;
+  border-bottom-color: ${({ theme }) => theme.colors.rule};
+`;
+
+/**
+ * Título miúdo de um grupo de linhas ("Do seu curso", "Ainda sem mensagens"),
+ * com o fio de cima da primeira. Vai dentro do `List` ou no cabeçalho de uma
+ * `SectionList`. O título da seção da tela é o do `Section`.
+ */
+export function ListHeading({
+  title,
+  style,
+}: {
+  title: string;
+  style?: StyleProp<ViewStyle>;
+}) {
+  return (
+    <Heading style={style}>
+      <Text
+        variant="meta"
+        weight="medium"
+        tone="muted"
+        accessibilityRole="header"
+      >
+        {title}
+      </Text>
+    </Heading>
   );
 }
 

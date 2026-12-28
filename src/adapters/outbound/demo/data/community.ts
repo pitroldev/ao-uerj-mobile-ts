@@ -22,6 +22,9 @@ export type MessageSeed = {
 const DISTRIBUTED = { subjectId: 'IME02-10892', classNumber: '2' };
 const COMPILERS = { subjectId: 'IME02-10871', classNumber: '1' };
 
+/** As mensagens de tantos dias para cá contam como novas. */
+export const NEW_FOR_DAYS = 5;
+
 /** Do período corrente: o mural mostra só o período de quem lê. */
 export const MESSAGE_SEEDS: MessageSeed[] = [
   {

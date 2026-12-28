@@ -210,7 +210,7 @@ Fora do `Text` (por exemplo num `TextInput`) use `typeStyle(theme, 'body')`.
 <Section title="RID Parcial" note="Período de inscrição" noteIcon="how_to_reg">…</Section>
 ```
 
-**`List` / `ListRow` / `ListSeparator`**: a linha aceita `title`, `titleWeight`, `code`, `subtitle`, `meta` (string ou array), `facts`, `children` (tag, barra), `leading` (`Checkbox`, `Radio`, `IconTile`, `Avatar`), `leadingIcon`, `leadingAlign`, `trailing`, `aside` (texto tabular à direita), `chevron`, `external`, `onPress`, `onLongPress`, `highlighted` (fundo de acento suave), `divider`, `inset` (14 dentro de cards), `dense`, `accessibilityRole` e `accessibilityState`. `List`: `bleed` (padrão true), `lastDivider`. Em `FlatList`, use `ListRow divider={false}` + `ItemSeparatorComponent={ListSeparator}`.
+**`List` / `ListRow` / `ListHeading` / `ListSeparator`**: a linha aceita `title`, `titleWeight`, `code`, `subtitle`, `meta` (string ou array), `facts`, `children` (tag, barra), `leading` (`Checkbox`, `Radio`, `IconTile`, `Avatar`), `leadingIcon`, `leadingAlign`, `trailing`, `aside` (texto tabular à direita), `chevron`, `external`, `onPress`, `onLongPress`, `highlighted` (fundo de acento suave), `divider`, `inset` (14 dentro de cards), `dense`, `accessibilityRole` e `accessibilityState`. `List`: `bleed` (padrão true), `lastDivider`. Em `FlatList`, use `ListRow divider={false}` + `ItemSeparatorComponent={ListSeparator}`. `ListHeading` (`title`) é o título miúdo de um grupo de linhas ("Do seu curso", "Ainda sem mensagens"), dentro do `List` ou no cabeçalho de uma `SectionList`.
 
 ```tsx
 <List>
@@ -364,6 +364,7 @@ Fora do `Text` (por exemplo num `TextInput`) use `typeStyle(theme, 'body')`.
 
 - **`StatusLabel`**: `tone` (`good|warn|bad|neutral|info|accent|morning|afternoon|night`), `label`, `icon` (no lugar do ponto: "check" em "Encerrada", "star" em "Preferencial"), `muted` (legenda), `lines` (padrão 1; com mais, o rótulo quebra e o ponto fica na primeira linha, como em "Precisa de 5,0 na P1 para ter PF" sob o nome da disciplina, no quadro de notas). É o "● Bom na P1".
 - **`Tag`**: `label`, `tone` (`neutral` padrão), `icon`, `dot`. "Hoje" (`accent`), "Sem meta", "Trava de 140 créditos" (`warn` + `lock`).
+- **`CountBadge`**: `count` (com zero, some; acima de 99, "99+"), `accessibilityLabel` (sem ele, a linha em volta diz a contagem). O que o aluno ainda não viu, como as mensagens novas do mural.
 - **`GradeCell`**: `value` (0–10 ou nulo → "–"), `tone` (padrão: saúde ≥7/≥5/abaixo), `size` (`md`/`lg`), `target` (a nota que ainda falta, como a PF necessária: sem fundo e com borda tracejada no tom; rótulo "Nota necessária 4,2"). Rótulo acessível "Nota 8,5, Bom". `formatGrade` mostra uma casa e a segunda só quando existe, cortando em vez de arredondar: 8.5 → "8,5", 7.75 → "7,75", 4.999 → "4,99" (nada abaixo de 5 vira "5,0").
 - **`ProgressBar`**: `value` 0–1, `tone` (`accent|good|warn|bad`), `thin` (4dp, dentro das células de vagas), `accessibilityLabel` obrigatório.
 

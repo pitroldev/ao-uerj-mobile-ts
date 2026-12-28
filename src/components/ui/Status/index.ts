@@ -1,6 +1,7 @@
 export {
   StatusLabel,
   Tag,
+  CountBadge,
   GradeCell,
   ProgressBar,
   formatGrade,
@@ -8,6 +9,7 @@ export {
 export type {
   StatusLabelProps,
   TagProps,
+  CountBadgeProps,
   GradeCellProps,
   ProgressBarProps,
 } from './Status';

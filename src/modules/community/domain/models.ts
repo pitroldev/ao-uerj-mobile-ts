@@ -16,6 +16,16 @@ export type MessageThread = {
   classNumber: string;
 };
 
+/** Uma conversa e até onde o aluno a leu (a data da última que ele viu). */
+export type ReadThread = { thread: MessageThread; since: string };
+
+/** Uma conversa na lista do mural: a última mensagem e as que são novas. */
+export type ThreadSummary = {
+  thread: MessageThread;
+  last: Message | null;
+  unread: number;
+};
+
 export type NewMessage = MessageThread & { authorName: string; text: string };
 
 export type Teacher = {

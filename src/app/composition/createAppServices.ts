@@ -22,6 +22,10 @@ import { createPrivateApiClient } from '@root/adapters/outbound/private-api';
 import { createScheduleGeneratorAdapter } from '@root/adapters/outbound/schedule-generator';
 import { IdentityController } from '@root/modules/identity/application/IdentityController';
 import { Community } from '@root/modules/community/application/Community';
+import {
+  MURAL_READS_KEY,
+  MuralReadRecords,
+} from '@root/modules/community/application/MuralReadRecords';
 import { SubmitErrorReport } from '@root/modules/support/application/SubmitErrorReport';
 import { GeneratorRunLog } from '@root/modules/planning/application/GeneratorRunLog';
 import { ThemePreferences } from '@root/modules/appearance/application/ThemePreferences';
@@ -110,6 +114,7 @@ const ACCOUNT_PREFERENCES = [
   IDEAS_STATE_KEY,
   SEAT_ALERTS_KEY,
   ROOMS_KEY,
+  MURAL_READS_KEY,
 ] as const;
 
 function createScope() {
@@ -266,6 +271,8 @@ export function createAppServices() {
       teacherDirectory: backend.teacherDirectory,
       currentAccount,
     }),
+    // até onde o aluno leu cada conversa do mural, só no aparelho
+    muralReads: new MuralReadRecords(preferences),
     support: new SubmitErrorReport(
       backend.errorReporter,
       {

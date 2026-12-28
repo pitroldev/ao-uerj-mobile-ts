@@ -4,7 +4,11 @@ import type {
   RequestOptions,
   TeacherDirectoryPort,
 } from './ports';
-import { MAX_MESSAGE_LENGTH, type MessageThread } from '../domain/models';
+import {
+  MAX_MESSAGE_LENGTH,
+  type MessageThread,
+  type ReadThread,
+} from '../domain/models';
 
 type CommunityAccount = { scope: string; name: string };
 type Dependencies = {
@@ -30,6 +34,9 @@ function normalizeThread(thread: MessageThread): MessageThread {
   return normalized;
 }
 
+/** O servidor aceita até tantas por pedido; ninguém cursa isso num período. */
+const MAX_THREADS = 30;
+
 export class Community {
   constructor(private readonly dependencies: Dependencies) {}
 
@@ -48,6 +55,16 @@ export class Community {
     const normalized = normalizeThread(thread);
     return this.forAccount(() =>
       this.dependencies.messageBoard.read(normalized, options),
+    );
+  };
+
+  /** A última mensagem de cada conversa e quantas o aluno ainda não leu. */
+  summary = async (threads: ReadThread[], options?: RequestOptions) => {
+    const normalized = threads
+      .slice(0, MAX_THREADS)
+      .map(({ thread, since }) => ({ thread: normalizeThread(thread), since }));
+    return this.forAccount(() =>
+      this.dependencies.messageBoard.summary(normalized, options),
     );
   };
 

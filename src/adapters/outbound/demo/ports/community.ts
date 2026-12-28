@@ -2,9 +2,13 @@ import type {
   MessageBoardPort,
   TeacherDirectoryPort,
 } from '@root/modules/community/application/ports';
-import type { Message } from '@root/modules/community/domain/models';
+import type {
+  Message,
+  MessageThread,
+} from '@root/modules/community/domain/models';
 import { createDemoClock, type DemoClock } from '../clock';
-import { MESSAGE_SEEDS, teachers } from '../data/community';
+import { MESSAGE_SEEDS, NEW_FOR_DAYS, teachers } from '../data/community';
+import { DEMO_STUDENT_NAME } from '../data/student';
 
 /** "IME02-10892" vale "10892", e a turma "02" vale "2", como no mural real. */
 function sameCode(left: string, right: string) {
@@ -32,23 +36,39 @@ export function createDemoMessageBoard(clock: DemoClock): MessageBoardPort {
     text: seed.text,
     createdAt: clock.daysFromNow(-seed.daysAgo, seed.hour).toISOString(),
   }));
+  const inThread = (thread: MessageThread): Message[] =>
+    messages
+      .map(message => ({
+        ...message,
+        period: message.period ?? clock.period(),
+      }))
+      .filter(
+        message =>
+          message.period === thread.period.trim() &&
+          sameCode(message.subjectId, thread.subjectId) &&
+          sameCode(message.classNumber, thread.classNumber),
+      );
   return {
     read: (thread, options) =>
-      clock.respond(
-        () =>
-          messages
-            .map(message => ({
-              ...message,
-              period: message.period ?? clock.period(),
-            }))
-            .filter(
+      clock.respond(() => inThread(thread), options?.signal),
+    // sem ninguém escrevendo do outro lado, as novas são as dos últimos dias:
+    // a contagem aparece até o aluno abrir a conversa
+    summary: (threads, options) =>
+      clock.respond(() => {
+        const recent = clock.daysFromNow(-NEW_FOR_DAYS, 0).toISOString();
+        return threads.map(({ thread }) => {
+          const found = inThread(thread);
+          return {
+            thread,
+            last: found.at(-1) ?? null,
+            unread: found.filter(
               message =>
-                message.period === thread.period.trim() &&
-                sameCode(message.subjectId, thread.subjectId) &&
-                sameCode(message.classNumber, thread.classNumber),
-            ),
-        options?.signal,
-      ),
+                message.createdAt >= recent &&
+                message.authorName !== DEMO_STUDENT_NAME,
+            ).length,
+          };
+        });
+      }, options?.signal),
     post: (input, options) =>
       clock.respond(() => {
         const message: Message = {

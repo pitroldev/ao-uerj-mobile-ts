@@ -13,8 +13,15 @@ import Clipboard from '@react-native-clipboard/clipboard';
 
 import { LIGHT } from '@root/themes';
 import { snackbar } from '@components/ui';
-import type { Message } from '@root/modules/community/domain/models';
-import { communityKeys } from '@root/modules/community/presentation/queryKeys';
+import { MuralReadRecords } from '@root/modules/community/application/MuralReadRecords';
+import type {
+  Message,
+  ReadThread,
+  ThreadSummary,
+} from '@root/modules/community/domain/models';
+import type { PreferencesStore } from '@root/modules/identity/application/PreferencesStore';
+import { createStore } from '@root/modules/notifications/application/__tests__/fakes';
+import { AppError } from '@root/shared/errors/AppError';
 import {
   createTestQueryClient,
   renderWithProviders,
@@ -24,7 +31,10 @@ import { SubjectList } from '../SubjectList';
 import { dayLabel } from '../chatFormat';
 
 const mockMessages = jest.fn();
+const mockSummary = jest.fn();
 const mockPost = jest.fn();
+let mockReads: MuralReadRecords;
+let mockFocused = true;
 let mockSchedule: {
   data?: unknown;
   error?: unknown;
@@ -43,10 +53,23 @@ const ACCOUNT = {
 
 jest.mock('@root/app/providers/AppServicesProvider', () => ({
   useAppServices: () => ({
-    community: { messages: mockMessages, postMessage: mockPost },
+    community: {
+      messages: mockMessages,
+      summary: mockSummary,
+      postMessage: mockPost,
+    },
+    muralReads: mockReads,
+    identity: { getSnapshot: () => ({ account: ACCOUNT }) },
   }),
   useIdentity: () => ({ status: 'signedIn', account: ACCOUNT, error: null }),
 }));
+jest.mock('@react-navigation/native', () => {
+  const { useEffect } = jest.requireActual('react');
+  return {
+    useFocusEffect: (effect: () => void) => useEffect(effect, [effect]),
+    useIsFocused: () => mockFocused,
+  };
+});
 jest.mock('@root/modules/academics/presentation/queries', () => ({
   ...jest.requireActual('@root/modules/academics/presentation/queries'),
   useSchedule: () => mockSchedule,
@@ -130,9 +153,23 @@ const scrollChat = (y: number) =>
     },
   });
 
+/** O que o servidor responde: por turma, a última mensagem e as novas. */
+const answer =
+  (known: Record<string, Pick<ThreadSummary, 'last' | 'unread'>> = {}) =>
+  async (threads: ReadThread[]): Promise<ThreadSummary[]> =>
+    threads.map(({ thread }) => ({
+      thread,
+      ...(known[thread.subjectId] ?? { last: null, unread: 0 }),
+    }));
+
 beforeEach(() => {
   onlineManager.setOnline(true);
   client = createTestQueryClient();
+  mockFocused = true;
+  mockReads = new MuralReadRecords(
+    createStore() as unknown as PreferencesStore,
+  );
+  mockSummary.mockReset().mockImplementation(answer());
   mockMessages.mockReset().mockResolvedValue(THREAD);
   mockPost.mockReset().mockResolvedValue(THREAD[0]);
   mockSchedule = {
@@ -178,11 +215,7 @@ describe('subject chat', () => {
     expect(
       screen.getByRole('header', { name: 'Sistemas Distribuídos' }),
     ).toBeOnTheScreen();
-    expect(screen.getByText('IME02-10892 · Turma 2')).toBeOnTheScreen();
-    const period = screen.getByRole('button', {
-      name: 'Período das mensagens: 2026.2. Trocar',
-    });
-    expect(within(period).getByText('Período das mensagens')).toBeOnTheScreen();
+    expect(screen.getByText('Turma 2 · 2026.2')).toBeOnTheScreen();
     expect(
       screen.getByRole('header', { name: dayLabel(day(4, 21), new Date()) }),
     ).toBeOnTheScreen();
@@ -196,6 +229,44 @@ describe('subject chat', () => {
         name: 'Mensagem de você, 08:15. Alguém tem os slides?',
       }),
     ).toBeOnTheScreen();
+  });
+
+  it('opens the messages of another period from the button by the name', async () => {
+    const user = userEvent.setup();
+    await renderChat();
+    await threadLoaded();
+    mockMessages.mockResolvedValue([]);
+    await user.press(screen.getByRole('button', { name: 'Outros períodos' }));
+    expect(
+      await screen.findByRole('radio', { name: /^2026\.2/ }),
+    ).toBeChecked();
+    await user.press(screen.getByRole('radio', { name: /^2026\.1/ }));
+    expect(await screen.findByText('Turma 2 · 2026.1')).toBeOnTheScreen();
+    expect(mockMessages).toHaveBeenLastCalledWith(
+      { subjectId: SUBJECT.id, classNumber: '2', period: '2026.1' },
+      expect.anything(),
+    );
+  });
+
+  describe('what the student saw', () => {
+    const readThreads = async () => (await mockReads.load('account-a')).read;
+
+    it('is kept with the date of the newest message', async () => {
+      await renderChat();
+      await threadLoaded();
+      await waitFor(async () =>
+        expect(await readThreads()).toEqual({
+          '2026.2/IME02-10892/2': THREAD[2].createdAt,
+        }),
+      );
+    });
+
+    it('does not count behind another screen', async () => {
+      mockFocused = false;
+      await renderChat();
+      await threadLoaded();
+      expect(await readThreads()).toEqual({});
+    });
   });
 
   describe('copying a message', () => {
@@ -445,43 +516,104 @@ describe('subject chat', () => {
 describe('subject list', () => {
   /** Linhas da lista: cada uma abre o mural da turma. */
   const rows = () => screen.getAllByHintText('Abre o mural da turma');
+  const names = () => rows().map(row => row.props.accessibilityLabel);
+  const listed = () => screen.findAllByHintText('Abre o mural da turma');
+  const QUIET = 'Ainda sem mensagens';
+  const COMPILERS = 'IME02-10871';
+  const said = (offset: number, authorName: string, text: string) =>
+    message('last', day(offset, 9), authorName, text);
 
   it('lists each attended class once, without the canceled ones', async () => {
     const onSubjectPress = jest.fn();
     await renderList(onSubjectPress);
+    await listed();
+    expect(screen.getByRole('header', { name: QUIET })).toBeOnTheScreen();
     expect(rows()).toHaveLength(2);
-    // conversa ainda não aberta: a linha não tem o resumo das mensagens
-    expect(rows()[0]).toHaveAccessibleName(
-      'Sistemas Distribuídos IME02-10892 · Turma 2',
-    );
-    expect(rows()[1]).toHaveAccessibleName(
-      'Compiladores IME02-10871 · Turma 1',
-    );
+    expect(screen.getByText('Sistemas Distribuídos')).toBeOnTheScreen();
     expect(screen.queryByText('Ética e Computação')).not.toBeOnTheScreen();
-    expect(
-      screen.getByText('Escolha a disciplina para abrir o mural da turma.'),
-    ).toBeOnTheScreen();
     await userEvent.setup().press(rows()[1]);
     expect(onSubjectPress).toHaveBeenCalledWith(
-      expect.objectContaining({ id: 'IME02-10871', class: '1' }),
+      expect.objectContaining({ id: COMPILERS, class: '1' }),
+    );
+    // uma leitura só, e nenhuma conversa inteira
+    expect(mockSummary).toHaveBeenCalledTimes(1);
+    expect(mockSummary).toHaveBeenCalledWith(
+      [
+        {
+          thread: { subjectId: SUBJECT.id, classNumber: '2', period: '2026.2' },
+          since: expect.any(String),
+        },
+        {
+          thread: { subjectId: COMPILERS, classNumber: '1', period: '2026.2' },
+          since: expect.any(String),
+        },
+      ],
+      expect.anything(),
     );
     expect(mockMessages).not.toHaveBeenCalled();
   });
 
-  it('summarizes threads already loaded in this session', async () => {
-    client.setQueryData(
-      communityKeys.messages(ACCOUNT.scope, {
-        subjectId: SUBJECT.id,
-        classNumber: '2',
-        period: '2026.2',
+  it('puts the threads with messages first, the newest on top', async () => {
+    mockSummary.mockImplementation(
+      answer({
+        [SUBJECT.id]: { last: said(3, 'MARINA ALBUQUERQUE', 'Oi'), unread: 0 },
+        [COMPILERS]: {
+          last: said(1, 'BIA FIGURANTE', 'Valeu\npelo aviso!'),
+          unread: 2,
+        },
       }),
-      THREAD,
     );
     await renderList();
+    await listed();
+    expect(names()).toEqual([
+      'Compiladores, 2 mensagens novas, Bia: Valeu pelo aviso!, ontem',
+      expect.stringMatching(/^Sistemas Distribuídos, Você: Oi, /),
+    ]);
+    expect(within(rows()[0]).getByText('2')).toBeOnTheScreen();
+    // todas têm mensagem: não há o que separar
+    expect(screen.queryByText(QUIET)).not.toBeOnTheScreen();
+  });
+
+  it('is up to date when the student comes back from a thread', async () => {
+    mockSummary.mockImplementation(
+      answer({
+        [SUBJECT.id]: { last: said(4, 'LUCAS FERREIRA', 'Grupo'), unread: 1 },
+      }),
+    );
+    await renderList();
+    await listed();
+    expect(names()[0]).toMatch(/1 mensagem nova, Lucas: Grupo/);
+    await screen.unmount();
+
+    await renderChat();
+    await threadLoaded();
+    await waitFor(async () =>
+      expect((await mockReads.load('account-a')).read).not.toEqual({}),
+    );
+    await screen.unmount();
+
+    // a resposta antiga ainda está guardada, e a lista não repete o que ele viu
+    mockSummary.mockReturnValue(new Promise(() => undefined));
+    await renderList();
+    await listed();
+    expect(names()[0]).toMatch(
+      /^Sistemas Distribuídos, Você: Alguém tem os slides\?, /,
+    );
+  });
+
+  it('tells two classes of the same subject apart', async () => {
+    mockSchedule = {
+      ...mockSchedule,
+      data: [{ class: SUBJECT }, { class: { ...SUBJECT, class: '3' } }],
+    };
+    await renderList();
+    await listed();
     expect(
-      within(rows()[0]).getByText(/^3 mensagens · última em \d{2}\/\d/),
+      screen.getByText('Sistemas Distribuídos · Turma 2'),
     ).toBeOnTheScreen();
-    expect(mockMessages).not.toHaveBeenCalled();
+    expect(
+      screen.getByText('Sistemas Distribuídos · Turma 3'),
+    ).toBeOnTheScreen();
   });
 
   it('follows the suggested period into a new semester while the list stays open', async () => {
@@ -489,27 +621,55 @@ describe('subject list', () => {
     // sem o período do portal, vale a sugestão pelo calendário
     const portalPeriod = ACCOUNT.period;
     ACCOUNT.period = '';
+    const asked = () =>
+      (mockSummary.mock.lastCall![0] as ReadThread[])[0].thread.period;
     try {
-      client.setQueryData(
-        communityKeys.messages(ACCOUNT.scope, {
-          subjectId: SUBJECT.id,
-          classNumber: '2',
-          period: '2026.2',
-        }),
-        THREAD,
-      );
       await renderList();
-      // 30 de junho: a sugestão é 2026.1, conversa ainda não aberta
-      expect(
-        within(rows()[0]).queryByText(/^3 mensagens/),
-      ).not.toBeOnTheScreen();
-      // 1º de julho: a sugestão passa a 2026.2, a mesma da conversa
+      await listed();
+      expect(asked()).toBe('2026.1');
+      // 1º de julho: a sugestão passa a 2026.2
       await act(() => jest.advanceTimersByTimeAsync(60_000));
-      expect(within(rows()[0]).getByText(/^3 mensagens/)).toBeOnTheScreen();
+      expect(asked()).toBe('2026.2');
     } finally {
       ACCOUNT.period = portalPeriod;
       jest.useRealTimers();
     }
+  });
+
+  it('opens the classes without saying they are quiet when it could not read them', async () => {
+    mockSummary.mockRejectedValueOnce(new Error('falhou'));
+    await renderList();
+    expect(
+      await screen.findByText('As últimas mensagens não carregaram.'),
+    ).toBeOnTheScreen();
+    expect(rows()).toHaveLength(2);
+    expect(screen.queryByText(QUIET)).not.toBeOnTheScreen();
+    await userEvent
+      .setup()
+      .press(screen.getByRole('button', { name: 'Tentar novamente' }));
+    expect(
+      await screen.findByRole('header', { name: QUIET }),
+    ).toBeOnTheScreen();
+    expect(
+      screen.queryByText('As últimas mensagens não carregaram.'),
+    ).not.toBeOnTheScreen();
+  });
+
+  it('says why a suspended account sees no messages', async () => {
+    mockSummary.mockRejectedValue(
+      new AppError('STUDENT_BANNED', 'Suspensa até 20/10.'),
+    );
+    await renderList();
+    expect(await screen.findByText('Suspensa até 20/10.')).toBeOnTheScreen();
+  });
+
+  it('lists the classes offline, from the saved schedule', async () => {
+    onlineManager.setOnline(false);
+    await renderList();
+    await listed();
+    expect(rows()).toHaveLength(2);
+    expect(screen.queryByText(QUIET)).not.toBeOnTheScreen();
+    expect(screen.getByText(/^Sem conexão/)).toBeOnTheScreen();
   });
 
   it('shows skeleton, empty and error states', async () => {
@@ -518,7 +678,18 @@ describe('subject list', () => {
     expect(screen.getByLabelText('Carregando disciplinas…')).toBeOnTheScreen();
     await screen.unmount();
 
-    mockSchedule = { ...mockSchedule, data: [], isLoading: false };
+    // a grade chegou, as mensagens não: ainda não dá para dizer onde há
+    mockSchedule = {
+      ...mockSchedule,
+      data: [{ class: SUBJECT }],
+      isLoading: false,
+    };
+    mockSummary.mockReturnValueOnce(new Promise(() => undefined));
+    await renderList();
+    expect(screen.getByLabelText('Carregando disciplinas…')).toBeOnTheScreen();
+    await screen.unmount();
+
+    mockSchedule = { ...mockSchedule, data: [] };
     await renderList();
     expect(
       screen.getByText(

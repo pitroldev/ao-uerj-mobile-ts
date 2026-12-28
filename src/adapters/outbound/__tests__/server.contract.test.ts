@@ -177,6 +177,30 @@ it('posts and reads the mural in the order the app shows', async () => {
   expect(await board.read({ ...thread, classNumber: '9' })).toEqual([]);
 });
 
+it('lists the last message of each class and counts the new ones', async () => {
+  const mine = api().messageBoard;
+  const theirs = createPrivateApiAdapters(
+    createPrivateApiClient(`${base}/aouerj`),
+    studentSession('209998765432', 'COLEGA FICTÍCIO').student,
+  ).messageBoard;
+  const where = { ...thread, classNumber: '7' };
+  const quiet = { ...thread, classNumber: '8' };
+  const first = await theirs.post({ ...where, authorName: 'Bea', text: 'Um' });
+  await theirs.post({ ...where, authorName: 'Bea', text: 'Dois' });
+  const last = await mine.post({ ...where, authorName: 'Ada', text: 'Três' });
+  const since = first.createdAt;
+  const ask = [
+    { thread: quiet, since },
+    { thread: where, since },
+  ];
+  // a própria mensagem não é nova para quem escreveu
+  expect(await mine.summary(ask)).toEqual([
+    { thread: quiet, last: null, unread: 0 },
+    { thread: where, last, unread: 1 },
+  ]);
+  expect((await theirs.summary(ask))[1].unread).toBe(1);
+});
+
 it('lists the teachers and reads one with subjects and classes', async () => {
   const teachers = api().teacherDirectory;
   expect(await teachers.list()).toEqual(['ADA LOVELACE']);

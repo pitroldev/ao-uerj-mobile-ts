@@ -34,6 +34,27 @@ describe('demo message board', () => {
     );
   });
 
+  it('lists the last message of each class, with new ones to open', async () => {
+    const board = createDemoMessageBoard(clock());
+    const since = NOW.toISOString();
+    const compilers = { ...THREAD, subjectId: 'IME02-10871', classNumber: '1' };
+    const quiet = { ...THREAD, subjectId: 'IME02-10933', classNumber: '1' };
+    const summary = await board.summary([
+      { thread: compilers, since },
+      { thread: THREAD, since },
+      { thread: quiet, since },
+    ]);
+    expect(summary).toEqual([
+      {
+        thread: compilers,
+        last: (await board.read(compilers)).at(-1),
+        unread: 2,
+      },
+      { thread: THREAD, last: (await board.read(THREAD)).at(-1), unread: 0 },
+      { thread: quiet, last: null, unread: 0 },
+    ]);
+  });
+
   it('keeps posted messages in memory', async () => {
     const board = createDemoMessageBoard(clock());
     const thread = {

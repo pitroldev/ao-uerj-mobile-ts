@@ -1,4 +1,5 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { useIsFocused } from '@react-navigation/native';
 import { useTheme } from 'styled-components/native';
 import { useQuery, useMutation } from '@tanstack/react-query';
 
@@ -12,6 +13,7 @@ import { QueryNotice } from '@root/modules/academics/presentation/QueryNotice';
 import { useOnlineStatus } from '@root/modules/academics/presentation/useOnlineStatus';
 import { communityKeys } from '@root/modules/community/presentation/queryKeys';
 import { MAX_MESSAGE_LENGTH } from '@root/modules/community/domain/models';
+import { newestMessage } from '@root/modules/community/domain/threads';
 import { useCanInvite } from '@root/modules/delivery/presentation/DeliveryProvider';
 import { InviteLine } from '@root/modules/delivery/presentation/InviteLine';
 import { InviteSheet } from '@root/modules/delivery/presentation/InviteSheet';
@@ -20,10 +22,11 @@ import {
   type Invite,
 } from '@root/modules/delivery/presentation/inviteText';
 import {
+  BottomSheet,
   ErrorState,
   Icon,
   IconButton,
-  SelectField,
+  OptionList,
   Text,
   TextField,
   snackbar,
@@ -37,9 +40,12 @@ import {
   portalPeriod,
   suggestedPeriod,
 } from '../messagePeriod';
+import { threadOf } from '../muralSubjects';
+import { useMuralReads } from '../useMural';
 import { useToday } from '../useToday';
 import {
-  ChatMeta,
+  ChatHeader,
+  ChatTitle,
   Composer,
   Hint,
   HintText,
@@ -51,8 +57,9 @@ const HINT =
   'Compartilhe informações da turma, como grupos, links, materiais e datas de prova.';
 
 /**
- * Conversa da turma no mural: nome e código · turma no topo fixo, seletor do
- * período, mensagens agrupadas por dia e o compositor fixo no rodapé.
+ * Conversa da turma no mural: nome, turma e período no topo fixo (os outros
+ * períodos ficam no botão ao lado), mensagens agrupadas por dia e o compositor
+ * fixo no rodapé.
  */
 export const SubjectChat = (subject: AttendedSubjectInfo) => {
   const theme = useTheme();
@@ -69,6 +76,7 @@ export const SubjectChat = (subject: AttendedSubjectInfo) => {
   const fromPortal = portalPeriod(account);
   const suggested = suggestedPeriod(today);
   const [period, setPeriod] = useState(fromPortal ?? suggested);
+  const [choosing, setChoosing] = useState(false);
   const periodOptions = messagePeriodOptions(period, today).map(value => ({
     value,
     label: value,
@@ -80,11 +88,7 @@ export const SubjectChat = (subject: AttendedSubjectInfo) => {
           : undefined,
   }));
   const isSuggestion = !fromPortal && period === suggested;
-  const thread = {
-    subjectId: subject.id,
-    classNumber: String(subject.class),
-    period,
-  };
+  const thread = threadOf(subject, period);
   const query = useQuery({
     queryKey: communityKeys.messages(account?.scope ?? 'signed-out', thread),
     queryFn: ({ signal }) => community.messages(thread, { signal }),
@@ -118,6 +122,19 @@ export const SubjectChat = (subject: AttendedSubjectInfo) => {
 
   const messages = query.data;
   const hasData = messages !== undefined;
+
+  // o que apareceu na tela deixa de ser novo na lista do mural, que é só do
+  // período de agora; com outra tela na frente, o aluno não viu
+  const { mark } = useMuralReads();
+  const focused = useIsFocused();
+  const current = period === (fromPortal ?? suggested);
+  const seen =
+    focused && current ? newestMessage(messages)?.createdAt : undefined;
+  const { id, class: classNumber } = subject;
+  useEffect(() => {
+    if (seen) void mark(threadOf({ id, class: classNumber }, period), seen);
+  }, [classNumber, id, mark, period, seen]);
+
   const groups = useMemo(
     () => groupByDay(messages ?? [], today),
     [messages, today],
@@ -158,27 +175,23 @@ export const SubjectChat = (subject: AttendedSubjectInfo) => {
   }
 
   const header = (
-    <>
-      <Text variant="titleS" accessibilityRole="header">
-        {subject.name}
-      </Text>
-      <ChatMeta variant="meta" tone="muted">
-        {subject.id} · Turma {subject.class ?? '(?)'}
-      </ChatMeta>
-      <SelectField
-        label="Período das mensagens"
-        icon="date_range"
-        options={periodOptions}
-        value={period}
-        valueLabel={period}
-        aside={isSuggestion ? 'Sugestão' : ''}
-        onChange={setPeriod}
+    <ChatHeader>
+      <ChatTitle>
+        <Text variant="titleS" accessibilityRole="header">
+          {subject.name}
+        </Text>
+        <Text variant="meta" tone="muted">
+          Turma {subject.class ?? '(?)'} · {period}
+          {isSuggestion ? ' (sugestão)' : ''}
+        </Text>
+      </ChatTitle>
+      <IconButton
+        icon="more_vert"
+        accessibilityLabel="Outros períodos"
+        onPress={() => setChoosing(true)}
         disabled={sending}
-        accessibilityLabel={`Período das mensagens: ${period}${
-          isSuggestion ? ', sugestão pelo calendário; confirme o período' : ''
-        }. Trocar`}
       />
-    </>
+    </ChatHeader>
   );
 
   const composer = (
@@ -233,6 +246,21 @@ export const SubjectChat = (subject: AttendedSubjectInfo) => {
         followKey={`${period}:${sentCount}`}
       />
       <InviteSheet invite={invite} onClose={() => setInvite(null)} />
+      <BottomSheet
+        visible={choosing}
+        onClose={() => setChoosing(false)}
+        title="Outros períodos"
+      >
+        <OptionList
+          options={periodOptions}
+          value={period}
+          accessibilityLabel="Período das mensagens"
+          onSelect={value => {
+            setChoosing(false);
+            setPeriod(value);
+          }}
+        />
+      </BottomSheet>
     </ScreenPanel>
   );
 };

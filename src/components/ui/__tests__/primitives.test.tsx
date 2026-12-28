@@ -17,6 +17,7 @@ import {
   Card,
   Checkbox,
   ChipGroup,
+  CountBadge,
   DayTimeline,
   Divider,
   EmptyState,
@@ -31,6 +32,7 @@ import {
   IconButton,
   IconTile,
   List,
+  ListHeading,
   ListRow,
   LoadingBar,
   Notice,
@@ -109,6 +111,7 @@ it('renders every primitive with the light theme (styles parse at render time)',
         }
       />
       <List>
+        <ListHeading title="Do seu curso" />
         <ListRow
           title="Compiladores"
           code="IME02-10871"
@@ -183,6 +186,7 @@ it('renders every primitive with the light theme (styles parse at render time)',
       />
       <ProgressBar value={0.4} tone="warn" accessibilityLabel="Ocupadas" />
       <Tag label="Hoje" tone="accent" />
+      <CountBadge count={2} />
       <Notice kind="offline" text="Sem conexão." onRetry={() => undefined} />
       <Notice kind="updating" text="Atualizando dados…" />
       <LoadingBar tone="onBrand" width={120} />
@@ -249,6 +253,9 @@ it('renders every primitive with the light theme (styles parse at render time)',
     </>,
   );
   expect(screen.getByText('Olá, Marina')).toBeOnTheScreen();
+  expect(
+    screen.getByRole('header', { name: 'Do seu curso' }),
+  ).toBeOnTheScreen();
   expect(screen.getByText('Livre · 1h50')).toBeOnTheScreen();
   expect(screen.getAllByText('Tentar novamente')).not.toHaveLength(0);
   // portal bloqueado: um texto só para o aviso e outro para o estado vazio
@@ -296,6 +303,21 @@ it('draws the grade still needed as a dashed cell, in both themes', async () => 
     expect(within(cell).getByText('4,2')).toBeOnTheScreen();
     await unmount();
   }
+});
+
+it('counts what is new, and shows nothing for zero', async () => {
+  await renderWithProviders(
+    <>
+      <CountBadge count={0} accessibilityLabel="nenhuma" />
+      <CountBadge count={2} accessibilityLabel="2 mensagens novas" />
+      <CountBadge count={100} />
+    </>,
+  );
+  expect(screen.queryByLabelText('nenhuma')).not.toBeOnTheScreen();
+  expect(
+    within(screen.getByLabelText('2 mensagens novas')).getByText('2'),
+  ).toBeOnTheScreen();
+  expect(screen.getByText('99+')).toBeOnTheScreen();
 });
 
 it('drops the divider of the last row only', async () => {

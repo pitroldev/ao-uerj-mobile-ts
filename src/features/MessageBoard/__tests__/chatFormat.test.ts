@@ -4,8 +4,10 @@ import {
   firstLink,
   groupByDay,
   isOwnMessage,
-  threadSummary,
+  messagePreview,
   timeLabel,
+  unreadLabel,
+  whenLabel,
 } from '../chatFormat';
 import {
   defaultMessagePeriod,
@@ -70,14 +72,35 @@ describe('chat formatting', () => {
     expect(isOwnMessage(mine, undefined)).toBe(false);
   });
 
-  it('summarizes a thread with its count and latest date', () => {
-    expect(threadSummary([])).toBe('Nenhuma mensagem ainda');
-    expect(threadSummary([message('1', at(9, 21))])).toBe(
-      '1 mensagem · última em 09/10/2026',
-    );
+  it('tells when the last message came in one short word', () => {
+    expect(whenLabel(at(13, 8, 5), NOW)).toBe('08:05');
+    // o relógio do aparelho atrasado não mostra uma mensagem "do futuro"
+    expect(whenLabel(at(14, 8, 5), NOW)).toBe('08:05');
+    expect(whenLabel(at(12, 23), NOW)).toBe('ontem');
+    expect(whenLabel(at(7, 1), NOW)).toBe('quarta');
+    expect(whenLabel(at(6, 23), NOW)).toBe('06/10');
+    expect(whenLabel('sem data', NOW)).toBe('');
+  });
+
+  it('previews a message in one line, with the first name', () => {
+    const said = (authorName: string, text: string) => ({ authorName, text });
     expect(
-      threadSummary([message('1', at(12, 19)), message('2', at(9, 21))]),
-    ).toBe('2 mensagens · última em 12/10/2026');
+      messagePreview(
+        said('BEATRIZ NUNES', ' Valeu\n\npelo  aviso! '),
+        'Marina',
+      ),
+    ).toBe('Beatriz: Valeu pelo aviso!');
+    expect(
+      messagePreview(said('Marina  Albuquerque', 'Oi'), 'marina albuquerque'),
+    ).toBe('Você: Oi');
+    expect(messagePreview(said('123', 'Oi'), 'Marina')).toBe('Oi');
+  });
+
+  it('counts the new messages in words', () => {
+    expect(unreadLabel(0)).toBeNull();
+    expect(unreadLabel(1)).toBe('1 mensagem nova');
+    expect(unreadLabel(2)).toBe('2 mensagens novas');
+    expect(unreadLabel(100)).toBe('mais de 99 mensagens novas');
   });
 
   it('finds the first web link of a message', () => {

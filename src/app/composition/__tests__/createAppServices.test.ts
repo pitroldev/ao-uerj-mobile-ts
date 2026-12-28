@@ -123,7 +123,11 @@ function setup(initial: SavedAccount | null = null) {
   } satisfies ReturnType<typeof createAlunoOnlineAdapter>;
   const privateApi = {
     portalStatus: { read: jest.fn(async () => null) },
-    messageBoard: { read: jest.fn(async () => []), post: jest.fn() },
+    messageBoard: {
+      summary: jest.fn(async () => []),
+      read: jest.fn(async () => []),
+      post: jest.fn(),
+    },
     teacherDirectory: { list: jest.fn(async () => []), find: jest.fn() },
     errorReporter: { submit: jest.fn(async () => undefined) },
   };

@@ -9,6 +9,7 @@ Como cada funcionalidade se comporta, com as regras que o código segue. Serve p
 | Provas e trabalhos                             | [Abaixo](#provas-e-trabalhos)                                                                             |
 | Próxima aula e aula atual                      | [Abaixo](#próxima-aula-e-aula-atual)                                                                      |
 | Sala da aula: anotar e confirmar com a turma   | [Abaixo](#sala-da-aula)                                                                                   |
+| Mural da turma: onde tem mensagem              | [Abaixo](#mural-da-turma)                                                                                 |
 | Início do seu jeito                            | [Abaixo](#início-do-seu-jeito)                                                                            |
 | Aulas no calendário do celular                 | [Abaixo](#aulas-no-calendário-do-celular)                                                                 |
 | Plano até a formatura                          | [Abaixo](#plano-até-a-formatura)                                                                          |
@@ -122,6 +123,15 @@ O Aluno Online nem sempre informa a sala, e às vezes manda duas sem dizer de qu
 - Para desligar a parte da turma sem nova versão, inclua `class-rooms` em `disabledFeatures` do [aviso remoto](aviso-remoto.md#disabledfeatures).
 
 As regras do servidor estão em [server/README.md](../server/README.md#salas-da-turma).
+
+## Mural da turma
+
+O código fica em `src/features/MessageBoard` e `src/modules/community`.
+
+- **A lista** começa pelas turmas com mensagem, da mais nova para a mais antiga: a última mensagem, quando chegou e quantas são novas. As outras ficam em "Ainda sem mensagens".
+- **O que é novo** conta a partir da última mensagem que o aluno viu naquela conversa, neste aparelho. Na primeira vez, o que já está no mural conta como lido. As mensagens do próprio aluno não contam, e o contador para em "99+".
+- **Sem a resposta do servidor,** a lista mostra as turmas, com um aviso, e não diz que elas estão sem mensagem.
+- **O que vai para o servidor:** as turmas do aluno e a data da última mensagem que ele viu em cada uma, só para a resposta (ver [Dados e armazenamento](dados-e-armazenamento.md#para-o-servidor-próprio)).
 
 ## Início do seu jeito
 

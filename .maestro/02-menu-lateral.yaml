@@ -45,7 +45,8 @@ tags:
     file: subflows/ir-pelo-menu.yaml
     env:
       TELA: Mural de Mensagens
-      MARCA: Escolha a disciplina para abrir o mural da turma\.
+      # a lista tem mensagem, não tem, ou o servidor não respondeu
+      MARCA: 'Ainda sem mensagens|.+, (\d{2}:\d{2}|ontem|domingo|segunda|terça|quarta|quinta|sexta|sábado|\d{2}/\d{2})|As últimas mensagens não carregaram\.|Parece que você não está inscrito.*'
 - runFlow:
     file: subflows/ir-pelo-menu.yaml
     env:

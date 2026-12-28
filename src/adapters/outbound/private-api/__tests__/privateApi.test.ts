@@ -77,6 +77,59 @@ describe('private API boundary', () => {
     expect(http.post).toHaveBeenCalledTimes(1);
   });
 
+  it('asks for the list of threads at once, with how far each was read', async () => {
+    const { http, community } = setup();
+    const since = '2026-10-10T12:00:00.000Z';
+    const quiet = { ...thread, classNumber: '3' };
+    const ask = () =>
+      community.summary([
+        { thread: quiet, since },
+        { thread, since },
+      ]);
+    http.post.mockResolvedValueOnce({
+      data: {
+        threads: [
+          { last: null, unread: 0 },
+          { last: message, unread: 2 },
+        ],
+      },
+    });
+    await expect(ask()).resolves.toEqual([
+      { thread: quiet, last: null, unread: 0 },
+      {
+        thread,
+        last: expect.objectContaining({ id: 'message-1', classNumber: '1' }),
+        unread: 2,
+      },
+    ]);
+    const body = { disciplina: 'IME02-01388', periodo: '2026.2', since };
+    expect(http.post).toHaveBeenCalledWith(
+      '/v2/mural/summary',
+      {
+        threads: [
+          { ...body, turma: '3' },
+          { ...body, turma: '1' },
+        ],
+      },
+      undefined,
+    );
+
+    // uma resposta pela metade não vira "sem mensagens"
+    for (const threads of [
+      [{ last: null, unread: 0 }],
+      [{ last: null }, { last: null, unread: 0 }],
+      [
+        { last: {}, unread: 0 },
+        { last: null, unread: 0 },
+      ],
+    ]) {
+      http.post.mockResolvedValueOnce({ data: { threads } });
+      await expect(ask()).rejects.toMatchObject({
+        code: 'SERVICE_UNAVAILABLE',
+      });
+    }
+  });
+
   it('builds the final message payload without accepting caller-supplied author identity', async () => {
     const { http, community } = setup();
     http.post.mockResolvedValue({ data: message });

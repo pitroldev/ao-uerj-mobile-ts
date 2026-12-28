@@ -3,9 +3,16 @@ import styled from 'styled-components/native';
 
 import { Card, Text } from '@components/ui';
 
-/** ".chat-meta": código · turma, 2 abaixo do nome e 12 acima do seletor. */
-export const ChatMeta = styled(Text)`
-  margin: 2px 0px 12px;
+/** Nome da disciplina com turma e período; à direita, os outros períodos. */
+export const ChatHeader = styled.View`
+  flex-direction: row;
+  align-items: center;
+  gap: 4px;
+`;
+
+export const ChatTitle = styled.View`
+  flex: 1;
+  gap: 2px;
 `;
 
 /** Aviso de conexão/atualização, fixo entre o cabeçalho e a conversa. */
@@ -34,8 +41,13 @@ export const Composer = styled.View`
 `;
 
 export const styles = StyleSheet.create({
-  /** ".panel.chat .panel-top": 22 no topo, 20 nas laterais, 12 embaixo. */
-  header: { paddingTop: 22, paddingHorizontal: 20, paddingBottom: 12 },
+  /** À direita sobra menos: o botão de 48 já traz a folga dele. */
+  header: {
+    paddingTop: 20,
+    paddingLeft: 20,
+    paddingRight: 8,
+    paddingBottom: 10,
+  },
   composerField: { flex: 1, minWidth: 0 },
   /** Uma linha como o campo do protótipo; cresce com o texto até ~5 linhas. */
   composerInput: { minHeight: 0, maxHeight: 128 },

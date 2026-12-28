@@ -54,7 +54,7 @@ Cada módulo de `src/modules/<nome>/` tem até três pastas:
 | `planning`      | Preparação e geração de grades                                                                                                                |
 | `documents`     | Emissão de documentos; ver [Emissão de documentos](emissao-de-documentos.md)                                                                  |
 | `home`          | O Início configurável ("Personalizar o Início")                                                                                               |
-| `community`     | Mensagens do mural e consulta de professores                                                                                                  |
+| `community`     | Mensagens do mural, até onde o aluno leu cada conversa e consulta de professores                                                              |
 | `companion`     | Companhia agora                                                                                                                               |
 | `campus`        | O campus do aluno: o palpite pela grade, a pergunta, a troca no menu e o horário do bandejão de cada um                                       |
 | `campus-now`    | Agora no campus, no Maracanã e em São Gonçalo                                                                                                 |

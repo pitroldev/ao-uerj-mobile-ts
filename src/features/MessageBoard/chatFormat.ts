@@ -1,4 +1,5 @@
 import type { Message } from '@root/modules/community/domain/models';
+import { firstNameOf } from '@root/modules/companion/domain/companion';
 
 /** Formatação das conversas do mural (datas, horas, agrupamento por dia). */
 
@@ -39,13 +40,6 @@ export function timeLabel(date: Date | null): string {
   return date ? `${pad(date.getHours())}:${pad(date.getMinutes())}` : '';
 }
 
-/** "12/10/2026". */
-function shortDate(date: Date): string {
-  return `${pad(date.getDate())}/${pad(
-    date.getMonth() + 1,
-  )}/${date.getFullYear()}`;
-}
-
 function startOfDay(date: Date): number {
   return new Date(
     date.getFullYear(),
@@ -54,10 +48,13 @@ function startOfDay(date: Date): number {
   ).getTime();
 }
 
+const daysBetween = (date: Date, now: Date) =>
+  Math.round((startOfDay(now) - startOfDay(date)) / DAY_MS);
+
 /** "Hoje", "Ontem", "Sexta, 9 de outubro" (com o ano quando não é o atual). */
 export function dayLabel(date: Date | null, now: Date): string {
   if (!date) return 'Data desconhecida';
-  const diff = Math.round((startOfDay(now) - startOfDay(date)) / DAY_MS);
+  const diff = daysBetween(date, now);
   if (diff === 0) return 'Hoje';
   if (diff === 1) return 'Ontem';
   const label = `${WEEKDAYS[date.getDay()]}, ${date.getDate()} de ${
@@ -116,17 +113,34 @@ export function isOwnMessage(
   return normalizeName(message.authorName) === normalizeName(accountName);
 }
 
-/** "5 mensagens · última em 12/10/2026" ou "Nenhuma mensagem ainda". */
-export function threadSummary(messages: Message[]): string {
-  if (!messages.length) return 'Nenhuma mensagem ainda';
-  const count =
-    messages.length === 1 ? '1 mensagem' : `${messages.length} mensagens`;
-  const dates = messages
-    .map(message => messageDate(message.createdAt))
-    .filter((date): date is Date => date !== null);
-  if (!dates.length) return count;
-  const latest = new Date(Math.max(...dates.map(date => date.getTime())));
-  return `${count} · última em ${shortDate(latest)}`;
+/** Quando chegou a última mensagem: "14:30", "ontem", "terça" ou "10/12". */
+export function whenLabel(createdAt: string, now: Date): string {
+  const date = messageDate(createdAt);
+  if (!date) return '';
+  const diff = daysBetween(date, now);
+  if (diff <= 0) return timeLabel(date);
+  if (diff === 1) return 'ontem';
+  if (diff < 7) return WEEKDAYS[date.getDay()].toLocaleLowerCase('pt-BR');
+  return `${pad(date.getDate())}/${pad(date.getMonth() + 1)}`;
+}
+
+/** "Bia: Valeu pelo aviso!", numa linha só; a do próprio aluno, "Você: …". */
+export function messagePreview(
+  message: Pick<Message, 'authorName' | 'text'>,
+  accountName: string | null | undefined,
+): string {
+  const author = isOwnMessage(message, accountName)
+    ? 'Você'
+    : firstNameOf(message.authorName);
+  const text = message.text.trim().replace(/\s+/g, ' ');
+  return author ? `${author}: ${text}` : text;
+}
+
+/** "2 mensagens novas"; `null` sem nenhuma. */
+export function unreadLabel(count: number): string | null {
+  if (count <= 0) return null;
+  if (count === 1) return '1 mensagem nova';
+  return `${count > 99 ? 'mais de 99' : count} mensagens novas`;
 }
 
 /** Primeiro link http(s) do texto, para a ação acessível "Abrir link". */

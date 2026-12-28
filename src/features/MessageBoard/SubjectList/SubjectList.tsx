@@ -1,10 +1,6 @@
-import React, { useState } from 'react';
-import { useQueries } from '@tanstack/react-query';
+import React, { useMemo, useState } from 'react';
 
-import {
-  useAppServices,
-  useIdentity,
-} from '@root/app/providers/AppServicesProvider';
+import { useIdentity } from '@root/app/providers/AppServicesProvider';
 import {
   isPortalBlocked,
   useSchedule,
@@ -12,97 +8,76 @@ import {
 import { QueryNotice } from '@root/modules/academics/presentation/QueryNotice';
 import { useOnlineStatus } from '@root/modules/academics/presentation/useOnlineStatus';
 import type { AttendedSubjectInfo } from '@root/modules/academics/domain/models';
-import { communityKeys } from '@root/modules/community/presentation/queryKeys';
-import { errorMessage } from '@root/shared/errors/AppError';
+import {
+  AppError,
+  errorMessage,
+  isTransientError,
+} from '@root/shared/errors/AppError';
 import {
   BlockedState,
   EmptyState,
   ErrorState,
   List,
+  ListHeading,
   ListRow,
   SkeletonList,
 } from '@components/ui';
 import { ScreenPanel } from '@templates/ScreenPanel';
 
-import { threadSummary } from '../chatFormat';
-import { defaultMessagePeriod } from '../messagePeriod';
+import { attendedSubjects } from '../muralSubjects';
+import { useMural, type Conversation } from '../useMural';
 import { useToday } from '../useToday';
-import { Lead } from './SubjectList.styles';
+import { Missing, Quiet } from './SubjectList.styles';
+import { ThreadRow } from './ThreadRow';
 
 type Props = { onSubjectPress: (item: AttendedSubjectInfo) => void };
+type Talking = Conversation & { last: NonNullable<Conversation['last']> };
 
-/** Disciplinas em curso (sem as canceladas), uma por turma. */
-function attendedSubjects(
-  schedule: { class: AttendedSubjectInfo }[] | undefined,
-): AttendedSubjectInfo[] {
-  return (schedule ?? []).reduce((acc, item) => {
-    if (
-      item.class.status !== 'CANCELED' &&
-      !acc.some(
-        subject =>
-          subject.id === item.class.id && subject.class === item.class.class,
-      )
-    )
-      acc.push(item.class);
-    return acc;
-  }, [] as AttendedSubjectInfo[]);
-}
+const isTalking = (item: Conversation): item is Talking => item.last !== null;
 
-/**
- * Resumo das conversas já abertas neste uso do app ("5 mensagens · última em
- * 12/10/2026"). Só lê o cache da conversa (não faz requisições): disciplinas
- * cuja conversa ainda não foi aberta ficam sem a linha.
- */
-function useCachedSummaries(subjects: AttendedSubjectInfo[]) {
-  const { community } = useAppServices();
-  const { account } = useIdentity();
-  // o período sugerido acompanha a virada do dia, como na conversa
-  const today = useToday();
-  const period = defaultMessagePeriod(account, today);
-  return useQueries({
-    queries: subjects.map(subject => {
-      const thread = {
-        subjectId: subject.id,
-        classNumber: String(subject.class),
-        period,
-      };
-      return {
-        queryKey: communityKeys.messages(
-          account?.scope ?? 'signed-out',
-          thread,
-        ),
-        queryFn: ({ signal }: { signal: AbortSignal }) =>
-          community.messages(thread, { signal }),
-        enabled: false,
-      };
-    }),
-  }).map(result => (result.data ? threadSummary(result.data) : undefined));
-}
+/** A mensagem mais nova em cima, como em qualquer app de conversa. */
+const byNewest = (left: Talking, right: Talking) =>
+  Date.parse(right.last.createdAt) - Date.parse(left.last.createdAt);
 
-/** Lista do mural: escolha a disciplina para abrir a conversa da turma. */
+/** O banimento e a falta da confirmação de aluno dizem o que houve. */
+const missingText = (error: unknown) =>
+  error instanceof AppError && !isTransientError(error)
+    ? errorMessage(error)
+    : 'As últimas mensagens não carregaram.';
+
+/** Lista do mural: primeiro, onde tem mensagem. */
 export const SubjectList = ({ onSubjectPress }: Props) => {
   const query = useSchedule();
+  const subjects = useMemo(() => attendedSubjects(query.data), [query.data]);
+  const { conversations, query: summary } = useMural(subjects);
+  const { account } = useIdentity();
+  const today = useToday();
   const online = useOnlineStatus();
   const [pulling, setPulling] = useState(false);
-  const subjects = attendedSubjects(query.data);
-  const summaries = useCachedSummaries(subjects);
   const hasData = query.data !== undefined;
   const retry = () => {
     void query.refetch();
   };
+  const reload = () => Promise.all([query.refetch(), summary.refetch()]);
   const onRefresh = () => {
     // Sem conexão a consulta fica pausada e o refetch só termina quando a rede
     // volta: dispara sem prender o indicador, o aviso do topo explica.
     if (!online) {
-      retry();
+      void reload();
       return;
     }
     setPulling(true);
-    void query.refetch().finally(() => setPulling(false));
+    void reload().finally(() => setPulling(false));
   };
 
+  /** O nome da disciplina; com duas turmas dela, a turma também. */
+  const nameOf = ({ name, class: classNumber }: AttendedSubjectInfo) =>
+    subjects.filter(subject => subject.name === name).length > 1
+      ? `${name} · Turma ${classNumber}`
+      : name;
+
   let content: React.ReactNode;
-  if (query.isLoading) {
+  if (query.isLoading || (!conversations && summary.isFetching)) {
     content = (
       <SkeletonList count={5} accessibilityLabel="Carregando disciplinas…" />
     );
@@ -127,25 +102,58 @@ export const SubjectList = ({ onSubjectPress }: Props) => {
       />
     );
   } else {
+    const talking = (conversations ?? []).filter(isTalking).sort(byNewest);
+    const quiet = conversations
+      ? conversations
+          .filter(item => !isTalking(item))
+          .map(({ subject }) => subject)
+      : subjects;
     content = (
       <>
-        <Lead tone="muted">
-          Escolha a disciplina para abrir o mural da turma.
-        </Lead>
-        <List>
-          {subjects.map((subject, index) => (
-            <ListRow
-              key={`${subject.id}-${subject.class}`}
-              title={subject.name}
-              code={subject.id}
-              subtitle={`Turma ${subject.class}`}
-              meta={summaries[index]}
-              chevron
-              accessibilityHint="Abre o mural da turma"
-              onPress={() => onSubjectPress(subject)}
-            />
-          ))}
-        </List>
+        {summary.error ? (
+          <Missing
+            tone="warn"
+            text={missingText(summary.error)}
+            onRetry={() => {
+              void summary.refetch();
+            }}
+          />
+        ) : null}
+        {talking.length ? (
+          <List lastDivider>
+            {talking.map(({ subject, last, unread }) => (
+              <ThreadRow
+                key={`${subject.id}-${subject.class}`}
+                name={nameOf(subject)}
+                last={last}
+                unread={unread}
+                now={today}
+                accountName={account?.name}
+                onPress={() => onSubjectPress(subject)}
+              />
+            ))}
+          </List>
+        ) : null}
+        {quiet.length ? (
+          <Quiet $apart={talking.length > 0}>
+            <List>
+              {conversations ? (
+                <ListHeading title="Ainda sem mensagens" />
+              ) : null}
+              {quiet.map(subject => (
+                <ListRow
+                  key={`${subject.id}-${subject.class}`}
+                  title={nameOf(subject)}
+                  titleWeight="regular"
+                  dense
+                  chevron
+                  accessibilityHint="Abre o mural da turma"
+                  onPress={() => onSubjectPress(subject)}
+                />
+              ))}
+            </List>
+          </Quiet>
+        ) : null}
       </>
     );
   }
@@ -154,6 +162,7 @@ export const SubjectList = ({ onSubjectPress }: Props) => {
     <ScreenPanel
       refreshing={pulling && !query.isPaused}
       onRefresh={hasData ? onRefresh : undefined}
+      updating={conversations !== null && summary.isFetching && !pulling}
     >
       <QueryNotice
         isPaused={query.isPaused}

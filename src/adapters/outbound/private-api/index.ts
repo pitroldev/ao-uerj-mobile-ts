@@ -1,6 +1,10 @@
 import axios from 'axios';
 import { AppError } from '@root/shared/errors/AppError';
-import type { Message, Teacher } from '@root/modules/community/domain/models';
+import type {
+  Message,
+  MessageThread,
+  Teacher,
+} from '@root/modules/community/domain/models';
 import type {
   MessageBoardPort,
   TeacherDirectoryPort,
@@ -14,6 +18,7 @@ import type { SharedPortalStatus } from '@root/modules/connectivity/domain/share
 import type {
   ErrorReportRequest,
   MessageThreadRequest,
+  MuralSummaryRequest,
   PostMessageRequest,
   StudentErrorReportRequest,
 } from '../../../../server/src/adapters/inbound/http/contract';
@@ -53,6 +58,16 @@ function date(value: unknown): string {
     throw new AppError('SERVICE_UNAVAILABLE');
   return parsed;
 }
+function count(value: unknown): number {
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < 0)
+    throw new AppError('SERVICE_UNAVAILABLE');
+  return value;
+}
+const threadBody = (thread: MessageThread): MessageThreadRequest => ({
+  disciplina: thread.subjectId,
+  turma: thread.classNumber,
+  periodo: thread.period,
+});
 function message(value: unknown): Message {
   const data = object(value);
   return {
@@ -180,14 +195,32 @@ export function createPrivateApiAdapters(
         request(async () => {
           const { data } = await student.post(
             '/v2/mural/thread',
-            {
-              disciplina: thread.subjectId,
-              turma: thread.classNumber,
-              periodo: thread.period,
-            } satisfies MessageThreadRequest,
+            threadBody(thread),
             options,
           );
           return list(data).map(message);
+        }),
+      summary: (threads, options) =>
+        request(async () => {
+          const { data } = await student.post(
+            '/v2/mural/summary',
+            {
+              threads: threads.map(({ thread, since }) => ({
+                ...threadBody(thread),
+                since,
+              })),
+            } satisfies MuralSummaryRequest,
+            options,
+          );
+          const answers = list(object(data).threads).map(object);
+          return threads.map(({ thread }, index) => {
+            const { last, unread } = object(answers[index]);
+            return {
+              thread,
+              last: last == null ? null : message(last),
+              unread: count(unread),
+            };
+          });
         }),
       post: (input, options) =>
         request(async () => {
@@ -195,9 +228,7 @@ export function createPrivateApiAdapters(
             '/v2/mural/messages',
             {
               fullName: input.authorName,
-              disciplina: input.subjectId,
-              turma: input.classNumber,
-              periodo: input.period,
+              ...threadBody(input),
               message: input.text,
             } satisfies PostMessageRequest,
             options,
