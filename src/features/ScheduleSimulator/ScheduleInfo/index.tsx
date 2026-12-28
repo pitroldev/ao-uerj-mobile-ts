@@ -1,1 +1,0 @@
-export { ScheduleInfo } from './ScheduleInfo';

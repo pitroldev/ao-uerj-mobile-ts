@@ -18,6 +18,7 @@ type GeneratorStepProps = {
    */
   scroll?: boolean;
   scrollProps?: ScreenPanelProps['scrollProps'];
+  scrollRef?: ScreenPanelProps['scrollRef'];
   /**
    * O rodapé some enquanto o teclado está aberto: no passo com busca, ele e
    * o teclado juntos não deixariam ver os resultados.
@@ -34,6 +35,7 @@ export function GeneratorStep({
   footer,
   scroll = true,
   scrollProps,
+  scrollRef,
   footerYieldsToKeyboard = false,
 }: GeneratorStepProps) {
   const { step, setStep } = useStepsContext();
@@ -43,6 +45,7 @@ export function GeneratorStep({
     <ScreenPanel
       scroll={scroll}
       scrollProps={scrollProps}
+      scrollRef={scrollRef}
       header={
         <Stepper
           steps={STEP_LABELS}

@@ -1,5 +1,7 @@
 import React from 'react';
 import {
+  act,
+  fireEvent,
   screen,
   userEvent,
   waitFor,
@@ -47,6 +49,14 @@ import {
 
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
+}));
+
+/** O "voltar" do Android, quando o passo o assume. */
+let mockBack: (() => void) | null = null;
+jest.mock('@hooks/useBackHandler', () => ({
+  useBackHandler: (onBack: () => void, active: boolean) => {
+    mockBack = active ? onBack : null;
+  },
 }));
 
 /* ------------------------------------------------------------ query mocks */
@@ -266,10 +276,10 @@ const generated = (
   total_gaps_in_minutes: 0,
   schedule,
 });
-const COMPILERS_CLASS = placed(COMPILERS, '1', [
-  at(0, 530, 630),
-  at(2, 530, 630),
-]);
+const COMPILERS_CLASS = {
+  ...placed(COMPILERS, '1', [at(0, 530, 630), at(2, 530, 630)]),
+  teachers: ['Bruno Fictício'],
+};
 const GRAPHICS_NIGHT = placed(GRAPHICS, '2', [at(1, 1080, 1180)]);
 
 /* ---------------------------------------------------------------- harness */
@@ -795,24 +805,23 @@ describe('ResultsStep', () => {
     ]);
     await renderStep(<ResultsStep />, 2, values);
     expect(mockGeneration.mutate).not.toHaveBeenCalled();
+    // uma só: abre direto, sem escolher entre grades
     expect(screen.getByRole('header', { name: 'Sua grade' })).toBeOnTheScreen();
     expect(screen.queryByLabelText('Grades geradas')).toBeNull();
+    expect(button('Anterior')).toBeOnTheScreen();
     expect(
-      screen.getByLabelText(
-        '2 disciplinas, 8 créditos, 120 horas, 3 dias com aula',
-      ),
+      screen.getByLabelText('2 disciplinas, 8 créditos, 3 dias com aula'),
     ).toBeOnTheScreen();
     expect(screen.queryByText(/de fora/)).toBeNull();
-    // a grade da semana vem primeiro; a lista fica na outra aba
     expect(screen.getByRole('image')).toHaveAccessibleName(
       /Compiladores, turma 1: Seg e Qua · M3–M4 · 8:50–10:30/,
     );
-    await user.press(screen.getByRole('tab', { name: 'Disciplinas' }));
+    // a legenda diz a turma, o horário e quem dá
+    expect(screen.getByText('Compiladores · Turma 1')).toBeOnTheScreen();
     expect(
-      within(screen.getByLabelText('Disciplinas da grade')).getAllByText(
-        /^(Compiladores|Computação Gráfica)$/,
-      ),
-    ).toHaveLength(2);
+      screen.getByText('Seg e Qua · M3–M4 · 8:50–10:30'),
+    ).toBeOnTheScreen();
+    expect(screen.getByText('Bruno Fictício')).toBeOnTheScreen();
     expect(mockNote).toHaveBeenCalledWith({
       outcome: 'SCHEDULES',
       schedules: 2,
@@ -820,23 +829,100 @@ describe('ResultsStep', () => {
     });
   });
 
-  it('lets the student compare the schedules that tie', async () => {
-    answered([
+  describe('with schedules that tie', () => {
+    const TIED = [
       generated('g1', [COMPILERS_CLASS, GRAPHICS_NIGHT]),
       generated('g2', [
         COMPILERS_CLASS,
         placed(GRAPHICS, '1', [at(4, 530, 630)]),
       ]),
-    ]);
-    await renderStep(<ResultsStep />, 2, values);
-    expect(
-      screen.getByRole('header', { name: 'Suas grades' }),
-    ).toBeOnTheScreen();
-    const picker = within(screen.getByLabelText('Grades geradas'));
-    await user.press(picker.getByText('Grade 2'));
-    expect(screen.getByRole('image')).toHaveAccessibleName(
-      /Computação Gráfica, turma 1: Sex · M3–M4/,
-    );
+    ];
+    const cards = () =>
+      within(screen.getByLabelText('Grades geradas')).getAllByRole('button');
+
+    it('shows all of them side by side, with the free days', async () => {
+      answered(TIED);
+      await renderStep(<ResultsStep />, 2, values);
+      expect(
+        screen.getByRole('header', { name: 'Suas grades' }),
+      ).toBeOnTheScreen();
+      expect(cards().map(card => card.props.accessibilityLabel)).toEqual([
+        'Grade 1. 3 dias com aula, quinta e sexta livres. Compiladores: Seg e Qua · M3–M4 · 8:50–10:30. Computação Gráfica: Ter · N1–N2 · 18:00–19:40',
+        'Grade 2. 3 dias com aula, terça e quinta livres. Compiladores: Seg e Qua · M3–M4 · 8:50–10:30. Computação Gráfica: Sex · M3–M4 · 8:50–10:30',
+      ]);
+      // nenhuma aberta: não há o que compartilhar
+      expect(button('Anterior')).toBeOnTheScreen();
+      expect(screen.queryByRole('button', { name: 'Compartilhar' })).toBeNull();
+    });
+
+    it('draws the week of each one when there is room to', async () => {
+      answered(TIED);
+      await renderStep(<ResultsStep />, 2, values);
+      const [first] = cards();
+      const written = () =>
+        first
+          .queryAll(node => node.type === 'RNSVGTSpan')
+          .map(node => node.props.content);
+      expect(written()).toEqual([]);
+      await fireEvent(within(first).getByTestId('schedule-week'), 'layout', {
+        nativeEvent: { layout: { width: 147, height: 184 } },
+      });
+      const days = ['S', 'T', 'Q', 'Q', 'livre', 'S', 'livre'];
+      expect(written()).toEqual([...days, 'C', 'C', 'CG']);
+    });
+
+    it('opens one, goes through the others and comes back to all', async () => {
+      answered(TIED);
+      await renderStep(<ResultsStep />, 2, values);
+      expect(mockBack).toBeNull();
+      await user.press(cards()[1]);
+      expect(screen.getByRole('header', { name: 'Grade 2' })).toBeOnTheScreen();
+      expect(screen.getByRole('image')).toHaveAccessibleName(
+        /Computação Gráfica, turma 1: Sex · M3–M4/,
+      );
+      expect(button('Compartilhar')).toBeEnabled();
+      // os ajustes são de todas as grades: ficam na tela de todas
+      expect(screen.queryByLabelText('Ajustes da grade')).toBeNull();
+
+      await user.press(button('Próxima grade'));
+      expect(screen.getByRole('header', { name: 'Grade 1' })).toBeOnTheScreen();
+      await user.press(button('Grade anterior'));
+      expect(screen.getByRole('header', { name: 'Grade 2' })).toBeOnTheScreen();
+
+      await user.press(button('Todas'));
+      expect(cards()).toHaveLength(2);
+      expect(steps.prevStep).not.toHaveBeenCalled();
+    });
+
+    it('comes back to all with the back button of Android', async () => {
+      answered(TIED);
+      await renderStep(<ResultsStep />, 2, values);
+      await user.press(cards()[0]);
+      await act(async () => mockBack?.());
+      expect(cards()).toHaveLength(2);
+      expect(mockBack).toBeNull();
+    });
+
+    it('says, above all of them, which subject is in none', async () => {
+      const draft = { selectedSubjects: [COMPILERS, GRAPHICS, FINAL] };
+      mockCatalog.availability = new Map<string, SubjectAvailability>([
+        ...BOTH(),
+        [
+          FINAL.id,
+          {
+            status: 'refused',
+            reason: 'Exige 140 créditos cursados',
+            details: info(FINAL, []),
+          },
+        ],
+      ]);
+      answered(TIED, draft);
+      await renderStep(<ResultsStep />, 2, draft);
+      expect(screen.getByText('Ficou de fora')).toBeOnTheScreen();
+      expect(
+        screen.getByText('Projeto Final I: exige 140 créditos cursados'),
+      ).toBeOnTheScreen();
+    });
   });
 
   it('says which chosen subjects are left out of the schedule, and why', async () => {
@@ -998,7 +1084,8 @@ describe('ResultsStep', () => {
 
   it('has nothing to share while the schedules are being made', async () => {
     await renderStep(<ResultsStep />, 2, values);
-    expect(button('Compartilhar')).toBeDisabled();
+    expect(screen.queryByRole('button', { name: 'Compartilhar' })).toBeNull();
+    expect(button('Anterior')).toBeEnabled();
   });
 
   it('warns when the classes of a subject could not be read', async () => {

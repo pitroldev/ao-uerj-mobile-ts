@@ -25,7 +25,7 @@ const clock = (minutes: number) =>
   `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, '0')}`;
 
 /** Os encontros do mesmo dia, um tempo atrás do outro, viram uma aula só. */
-function joinMeetings(schedules: readonly Schedule[]): Schedule[] {
+export function joinMeetings(schedules: readonly Schedule[]): Schedule[] {
   const sorted = [...schedules].sort(
     (a, b) =>
       a.week_day - b.week_day ||

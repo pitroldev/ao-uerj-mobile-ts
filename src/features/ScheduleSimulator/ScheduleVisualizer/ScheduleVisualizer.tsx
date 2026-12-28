@@ -14,11 +14,12 @@ import {
   slotIndexAtEnd,
   slotIndexAtStart,
   slotRange,
-  uniqueAcronyms,
 } from '../format';
 
 type Props = {
   data: GeneratedClassWithSubject[];
+  /** A sigla de cada disciplina, a mesma em todas as grades. */
+  acronyms: ReadonlyMap<string, string>;
 };
 
 /** Medidas do ".wk": coluna de tempos 34, cabeçalho 26, linha 30, vão 4. */
@@ -73,8 +74,8 @@ const Block = styled.View<{ $bg: string; $line: string }>`
 `;
 
 const Key = styled.View`
-  margin-top: 14px;
-  gap: 6px;
+  margin-top: 18px;
+  gap: 12px;
 `;
 
 const KeyRow = styled.View`
@@ -87,20 +88,22 @@ const KeyAcronym = styled(Text)`
   padding-right: 6px;
 `;
 
-const KeyLabel = styled(Text)`
+const KeyText = styled.View`
   flex: 1;
+  gap: 1px;
 `;
 
 const byName = (a: GeneratedClassWithSubject, b: GeneratedClassWithSubject) =>
   a.name.localeCompare(b.name);
 
 /**
- * Aba "Horários" da grade gerada: semana em colunas (segunda a sexta, e
- * sábado/domingo quando houver aula), só os tempos usados, blocos com a
- * sigla da disciplina na cor do turno e a legenda das siglas abaixo.
+ * A grade gerada: semana em colunas (segunda a sexta, e sábado/domingo quando
+ * houver aula), só os tempos usados e blocos com a sigla da disciplina na cor
+ * do turno. Embaixo, a legenda das siglas, com a turma, o horário e quem dá.
  */
 export const ScheduleVisualizer = React.memo(function ScheduleVisualizer({
   data,
+  acronyms,
 }: Props) {
   const theme = useTheme();
   const { fontScale } = useWindowDimensions();
@@ -115,9 +118,6 @@ export const ScheduleVisualizer = React.memo(function ScheduleVisualizer({
   const rowHeight = Math.round(ROW_HEIGHT * scale);
 
   const items = [...data].sort(byName);
-  const acronyms = uniqueAcronyms(
-    items.map(item => ({ key: item.subject_id, name: item.name })),
-  );
 
   const meetings = items.flatMap(item =>
     item.schedules.map(schedule => {
@@ -233,9 +233,26 @@ export const ScheduleVisualizer = React.memo(function ScheduleVisualizer({
             <KeyAcronym variant="meta" weight="bold">
               {acronyms.get(item.subject_id)}
             </KeyAcronym>
-            <KeyLabel variant="meta" tone="muted">
-              {item.name} · Turma {item.id}
-            </KeyLabel>
+            <KeyText>
+              <Text variant="meta">
+                {item.name} · Turma {item.id}
+              </Text>
+              {[
+                scheduleMeetings(item.schedules),
+                [...item.teachers].sort().join(', '),
+              ]
+                .filter(Boolean)
+                .map(line => (
+                  <Text
+                    key={line}
+                    variant="caption"
+                    weight="regular"
+                    tone="muted"
+                  >
+                    {line}
+                  </Text>
+                ))}
+            </KeyText>
           </KeyRow>
         ))}
       </Key>

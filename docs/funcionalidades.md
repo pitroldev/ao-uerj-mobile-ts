@@ -12,6 +12,7 @@ Como cada funcionalidade se comporta, com as regras que o código segue. Serve p
 | A tela de cada disciplina em curso             | [Abaixo](#a-tela-da-disciplina)                                                                           |
 | Pesquisa de Disciplinas: nome e vagas          | [Abaixo](#pesquisa-de-disciplinas)                                                                        |
 | RID Parcial: entrou ou não                     | [Abaixo](#rid-parcial)                                                                                    |
+| As grades do gerador                           | [Abaixo](#as-grades-do-gerador)                                                                           |
 | Mural da turma: onde tem mensagem              | [Abaixo](#mural-da-turma)                                                                                 |
 | Início do seu jeito                            | [Abaixo](#início-do-seu-jeito)                                                                            |
 | Aulas no calendário do celular                 | [Abaixo](#aulas-no-calendário-do-celular)                                                                 |
@@ -163,6 +164,16 @@ Na inscrição, o RID Parcial aparece no Início enquanto não há grade, até 3
 - **A fila desenhada:** uma bolinha por pedido, o aluno no lugar dele e, com mais pedidos que vagas, um traço na última vaga. As vagas que sobram ficam vazadas. As filas de até 60 pessoas dividem a mesma escala, para comparar uma com a outra; quando as bolinhas não cabem, a fila vira uma faixa.
 - **Quem decide** é a situação do portal ("Classificado", "Excedente"). Sem uma que o app conheça, vale a conta entre a posição e as vagas. Quando as duas não batem, o app não diz quantos lugares faltam nem sobram.
 - **"Ver outra turma"** lista as outras turmas da disciplina, com o horário, as vagas que sobram e se ela cabe junto com o resto do que o aluno pediu. As que cabem vêm primeiro. O app só lê as páginas dos outros pedidos com a folha aberta, e não troca o pedido: isso continua no Aluno Online.
+
+## As grades do gerador
+
+O último passo do Gerador de Grade mostra as grades lado a lado, para comparar sem abrir uma por uma. O código fica em `src/features/ScheduleSimulator/steps/ResultsStep`, e o pedido ao servidor, em [Arquitetura](arquitetura.md#gerador-de-grades-mural-e-suporte).
+
+- **"Suas grades":** duas por linha, ou uma com a letra do sistema bem grande. Cada uma é a semana em miniatura, com a sigla de cada aula na cor do turno. Todas têm a mesma escala de dias e de horas, do primeiro ao último horário que alguma delas usa.
+- **O dia de semana sem aula** fica verde, com "livre", e a contagem de dias também.
+- **O toque abre a grade** inteira, com as turmas, os horários e os professores. As setas passam para a vizinha, "Todas" volta para onde o aluno estava, e "Compartilhar" manda a imagem dela. Quando só há uma, ela já abre.
+- **Só entram as maiores:** as grades com menos disciplinas são as mesmas sem uma delas. Quem quer menos usa o limite, em cima das grades, ao lado do que mais importa e das turmas. Cada ajuste gera de novo.
+- **O que ficou de fora:** a grade diz quais das escolhidas não entraram e por quê.
 
 ## Mural da turma
 

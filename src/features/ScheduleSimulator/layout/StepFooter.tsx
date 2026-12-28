@@ -24,8 +24,13 @@ export type StepFooterProps = {
   /** Sem `onPrev` (primeiro passo), só a ação principal, na largura toda. */
   onPrev?: () => void;
   prevDisabled?: boolean;
-  /** Ação principal à direita (Próximo, Ver grades, Começar de novo). */
-  next: StepAction;
+  /** O botão da esquerda, quando ele não volta um passo ("Todas"). */
+  prev?: { label: string; icon: IconName };
+  /**
+   * Ação principal à direita (Próximo, Ver grades, Compartilhar). Sem ela,
+   * só o botão da esquerda, na largura toda.
+   */
+  next?: StepAction;
   /**
    * Linha acima dos botões (`FooterStatus`): o efeito das escolhas do passo,
    * sempre à vista enquanto a lista ou a tabela rolam.
@@ -44,15 +49,22 @@ const Row = styled.View`
 
 const Slot = styled.View``;
 
+const PREVIOUS = { label: 'Anterior', icon: 'arrow_back' } as const;
+
 type Natural = [number | null, number | null];
 
 /**
  * Larguras como no ".panel-foot" do protótipo (`flex: 1` com `nowrap`): os
  * dois botões dividem a linha por igual e, se um rótulo não couber na metade,
  * ele fica com a largura natural e o outro com o resto. Se nem assim couber
- * (tela estreita ou fonte grande), "Anterior" vira só a seta.
+ * (tela estreita ou fonte grande), o da esquerda vira só o ícone.
  */
-function FooterRow({ onPrev, prevDisabled, next }: StepFooterProps) {
+function FooterRow({
+  onPrev,
+  prevDisabled,
+  prev = PREVIOUS,
+  next,
+}: StepFooterProps & { next: StepAction }) {
   const theme = useTheme();
   const [width, setWidth] = useState<number | null>(null);
   const [natural, setNatural] = useState<Natural>([null, null]);
@@ -61,9 +73,9 @@ function FooterRow({ onPrev, prevDisabled, next }: StepFooterProps) {
   const onSlotLayout = (index: 0 | 1) => (e: LayoutChangeEvent) => {
     if (measured) return;
     const value = e.nativeEvent.layout.width;
-    setNatural(prev => {
-      if (prev[index] === value) return prev;
-      const copy: Natural = [prev[0], prev[1]];
+    setNatural(sizes => {
+      if (sizes[index] === value) return sizes;
+      const copy: Natural = [sizes[0], sizes[1]];
       copy[index] = value;
       return copy;
     });
@@ -95,9 +107,9 @@ function FooterRow({ onPrev, prevDisabled, next }: StepFooterProps) {
       <Slot style={slotStyle(0)} onLayout={onSlotLayout(0)}>
         <Button
           variant="outline"
-          icon="arrow_back"
-          label={compact ? undefined : 'Anterior'}
-          accessibilityLabel="Anterior"
+          icon={prev.icon}
+          label={compact ? undefined : prev.label}
+          accessibilityLabel={prev.label}
           disabled={prevDisabled}
           onPress={onPrev}
         />
@@ -120,13 +132,29 @@ function FooterRow({ onPrev, prevDisabled, next }: StepFooterProps) {
 
 /**
  * Rodapé fixo do gerador: a situação das escolhas (opcional), "Anterior" e a
- * ação do passo. No primeiro passo, só a ação, na largura toda.
+ * ação do passo. Só um dos dois botões ocupa a largura toda.
  */
 export function StepFooter(props: StepFooterProps) {
   const { fontScale } = useWindowDimensions();
-  const { next, onPrev, status } = props;
+  const { prev = PREVIOUS, next, onPrev, prevDisabled, status } = props;
+  if (!next) {
+    return (
+      <Column>
+        {status}
+        <Button
+          block
+          variant="outline"
+          icon={prev.icon}
+          label={prev.label}
+          disabled={prevDisabled}
+          onPress={onPrev}
+        />
+      </Column>
+    );
+  }
   // mede de novo quando o rótulo ou o tamanho da fonte mudam
   const key = [
+    prev.label,
     next.label,
     next.loading ? next.loadingLabel : '',
     next.icon,
@@ -137,7 +165,7 @@ export function StepFooter(props: StepFooterProps) {
     <Column>
       {status}
       {onPrev ? (
-        <FooterRow key={key} {...props} />
+        <FooterRow key={key} {...props} next={next} />
       ) : (
         <Button
           block

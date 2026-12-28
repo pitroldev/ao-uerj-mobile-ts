@@ -1,8 +1,9 @@
-import React, { useEffect, useEffectEvent, useState } from 'react';
-import { StyleSheet } from 'react-native';
+import React, { useEffect, useEffectEvent, useRef, useState } from 'react';
+import { StyleSheet, type ScrollViewInstance } from 'react-native';
 import { useFormContext, useWatch } from 'react-hook-form';
 import styled, { useTheme } from 'styled-components/native';
 
+import { useBackHandler } from '@hooks/useBackHandler';
 import { useStepsContext } from '@hooks/useSteps';
 import {
   Button,
@@ -10,15 +11,11 @@ import {
   EmptyState,
   ErrorState,
   FilterChip,
-  Icon,
   Notice,
-  SegmentedControl,
   SkeletonList,
   Spinner,
-  Tabs,
   Text,
   snackbar,
-  type IconName,
 } from '@components/ui';
 import type { CurriculumSubject } from '@root/modules/academics/domain/models';
 import { toSvgDataUri } from '@root/modules/academics/presentation/scheduleSvg';
@@ -36,6 +33,7 @@ import {
   createGeneratorDraft,
   goalOf,
   type GeneratedClassWithSubject,
+  type GeneratedSchedule,
   type GeneratorDraft,
   type Goal,
   type ScheduleCreationParams,
@@ -56,8 +54,6 @@ import { AppError, errorMessage } from '@root/shared/errors/AppError';
 
 import { CriticalityNotice } from '../../criticality/CriticalityNotice';
 import { useCriticality } from '../../criticality/context';
-import { ScheduleVisualizer } from '../../ScheduleVisualizer';
-import { ScheduleInfo } from '../../ScheduleInfo';
 import { GeneratorStep, StepIntro } from '../../layout';
 import {
   ROUTINE_STEP,
@@ -68,18 +64,19 @@ import {
 } from '../../format';
 import { buildPlanImage, roomsOf } from '../../planImage';
 import { ClassesSheet, GOAL_COPY, GoalSheet, LimitSheet } from './AdjustSheets';
-
-type Tab = 'SCHEDULE' | 'INFO';
-
-const TABS: { value: Tab; label: string }[] = [
-  { value: 'SCHEDULE', label: 'Horários' },
-  { value: 'INFO', label: 'Disciplinas' },
-];
+import { galleryAcronyms } from './miniature';
+import { ScheduleGallery } from './ScheduleGallery';
+import {
+  LeftOutNotice,
+  ScheduleTitle,
+  ScheduleView,
+  type LeftOutItem,
+} from './ScheduleView';
 
 type SheetName = 'limit' | 'goal' | 'classes';
 
-/** Até três grades cabem num controle segmentado; mais que isso, chips. */
-const MAX_SEGMENTS = 3;
+/** "Todas" volta para as grades lado a lado. */
+const TO_GALLERY = { label: 'Todas', icon: 'grid_view' } as const;
 
 const NO_SUBJECTS: CurriculumSubject[] = [];
 
@@ -96,56 +93,14 @@ const Waiting = styled.View`
   margin: 18px 0px 8px;
 `;
 
-const Summary = styled.View`
-  flex-direction: row;
-  flex-wrap: wrap;
-  column-gap: 18px;
-  row-gap: 6px;
-  margin-top: 14px;
-`;
-
-const SummaryRow = styled.View`
-  flex-direction: row;
-  align-items: center;
-  gap: 6px;
-`;
-
-const LeftOutLine = styled(Text)`
-  margin-top: 2px;
+const Gallery = styled.View`
+  margin-top: 18px;
 `;
 
 const Restart = styled.View`
   align-items: center;
   margin-top: 20px;
 `;
-
-/** Um número da grade com o ícone dele (disciplinas, créditos, horas, dias). */
-function SummaryItem({
-  icon,
-  value,
-  label,
-}: {
-  icon: IconName;
-  value: number;
-  label: string;
-}) {
-  const theme = useTheme();
-  return (
-    <SummaryRow>
-      <Icon
-        name={icon}
-        size={theme.sizes.icon.sm}
-        color={theme.colors.inkMuted}
-      />
-      <Text variant="meta" tone="muted">
-        <Text variant="body" weight="semibold" tabular>
-          {value}
-        </Text>{' '}
-        {label}
-      </Text>
-    </SummaryRow>
-  );
-}
 
 /** Para onde levar o aluno quando nenhuma disciplina pode entrar. */
 const SHORTFALL_FIX: Record<
@@ -215,16 +170,56 @@ function leftOutText(
 }
 
 /**
+ * A rolagem ao abrir uma grade (começa do topo) e ao voltar para todas, que
+ * reaparecem onde estavam.
+ */
+function useGalleryScroll() {
+  const scrollRef = useRef<ScrollViewInstance>(null);
+  const offset = useRef(0);
+  const gallery = useRef(0);
+  const returning = useRef(false);
+  const jumpTo = (y: number) =>
+    scrollRef.current?.scrollTo({ y, animated: false });
+
+  return {
+    scrollRef,
+    opening: () => {
+      gallery.current = offset.current;
+      returning.current = false;
+      jumpTo(0);
+    },
+    closing: () => {
+      returning.current = true;
+    },
+    scrollProps: {
+      scrollEventThrottle: 16,
+      onScroll: (event: { nativeEvent: { contentOffset: { y: number } } }) => {
+        offset.current = event.nativeEvent.contentOffset.y;
+      },
+      // só dá para rolar até lá com as grades de volta na tela
+      onContentSizeChange: () => {
+        if (!returning.current) return;
+        returning.current = false;
+        jumpTo(gallery.current);
+      },
+    },
+  };
+}
+
+/**
  * Passo 3: as grades. Chegar aqui já gera, e cada ajuste (limite de
- * disciplinas, o que importa, turmas) gera de novo ao fechar a folha. A
- * grade que deixa disciplinas de fora diz quais e por quê.
+ * disciplinas, o que importa, turmas) gera de novo ao fechar a folha. As
+ * grades que empatam aparecem lado a lado, e o toque abre uma; a única abre
+ * sozinha. A que deixa disciplinas de fora diz quais e por quê.
  */
 export const ResultsStep = () => {
   const theme = useTheme();
-  // a grade escolhida vale só para o resultado em que foi escolhida
-  const [picked, setPicked] = useState({ run: '', index: 0 });
-  const [currentTab, setCurrentTab] = useState<Tab>('SCHEDULE');
+  // a grade aberta vale só para o resultado em que foi aberta
+  const [picked, setPicked] = useState<{ run: string; index: number } | null>(
+    null,
+  );
   const [sheet, setSheet] = useState<SheetName | null>(null);
+  const scroll = useGalleryScroll();
 
   const { setStep, prevStep } = useStepsContext();
   const { control, reset, setValue, getValues } =
@@ -262,9 +257,6 @@ export const ResultsStep = () => {
   const fresh =
     generation.variables !== undefined &&
     requestSignature(generation.variables) === signature;
-  const selectedIndex = picked.run === signature ? picked.index : 0;
-  const setSelectedIndex = (index: number) =>
-    setPicked({ run: signature, index });
 
   const generate = () => generation.mutate(request);
   const generateIfChanged = useEffectEvent(() => {
@@ -339,24 +331,53 @@ export const ResultsStep = () => {
   const schedules = (generated ?? []).filter(
     item => item.schedule.length === best,
   );
-  const current = schedules[selectedIndex] ?? schedules[0];
-  const grade = current?.schedule;
+  const many = schedules.length > 1;
+  const opened =
+    many && picked?.run === signature && picked.index < schedules.length
+      ? picked.index
+      : null;
+  // a grade à vista: a aberta ou a única
+  const shown = many ? opened : 0;
+  const current = loading || shown === null ? undefined : schedules[shown];
+  const acronyms = galleryAcronyms(schedules);
 
-  const inGrade = new Set((grade ?? []).map(item => item.subject_id));
-  const leftOut = grade
-    ? selectedSubjects
-        .filter(subject => !inGrade.has(subject.id))
-        .map(subject => ({
-          subject,
-          text: leftOutText(
-            subject,
-            catalog.availability.get(subject.id),
-            grade,
-            params,
-            removed,
+  const open = (index: number) => {
+    if (opened === null) scroll.opening();
+    const last = schedules.length;
+    setPicked({ run: signature, index: (index + last) % last });
+  };
+  const showAll = () => {
+    scroll.closing();
+    setPicked(null);
+  };
+  useBackHandler(showAll, opened !== null);
+
+  /** As escolhidas que não estão em nenhuma destas grades. */
+  const leftOutOf = (options: readonly GeneratedSchedule[]): LeftOutItem[] => {
+    const placed = new Set(
+      options.flatMap(item => item.schedule.map(entry => entry.subject_id)),
+    );
+    return selectedSubjects
+      .filter(subject => !placed.has(subject.id))
+      .map(subject => {
+        const reasons = new Set(
+          options.map(item =>
+            leftOutText(
+              subject,
+              catalog.availability.get(subject.id),
+              item.schedule,
+              params,
+              removed,
+            ),
           ),
-        }))
-    : [];
+        );
+        const [reason] = reasons;
+        return {
+          subject,
+          text: reasons.size === 1 ? reason : 'não coube junto com as outras',
+        };
+      });
+  };
 
   const shortfall = error instanceof SubjectShortfall ? error : null;
   const tooMany = error instanceof TooManyClasses ? error : null;
@@ -369,20 +390,19 @@ export const ResultsStep = () => {
     : error
       ? 'Não deu para montar a grade'
       : schedules.length
-        ? schedules.length === 1
-          ? 'Sua grade'
-          : 'Suas grades'
+        ? many
+          ? 'Suas grades'
+          : 'Sua grade'
         : 'Nenhuma grade com essas escolhas';
 
   // a imagem é a da grade à vista, desenhada no toque: o `SvgRenderer` a
   // pinta fora da tela e, dois quadros depois, a captura já pega o desenho
-  const shareable = !loading && current && grade ? current : null;
-  const handleShare = async () => {
-    if (!shareable || preparing) return;
+  const handleShare = async (chosen: GeneratedSchedule) => {
+    if (preparing) return;
     setPreparing(true);
-    const svg = buildPlanImage(shareable.schedule, {
+    const svg = buildPlanImage(chosen.schedule, {
       rooms: roomsOf(params.subjects),
-      credits: shareable.total_credits,
+      credits: chosen.total_credits,
       store,
     });
     setPlanSvg(svg);
@@ -403,23 +423,36 @@ export const ResultsStep = () => {
 
   return (
     <GeneratorStep
+      scrollRef={scroll.scrollRef}
+      scrollProps={scroll.scrollProps}
       footer={{
-        onPrev: prevStep,
-        next: {
-          label: 'Compartilhar',
-          icon: 'share',
-          disabled: !shareable,
-          loading: exporting || preparing,
-          loadingLabel: 'Preparando…',
-          onPress: () => {
-            void handleShare();
-          },
-        },
+        ...(opened === null
+          ? { onPrev: prevStep }
+          : { prev: TO_GALLERY, onPrev: showAll }),
+        next: current
+          ? {
+              label: 'Compartilhar',
+              icon: 'share',
+              loading: exporting || preparing,
+              loadingLabel: 'Preparando…',
+              onPress: () => {
+                void handleShare(current);
+              },
+            }
+          : undefined,
       }}
     >
-      <StepIntro live title={title} />
+      {opened === null ? (
+        <StepIntro live title={title} />
+      ) : (
+        <ScheduleTitle
+          title={`Grade ${opened + 1}`}
+          onPrevious={() => open(opened - 1)}
+          onNext={() => open(opened + 1)}
+        />
+      )}
 
-      {settled ? (
+      {settled && opened === null ? (
         <ChipGroup
           layout="scroll"
           accessibilityLabel="Ajustes da grade"
@@ -449,9 +482,11 @@ export const ResultsStep = () => {
       ) : null}
 
       {/* "Adiantar o curso" com os pré-requisitos ainda por ler */}
-      <CriticalityNotice summary style={styles.notice} />
+      {opened === null ? (
+        <CriticalityNotice summary style={styles.notice} />
+      ) : null}
 
-      {catalog.failed ? (
+      {catalog.failed && opened === null ? (
         <Notice
           tone="warn"
           icon="sync_problem"
@@ -517,98 +552,26 @@ export const ResultsStep = () => {
         />
       ) : null}
 
-      {!loading && current && grade ? (
+      {current ? (
+        <ScheduleView
+          schedule={current}
+          acronyms={acronyms}
+          leftOut={leftOutOf([current])}
+        />
+      ) : !loading && many ? (
         <>
-          {schedules.length > 1 ? (
-            schedules.length <= MAX_SEGMENTS ? (
-              <SegmentedControl
-                style={styles.picker}
-                accessibilityLabel="Grades geradas"
-                options={schedules.map((g, i) => ({
-                  value: String(i),
-                  label: `Grade ${i + 1}`,
-                }))}
-                value={String(selectedIndex)}
-                onChange={v => setSelectedIndex(Number(v))}
-              />
-            ) : (
-              <ChipGroup
-                layout="scroll"
-                accessibilityLabel="Grades geradas"
-                style={styles.chips}
-              >
-                {schedules.map((g, i) => (
-                  <FilterChip
-                    key={g.hash}
-                    label={`Grade ${i + 1}`}
-                    selected={i === selectedIndex}
-                    onPress={() => setSelectedIndex(i)}
-                  />
-                ))}
-              </ChipGroup>
-            )
-          ) : null}
-
-          <Summary
-            accessible
-            accessibilityLabel={`${plural(
-              grade.length,
-              'disciplina',
-              'disciplinas',
-            )}, ${current.total_credits} créditos, ${
-              current.total_workload
-            } horas, ${plural(current.total_week_days, 'dia', 'dias')} com aula`}
-          >
-            <SummaryItem
-              icon="menu_book"
-              value={grade.length}
-              label={grade.length === 1 ? 'disciplina' : 'disciplinas'}
+          <LeftOutNotice items={leftOutOf(schedules)} />
+          <Gallery>
+            <ScheduleGallery
+              schedules={schedules}
+              acronyms={acronyms}
+              onOpen={open}
             />
-            <SummaryItem
-              icon="workspace_premium"
-              value={current.total_credits}
-              label="créditos"
-            />
-            <SummaryItem
-              icon="schedule"
-              value={current.total_workload}
-              label="horas"
-            />
-            <SummaryItem
-              icon="calendar_today"
-              value={current.total_week_days}
-              label={current.total_week_days === 1 ? 'dia' : 'dias'}
-            />
-          </Summary>
-
-          {leftOut.length ? (
-            <Notice tone="info" icon="info" style={styles.notice}>
-              <Text variant="meta" weight="semibold">
-                {leftOut.length === 1 ? 'Ficou de fora' : 'Ficaram de fora'}
-              </Text>
-              {leftOut.map(({ subject, text }) => (
-                <LeftOutLine key={subject.id} variant="meta">
-                  {subject.name}: {text}
-                </LeftOutLine>
-              ))}
-            </Notice>
-          ) : null}
-
-          <Tabs
-            style={styles.tabs}
-            tabs={TABS}
-            value={currentTab}
-            onChange={setCurrentTab}
-          />
-          {currentTab === 'SCHEDULE' ? (
-            <ScheduleVisualizer data={grade} />
-          ) : (
-            <ScheduleInfo schedule={grade} />
-          )}
+          </Gallery>
         </>
       ) : null}
 
-      {settled ? (
+      {settled && opened === null ? (
         <Restart>
           <Button
             variant="text"
@@ -651,7 +614,4 @@ export const ResultsStep = () => {
 const styles = StyleSheet.create({
   adjust: { marginTop: 14 },
   notice: { marginTop: 16 },
-  picker: { marginTop: 18 },
-  chips: { marginTop: 14 },
-  tabs: { marginTop: 20, marginBottom: 4 },
 });
