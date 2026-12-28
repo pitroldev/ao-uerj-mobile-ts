@@ -1,5 +1,33 @@
 # Changelog
 
+## 2.22.0 (2026-12-28)
+
+### Novidades
+
+- Uma tela para cada disciplina: toque na aula para ver a sala, as notas que saíram e a que falta, as faltas, as provas e o mural da turma.
+- Faltas e provas no calendário: na tela da disciplina, toque num dia que passou para marcar a falta e num dia que vem para anotar a prova ou o trabalho. Os feriados e o recesso já aparecem.
+- RID Parcial: ele diz se você entrou e, se não entrou, quantos lugares faltam. A fila aparece desenhada, e "Ver outra turma" mostra quais cabem no seu horário.
+- Documentos em um toque: o PDF abre no próprio app, com zoom. Nos três pontos, dá para compartilhar, guardar no aparelho, atualizar e excluir.
+- Plano até a formatura em um desenho só: arraste o capelo para mudar a data e ver como ficam os próximos períodos.
+- Gerador de Grade: as grades aparecem lado a lado, em miniatura, para comparar sem abrir uma por uma.
+- Pesquisa de Disciplinas: a busca aceita o nome, sem acento e em qualquer ordem, e cada turma diz quantas vagas sobram.
+- Aviso de vaga: numa turma lotada, ligue "Avisar se abrir vaga" e receba uma notificação quando alguém sair.
+- Aula atual: o Início mostra quanto falta para ela acabar e qual é a próxima do dia.
+- Aulas no calendário do celular: "Levar para o calendário" leva as aulas do período, com a sala e sem os feriados.
+- Sala da aula: quando o Aluno Online não informa a sala, você anota, e a turma confirma com um toque.
+- Mapa: agora é um só, com os prédios em pé e cada andar no lugar. "Como chegar" mostra um trecho por vez, do portão até a sala.
+- Outros campi: o app pergunta onde você estuda e mostra só o que existe lá. São Gonçalo ganha mapa e Agora no campus, e Zona Oeste e Nova Friburgo, o horário do bandejão.
+- Agora no campus: o bandejão e os elevadores vêm primeiro. Dá para pedir uma atualização, ser avisado quando algo mudar e marcar o seu tempo na fila.
+- Companhia agora cuida só da volta do campus: perto do fim da última aula da noite, toque em "Topo ir junto" no Início. É a novidade da 2.21.0, que não chegou às lojas.
+- Mural da turma: a lista mostra onde tem mensagem nova, com a última de cada turma.
+- Notificações: cada chave mostra um exemplo do aviso que ela liga.
+
+### Correções
+
+- Notas: a data anotada para a P1, a P2 ou a PF saía cortada ("22/…"). Com a letra do celular grande, as notas também não são mais cortadas.
+- Início: ao voltar para o app, a aula que acabou sai da tela na hora. Antes, podia ficar até um minuto a mais.
+- Agora no campus: o bandejão do Maracanã só aparece no Início nos dias em que você tem aula lá.
+
 ## 2.21.0 (2026-12-20)
 
 ### Novidades
