@@ -1,9 +1,7 @@
+import { MAX_SAVED_DOCUMENTS } from '@root/modules/documents/domain/documents';
 import type { SavedDocument } from '@root/modules/documents/domain/models';
 import { createVaultStorage, type SecureVault } from '../vault-storage';
-import {
-  createSavedDocumentsStore,
-  MAX_SAVED_DOCUMENTS,
-} from '../saved-documents';
+import { createSavedDocumentsStore } from '../saved-documents';
 import type { KeyValueStorage } from '../storage';
 
 function memoryVault(failing = false) {

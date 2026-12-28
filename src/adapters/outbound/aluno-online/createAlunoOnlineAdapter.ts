@@ -10,6 +10,7 @@ import type {
   DocumentsPort,
   DocumentRequestOptions,
 } from '@root/modules/documents/application/ports';
+import { documentType } from '@root/modules/documents/domain/documents';
 import type {
   StudentDocument,
   DocumentPdf,
@@ -51,6 +52,8 @@ import {
   parseDocumentCatalog,
   documentFormParams,
   parseDocumentPdfPath,
+  type DocumentAction,
+  type DocumentCatalog,
 } from './parsers/Documents';
 
 type Dependencies = {
@@ -585,89 +588,123 @@ export function createAlunoOnlineAdapter({
     return $;
   }
 
-  async function changeDocument(
-    operation: 'issue' | 'remove',
-    selected: Pick<StudentDocument, 'id' | 'revision'>,
-    options: DocumentRequestOptions = {},
-  ): Promise<DocumentPdf | void> {
+  type DocumentRequest = { identity: number; signal?: AbortSignal };
+  /** The catalog with the session that read it: its requisitions die with it. */
+  type ReadCatalog = DocumentCatalog & { session: Session };
+
+  /** One change at a time per account. */
+  async function changeDocument<T>(
+    id: string,
+    { signal }: DocumentRequestOptions = {},
+    change: (request: DocumentRequest) => Promise<T>,
+  ): Promise<T> {
     const identity = identityGeneration;
-    guard(identity, options.signal);
-    if (!/^\d+:\d+:[\w.-]+$/.test(selected.id))
-      throw new AppError('INVALID_INPUT');
+    guard(identity, signal);
+    if (!/^\d+:\d+:[\w.-]+$/.test(id)) throw new AppError('INVALID_INPUT');
     if (documentMutations.has(identity)) throw new AppError('CANCELLED');
     documentMutations.add(identity);
     try {
-      // Resolve every action from a fresh catalog: requisitions belong to the
-      // current session, and the user may have changed the document on the web.
-      const page = await fetchPage('documents', {}, options);
-      guard(identity, options.signal);
-      const catalog = parse(parseDocumentCatalog, page.$);
-      const entry = catalog.entries.find(
-        item => item.document.id === selected.id,
-      );
-      const action = entry?.[operation];
-      if (!entry && operation === 'remove')
-        throw new AppError('DOCUMENT_CHANGED');
-      if (!entry || !action) throw new AppError('DOCUMENT_UNAVAILABLE');
-      if (
-        operation === 'remove' &&
-        (!selected.revision || selected.revision !== entry.document.revision)
-      ) {
-        throw new AppError('DOCUMENT_CHANGED');
-      }
-      if (inFlightRefresh) await inFlightRefresh;
-      guard(identity, options.signal);
-      if (session !== page.session) throw new AppError('SESSION_CHANGED');
-      // Never automatically replay a POST: a lost response may already have
-      // changed the portal. Only catalog reads have session recovery/replay.
-      const response = await request(
-        identity,
-        '/requisicaoaluno/',
-        documentFormParams(action, catalog.token),
-        options.signal,
-        {
-          method: 'POST',
-          responseType: operation === 'issue' ? 'pdf' : 'text',
-        },
-      );
-      const $ = checkDocumentResponse(response, page.session);
-      if (operation === 'remove') {
-        const confirmed = await fetchPage('documents', {}, options);
-        guard(identity, options.signal);
-        const updated = parse(parseDocumentCatalog, confirmed.$);
-        if (
-          updated.entries.some(
-            item => item.document.revision === selected.revision,
-          )
-        ) {
-          throw new AppError('DOCUMENT_NOT_REMOVED');
-        }
-        return;
-      }
-      let pdf = response;
-      if (!pdf.pdfBase64) {
-        const path = parse(parseDocumentPdfPath, $);
-        // A concurrent academic request may have begun refreshing while the
-        // POST was in flight. Do not start a new cookie-bearing download after
-        // that refresh has already taken its snapshot of active requests.
-        if (inFlightRefresh) await inFlightRefresh;
-        guard(identity, options.signal);
-        if (session !== page.session) throw new AppError('SESSION_CHANGED');
-        pdf = await request(identity, path, undefined, options.signal, {
-          responseType: 'pdf',
-        });
-        checkDocumentResponse(pdf, page.session);
-      }
-      if (!pdf.pdfBase64) throw new AppError('PORTAL_LAYOUT_CHANGED');
-      guard(identity, options.signal);
-      return {
-        base64: pdf.pdfBase64,
-        filename: `documento-uerj-${action.option}-${action.subOption}.pdf`,
-        mimeType: 'application/pdf',
-      };
+      return await change({ identity, signal });
     } finally {
       documentMutations.delete(identity);
     }
+  }
+
+  async function readDocumentCatalog({
+    identity,
+    signal,
+  }: DocumentRequest): Promise<ReadCatalog> {
+    const page = await fetchPage('documents', {}, { signal });
+    guard(identity, signal);
+    return { ...parse(parseDocumentCatalog, page.$), session: page.session };
+  }
+
+  /**
+   * A concurrent academic request may be refreshing the session. Do not start
+   * a cookie-bearing request after that refresh has already taken its snapshot
+   * of active requests.
+   */
+  async function sameDocumentSession(
+    { identity, signal }: DocumentRequest,
+    { session: reader }: ReadCatalog,
+  ) {
+    if (inFlightRefresh) await inFlightRefresh;
+    guard(identity, signal);
+    if (session !== reader) throw new AppError('SESSION_CHANGED');
+  }
+
+  async function postDocument(
+    current: DocumentRequest,
+    catalog: ReadCatalog,
+    action: DocumentAction,
+    responseType: 'pdf' | 'text',
+  ) {
+    await sameDocumentSession(current, catalog);
+    // Never automatically replay a POST: a lost response may already have
+    // changed the portal. Only catalog reads have session recovery/replay.
+    const response = await request(
+      current.identity,
+      '/requisicaoaluno/',
+      documentFormParams(action, catalog.token),
+      current.signal,
+      { method: 'POST', responseType },
+    );
+    return { response, $: checkDocumentResponse(response, catalog.session) };
+  }
+
+  async function issueDocument(
+    current: DocumentRequest,
+    catalog: ReadCatalog,
+    action: DocumentAction,
+  ): Promise<DocumentPdf> {
+    const { response, $ } = await postDocument(current, catalog, action, 'pdf');
+    let pdf = response;
+    if (!pdf.pdfBase64) {
+      const path = parse(parseDocumentPdfPath, $);
+      await sameDocumentSession(current, catalog);
+      pdf = await request(current.identity, path, undefined, current.signal, {
+        responseType: 'pdf',
+      });
+      checkDocumentResponse(pdf, catalog.session);
+    }
+    if (!pdf.pdfBase64) throw new AppError('PORTAL_LAYOUT_CHANGED');
+    guard(current.identity, current.signal);
+    return {
+      base64: pdf.pdfBase64,
+      filename: `documento-uerj-${action.option}-${action.subOption}.pdf`,
+      mimeType: 'application/pdf',
+    };
+  }
+
+  /** The version the student saw, or nothing: it may have changed on the web. */
+  function selectedDocument(
+    catalog: ReadCatalog,
+    selected: Pick<StudentDocument, 'id' | 'revision'>,
+  ) {
+    const entry = catalog.entries.find(
+      item => item.document.id === selected.id,
+    );
+    if (!entry) throw new AppError('DOCUMENT_CHANGED');
+    if (!entry.remove) throw new AppError('DOCUMENT_UNAVAILABLE');
+    if (!selected.revision || selected.revision !== entry.document.revision)
+      throw new AppError('DOCUMENT_CHANGED');
+    return { ...entry, remove: entry.remove };
+  }
+
+  /** Deletes a version and reads the list again to confirm; returns that list. */
+  async function removeDocument(
+    current: DocumentRequest,
+    catalog: ReadCatalog,
+    selected: Pick<StudentDocument, 'id' | 'revision'>,
+  ): Promise<ReadCatalog> {
+    const { remove } = selectedDocument(catalog, selected);
+    await postDocument(current, catalog, remove, 'text');
+    const updated = await readDocumentCatalog(current);
+    if (
+      updated.entries.some(item => item.document.revision === selected.revision)
+    )
+      throw new AppError('DOCUMENT_NOT_REMOVED');
+    return updated;
   }
 
   const documents: DocumentsPort = {
@@ -677,16 +714,52 @@ export function createAlunoOnlineAdapter({
         $ => parseDocumentCatalog($).entries.map(entry => entry.document),
         options,
       ),
-    async issue(id, options) {
-      return (await changeDocument(
-        'issue',
-        { id, revision: null },
-        options,
-      )) as DocumentPdf;
-    },
-    async remove(document, options) {
-      await changeDocument('remove', document, options);
-    },
+    // Resolve every action from a fresh catalog: requisitions belong to the
+    // current session, and the user may have changed the document on the web.
+    issue: (id, options) =>
+      changeDocument(id, options, async current => {
+        const catalog = await readDocumentCatalog(current);
+        const action = catalog.entries.find(
+          item => item.document.id === id,
+        )?.issue;
+        if (!action) throw new AppError('DOCUMENT_UNAVAILABLE');
+        return issueDocument(current, catalog, action);
+      }),
+    remove: (document, options) =>
+      changeDocument(document.id, options, async current => {
+        await removeDocument(
+          current,
+          await readDocumentCatalog(current),
+          document,
+        );
+      }),
+    renew: (document, options) =>
+      changeDocument(document.id, options, async current => {
+        const catalog = await readDocumentCatalog(current);
+        const type = documentType(document.id);
+        const versions = catalog.entries.filter(
+          item => documentType(item.document.id) === type,
+        );
+        // Another version of the same type, or one the portal does not issue
+        // now, would leave the student without a new document.
+        const { issue } = selectedDocument(catalog, document);
+        if (!issue || versions.length > 1)
+          throw new AppError('DOCUMENT_UNAVAILABLE');
+        const updated = await removeDocument(current, catalog, document);
+        // The old document is gone: from here on, every failure says so.
+        const action = updated.entries.find(
+          item => documentType(item.document.id) === type,
+        )?.issue;
+        if (!action) throw new AppError('DOCUMENT_NOT_REISSUED');
+        try {
+          return await issueDocument(current, updated, action);
+        } catch (error) {
+          guard(current.identity, current.signal);
+          throw error instanceof AppError && error.code === 'CANCELLED'
+            ? error
+            : new AppError('DOCUMENT_NOT_REISSUED');
+        }
+      }),
   };
 
   return {

@@ -82,6 +82,24 @@ describe('demo documents', () => {
     });
   });
 
+  it('hands over the same document until the student swaps it', async () => {
+    const port = documents();
+    const issued = (await port.list()).find(item => item.hasExistingDocument)!;
+    const first = await port.issue(issued.id);
+    // abrir não emite outro: a data é a de quando ele saiu
+    expect(decode(first.base64)).toContain('Gerado em 07/12/2026');
+    expect(await port.list()).toContainEqual(issued);
+
+    const renewed = await port.renew(issued);
+    expect(decode(renewed.base64)).toContain('Gerado em 25/12/2026');
+    const now = (await port.list()).find(item => item.title === issued.title)!;
+    expect(now.id).not.toBe(issued.id);
+    expect(now.validUntil).toBe('24/01/2027');
+    await expect(port.renew(issued)).rejects.toMatchObject({
+      code: 'DOCUMENT_CHANGED',
+    });
+  });
+
   it('removes only the revision the student saw', async () => {
     const port = documents();
     const issued = (await port.list()).find(item => item.hasExistingDocument)!;

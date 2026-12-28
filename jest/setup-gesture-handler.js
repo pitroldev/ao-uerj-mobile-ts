@@ -10,6 +10,7 @@ jest.mock('react-native-gesture-handler', () => {
       'enabled',
       'activeOffsetX',
       'failOffsetY',
+      'numberOfTaps',
     ]) {
       gesture[setting] = () => gesture;
     }
@@ -18,6 +19,7 @@ jest.mock('react-native-gesture-handler', () => {
       'onStart',
       'onChange',
       'onUpdate',
+      'onEnd',
       'onFinalize',
     ]) {
       gesture[method] = callback => {
@@ -31,6 +33,7 @@ jest.mock('react-native-gesture-handler', () => {
     Gesture: {
       Pan: () => createGesture('Pan'),
       Pinch: () => createGesture('Pinch'),
+      Tap: () => createGesture('Tap'),
       Simultaneous: (...gestures) => ({ type: 'Simultaneous', gestures }),
     },
     GestureDetector: ({ gesture, children }) =>

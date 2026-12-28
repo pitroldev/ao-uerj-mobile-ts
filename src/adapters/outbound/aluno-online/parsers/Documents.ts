@@ -2,7 +2,7 @@ import type { StudentDocument } from '@root/modules/documents/domain/models';
 import { AppError } from '@root/shared/errors/AppError';
 import type { CheerioAPI } from '../html';
 
-type DocumentAction = {
+export type DocumentAction = {
   requisition: string;
   identification: string;
   option: string;

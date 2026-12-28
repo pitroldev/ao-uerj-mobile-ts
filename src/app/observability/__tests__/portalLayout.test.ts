@@ -35,6 +35,7 @@ function setup() {
     list: jest.fn().mockResolvedValue([]),
     issue: jest.fn(),
     remove: jest.fn().mockResolvedValue(undefined),
+    renew: jest.fn(),
   };
   const diagnostics = { snapshot: jest.fn() };
   const report = jest.fn();
@@ -74,16 +75,19 @@ it('reports document layout failures by operation without including document dat
   documents.list.mockRejectedValue(changed);
   documents.issue.mockRejectedValue(changed);
   documents.remove.mockRejectedValue(changed);
+  documents.renew.mockRejectedValue(changed);
   const selected = { id: 'matricula', revision: 'sensitive-revision' };
   await expect(ports.documents.list()).rejects.toBe(changed);
   await expect(ports.documents.list()).rejects.toBe(changed);
   await expect(ports.documents.issue(selected.id)).rejects.toBe(changed);
   await expect(ports.documents.remove(selected)).rejects.toBe(changed);
+  await expect(ports.documents.renew(selected)).rejects.toBe(changed);
   expect(documents.remove).toHaveBeenCalledWith(selected);
   expect(report.mock.calls).toEqual([
     [changed, 'documents-list'],
     [changed, 'documents-issue'],
     [changed, 'documents-remove'],
+    [changed, 'documents-renew'],
   ]);
 });
 

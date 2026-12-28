@@ -21,7 +21,7 @@ tags:
           commands:
             - tapOn: Fechar documento
       - extendedWaitUntil:
-          visible: Documentos disponíveis|Nenhum documento disponível
+          visible: .*(Toque para emitir|Válido até|Vence|Já emitido|Indisponível no momento).*|Nenhum documento disponível
           timeout: 60000
 - runFlow:
     when:

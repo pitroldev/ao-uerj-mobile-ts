@@ -4,6 +4,7 @@ import {
   layout,
   motion,
   radii,
+  reader,
   sizes,
   spacing,
   typeScale,
@@ -143,6 +144,7 @@ export const lightTheme: AppTheme = {
   borders,
   sizes,
   motion,
+  reader,
   shadows: {
     panel: {
       shadowColor: colors.shadow,

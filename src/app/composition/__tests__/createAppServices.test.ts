@@ -32,6 +32,9 @@ jest.mock('@root/adapters/outbound/native/NativeScheduleSharing', () => ({
 jest.mock('@root/adapters/outbound/native/NativeDocumentSharing', () => ({
   NativeDocumentSharing: jest.fn(),
 }));
+jest.mock('@root/adapters/outbound/native/NativeDocumentPages', () => ({
+  createNativeDocumentPages: jest.fn(() => null),
+}));
 jest.mock('@root/adapters/outbound/native/NativeAppearance', () => ({
   nativeAppearance: { apply: jest.fn() },
 }));
@@ -118,6 +121,7 @@ function setup(initial: SavedAccount | null = null) {
       list: jest.fn(async () => []),
       issue: jest.fn(),
       remove: jest.fn(),
+      renew: jest.fn(),
     },
     diagnostics: { fetch: jest.fn(), snapshot: jest.fn() },
   } satisfies ReturnType<typeof createAlunoOnlineAdapter>;

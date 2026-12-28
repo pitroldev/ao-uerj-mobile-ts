@@ -105,6 +105,7 @@
         "AppAttest": "AppAttestModule",
         "AppNotifications": "AppNotificationsModule",
         "ClassCalendar": "ClassCalendarModule",
+        "DocumentPages": "DocumentPagesModule",
         "HomeWidget": "HomeWidgetModule",
         "SecureVault": "SecureVaultModule"
       }

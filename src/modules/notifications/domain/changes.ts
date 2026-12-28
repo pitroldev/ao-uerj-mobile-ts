@@ -5,6 +5,7 @@ import type {
   PartialRID,
 } from '@root/modules/academics/domain/models';
 import { passesByGrade } from '@root/modules/academics/domain/rules/finalExam';
+import { daysUntilValidity } from '@root/modules/documents/domain/documents';
 import type { StudentDocument } from '@root/modules/documents/domain/models';
 
 /**
@@ -275,27 +276,6 @@ export function hasNewAcceptance(
   return changes.some(
     change => change.accepted && change.previous?.accepted !== true,
   );
-}
-
-const DAY = 24 * 60 * 60 * 1000;
-
-/** Dias de calendário de hoje até a validade "dd/mm/aaaa" (0 = vence hoje). */
-export function daysUntilValidity(
-  validUntil: string | null,
-  now: number,
-): number | null {
-  const match = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(validUntil ?? '');
-  if (!match) return null;
-  const [, day, month, year] = match.map(Number);
-  const end = new Date(year, month - 1, day);
-  if (end.getDate() !== day || end.getMonth() !== month - 1) return null;
-  const today = new Date(now);
-  const start = new Date(
-    today.getFullYear(),
-    today.getMonth(),
-    today.getDate(),
-  );
-  return Math.round((end.getTime() - start.getTime()) / DAY);
 }
 
 export type ExpiringDocument = { document: StudentDocument; daysLeft: number };

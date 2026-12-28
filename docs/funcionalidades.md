@@ -44,8 +44,8 @@ Quando o AO não informa o semestre, a interface usa "Período atual". O períod
 - **Avisar quando voltar:** no aviso da queda, o aluno pede um aviso. Fora do app, uma tarefa do WorkManager testa o portal a cada 15 minutos, com rede e fora das 22h às 7h, avisa uma vez no canal "Aluno Online de volta" e para. O pedido vence em 3 dias e sai no logout.
   - No iPhone, quem vigia é o servidor, que já testa o portal: o pedido vai com o token de push, e o aviso "O Aluno Online voltou" chega por push no primeiro teste em que o portal responde (das 22h às 7h, espera as 7h). Sem o servidor ou sem o token, a mesma tarefa roda quando o iOS deixar, no mínimo 15 minutos depois do pedido ou da rodada anterior (ver [iOS](ios.md#push-do-servidor)), e o aviso de confirmação diz que pode demorar.
 - **Busca antecipada:** com a conta logada, internet, o portal no ar e o app na tela, grade, histórico, currículo e Síntese vencidos são renovados, uma página por vez, no máximo a cada 30 minutos por conta. Notas e RID ficam de fora, porque a verificação de avisos compara com o que o aluno já viu.
-- **Ações que dependem do portal:** emitir e excluir documentos e "Ler os pré-requisitos de novo" ficam desativados sem internet ou com o portal fora do ar.
-- **Documentos guardados:** na folha do PDF, "Guardar no aparelho" mantém o documento cifrado no cofre. A seção "Guardados no aparelho" abre e compartilha o PDF sem internet e sem o portal.
+- **Ações que dependem do portal:** emitir, atualizar e excluir documentos e "Ler os pré-requisitos de novo" ficam desativados sem internet ou com o portal fora do ar.
+- **Documentos guardados:** nos três pontos de um documento, "Guardar no aparelho" deixa o PDF cifrado no cofre. Ele abre com um toque e vai para outros apps sem internet e sem o portal. Quando a lista do portal não está no celular, ou não tem mais aquela versão, ele aparece em "Guardados no aparelho".
 
 ## Notas, PF e faltas
 

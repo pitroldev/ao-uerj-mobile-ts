@@ -1,9 +1,7 @@
 import type { SavedDocumentsPort } from '@root/modules/documents/application/ports';
+import { MAX_SAVED_DOCUMENTS } from '@root/modules/documents/domain/documents';
 import type { SavedDocument } from '@root/modules/documents/domain/models';
 import type { SecureVault } from './vault-storage';
-
-/** Os mais recentes ficam; o mais antigo sai quando passa disso. */
-export const MAX_SAVED_DOCUMENTS = 5;
 
 const itemName = (scope: string) => `documents:${scope}`;
 

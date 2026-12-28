@@ -83,6 +83,10 @@ export function reportPortalLayoutChanges<T extends PortalPorts>(
       'documents-remove',
       ports.documents.remove.bind(ports.documents),
     ),
+    renew: watch(
+      'documents-renew',
+      ports.documents.renew.bind(ports.documents),
+    ),
   };
   return { ...ports, authentication, records, documents };
 }

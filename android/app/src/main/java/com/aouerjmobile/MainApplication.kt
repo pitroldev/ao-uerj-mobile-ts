@@ -3,6 +3,7 @@ package com.aouerjmobile
 import android.app.Application
 import android.content.res.Configuration
 import com.aouerjmobile.calendar.ClassCalendarPackage
+import com.aouerjmobile.documents.DocumentPagesPackage
 import com.aouerjmobile.notifications.AppNotificationsPackage
 import com.aouerjmobile.trust.DeviceTrustPackage
 import com.aouerjmobile.updates.InAppUpdatesPackage
@@ -34,6 +35,7 @@ class MainApplication : Application(), ReactApplication {
           add(HomeWidgetPackage())
           add(ClassCalendarPackage())
           add(SecureVaultPackage())
+          add(DocumentPagesPackage())
           add(DeviceTrustPackage())
         },
       // No debug, o Metro do React Native CLI (pnpm start) serve o index.js; o padrão do Expo é

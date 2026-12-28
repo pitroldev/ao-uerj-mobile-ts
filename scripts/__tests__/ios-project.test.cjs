@@ -130,6 +130,16 @@ test('App Attest has its entitlement and DeviceCheck linked into the app', () =>
   assert.match(frameworks, /DeviceCheck\.framework in Frameworks/);
 });
 
+test('the document reader links PDFKit', () => {
+  const project = read('ios/AOUerjMobile.xcodeproj/project.pbxproj');
+  const frameworks = appPhase(
+    project,
+    '13B07F8C1A680F5B00A75B9A',
+    'Frameworks',
+  );
+  assert.match(frameworks, /PDFKit\.framework in Frameworks/);
+});
+
 test('the classes in the calendar link EventKit and declare both calendar purpose strings', () => {
   const project = read('ios/AOUerjMobile.xcodeproj/project.pbxproj');
   const frameworks = appPhase(

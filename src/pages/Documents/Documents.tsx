@@ -1,190 +1,155 @@
 import React, { useState } from 'react';
 import { useIsFocused } from '@react-navigation/native';
-import styled from 'styled-components/native';
 
-import {
-  BottomSheet,
-  Button,
-  EmptyState,
-  List,
-  ListRow,
-  Notice,
-  Section,
-  SkeletonList,
-  Text,
-} from '@components/ui';
-import { ScreenPanel } from '@templates/ScreenPanel';
-import { errorMessage } from '@root/shared/errors/AppError';
+import { EmptyState, List, Section, SkeletonList } from '@components/ui';
+import { useNow } from '@features/AttendedClassesSchedule/useNow';
+import { useSheetRequest } from '@hooks/useSheetRequest';
+import { useIdentity } from '@root/app/providers/AppServicesProvider';
 import { QueryNotice } from '@root/modules/academics/presentation/QueryNotice';
 import { useOnlineStatus } from '@root/modules/academics/presentation/useOnlineStatus';
-import { useDocuments } from '@root/modules/documents/presentation/useDocuments';
-import { useSavedDocuments } from '@root/modules/documents/presentation/useSavedDocuments';
-import type {
-  SavedDocument,
-  StudentDocument,
-} from '@root/modules/documents/domain/models';
 import { usePortalStatus } from '@root/modules/connectivity/presentation/PortalStatusContext';
-import { usePositiveMoment } from '@root/modules/delivery/presentation/DeliveryProvider';
-import { snackbar } from '@components/ui/Snackbar';
+import { useDelayedMoment } from '@root/modules/delivery/presentation/positiveMoments';
+import {
+  documentType,
+  pairSaved,
+  type ListedDocument,
+} from '@root/modules/documents/domain/documents';
+import type {
+  DocumentPdf,
+  SavedDocument,
+} from '@root/modules/documents/domain/models';
+import { errorMessage } from '@root/shared/errors/AppError';
+import { ScreenPanel } from '@templates/ScreenPanel';
 
-const Intro = styled(Text)`
-  margin-bottom: ${({ theme }) => theme.spacing.xl}px;
-`;
-const Actions = styled.View`
-  align-items: stretch;
-  gap: ${({ theme }) => theme.spacing.xs}px;
-  margin-top: ${({ theme }) => theme.spacing.sm}px;
-`;
-const SheetBody = styled.View`
-  gap: ${({ theme }) => theme.spacing.lg}px;
-`;
-const StateNotice = styled(Notice)`
-  margin-bottom: ${({ theme }) => theme.spacing.xl}px;
-`;
-const SavedIntro = styled(Text)`
-  margin-bottom: ${({ theme }) => theme.spacing.sm}px;
-`;
+import { DocumentRow } from './DocumentRow';
+import { COPY_OPTIONS, documentOptions } from './documentOptions';
+import { copyStatus, documentStatus, workingText } from './documentText';
+import { OptionsSheet, type DocumentCommand } from './OptionsSheet';
+import { DocumentReader } from './reader/DocumentReader';
+import { RemovalSheet } from './RemovalSheet';
+import { useDocumentActions } from './useDocumentActions';
 
-function documentStatus(document: StudentDocument) {
-  if (document.validUntil) return `Válido até ${document.validUntil}`;
-  return document.hasExistingDocument
-    ? 'Documento emitido'
-    : 'Ainda não emitido';
-}
+/** O PDF emitido é um momento bom: conta depois que o leitor sai da frente. */
+const MOMENT_DELAY = 600;
 
-function savedStatus(document: SavedDocument) {
-  const savedOn = new Date(document.savedAt).toLocaleDateString('pt-BR');
-  return document.validUntil
-    ? `Guardado em ${savedOn} · válido até ${document.validUntil}`
-    : `Guardado em ${savedOn}`;
-}
-
-/**
- * PDFs guardados no aparelho: abrem e são compartilhados sem internet e sem
- * o portal (cifrados; saem no logout).
- */
-function SavedDocuments({
-  saved,
-}: {
-  saved: ReturnType<typeof useSavedDocuments>;
-}) {
-  if (!saved.documents.length) return null;
-  return (
-    <Section first title="Guardados no aparelho">
-      <SavedIntro variant="meta" tone="muted">
-        Disponíveis mesmo sem internet ou com o Aluno Online fora do ar.
-      </SavedIntro>
-      <List>
-        {saved.documents.map(document => (
-          <ListRow
-            key={document.id}
-            title={document.title}
-            leadingIcon="description"
-            leadingAlign="start"
-            meta={savedStatus(document)}
-          >
-            <Actions>
-              <Button
-                label="Compartilhar PDF"
-                accessibilityLabel={`Compartilhar PDF guardado: ${document.title}`}
-                icon="share"
-                variant="outline"
-                onPress={() => {
-                  void saved.share(document).catch(() => {
-                    snackbar.error('Não foi possível abrir o PDF.');
-                  });
-                }}
-              />
-              <Button
-                label="Apagar do aparelho"
-                accessibilityLabel={`Apagar do aparelho: ${document.title}`}
-                variant="text"
-                onPress={() => {
-                  void saved.remove(document.id).then(
-                    () => snackbar.success('PDF apagado do aparelho.'),
-                    () => snackbar.error('Não foi possível apagar o PDF.'),
-                  );
-                }}
-              />
-            </Actions>
-          </ListRow>
-        ))}
-      </List>
-    </Section>
-  );
-}
+/** De quem são os três pontos: um documento do portal, ou só uma cópia. */
+type Choice = { item: ListedDocument } | { copy: SavedDocument };
+type Reading = {
+  title: string;
+  pdf: DocumentPdf;
+  /** Veio do portal agora. */
+  fresh: boolean;
+};
 
 export function DocumentsPage() {
   const focused = useIsFocused();
+  const { account } = useIdentity();
   // Drawer routes stay mounted when another screen opens. Unmount the private
   // document state on blur so pending PDFs cannot open a native modal there.
-  return focused ? <DocumentsScreen /> : null;
+  // Another account starts over: nothing of the previous one stays open.
+  return focused ? (
+    <DocumentsScreen key={`${account?.scope}:${account?.period}`} />
+  ) : null;
 }
 
 function DocumentsScreen() {
-  const {
-    query,
-    owner,
-    operation,
-    result,
-    error,
-    issue,
-    remove,
-    share,
-    clearResult,
-    clearError,
-  } = useDocuments();
+  const actions = useDocumentActions();
+  const { query, operation, saved, readyPdf } = actions;
   const online = useOnlineStatus();
   const portal = usePortalStatus();
-  const saved = useSavedDocuments();
+  const now = useNow().getTime();
+  const goodMoment = useDelayedMoment(MOMENT_DELAY);
+  const options = useSheetRequest<Choice>();
+  const removal = useSheetRequest<ListedDocument>();
+  const [reading, setReading] = useState<Reading | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+
   // emitir e excluir dependem do portal: sem internet ou com ele fora, não
   const reachable = online && !portal.down;
-  // o PDF emitido é um momento bom: conta quando o aluno fecha a folha,
-  // depois de usar o PDF, e não por cima dela
-  const positiveMoment = usePositiveMoment();
-  const [issued, setIssued] = useState(false);
-  const [deletion, setDeletion] = useState<{
-    owner: string;
-    document: StudentDocument;
-  } | null>(null);
-  const selected = deletion?.owner === owner ? deletion.document : null;
   const busy = operation !== null;
-  const retry = () => {
-    void query.refetch();
-  };
-  const closeDeletion = () => {
-    if (busy) return;
-    setDeletion(null);
-    clearError();
-  };
-  const confirmDeletion = () => {
-    if (!selected) return;
-    void remove(selected).then(deleted => {
-      if (deleted) setDeletion(null);
+  const { listed, copies } = pairSaved(query.data, saved.documents);
+
+  /** O documento como está na lista agora; o que saiu dela, como estava. */
+  const current = (item: ListedDocument) =>
+    listed.find(({ document }) => document.id === item.document.id) ?? item;
+  const optionsOf = (item: ListedDocument) =>
+    documentOptions(item, {
+      ready: readyPdf(item) !== null,
+      reachable,
+      canKeep: saved.supported,
+      now,
     });
+
+  const refresh = async () => {
+    if (busy) return;
+    setRefreshing(true);
+    await query.refetch();
+    setRefreshing(false);
+  };
+  const retry = () => {
+    void refresh();
   };
 
+  const open = async (item: ListedDocument) => {
+    const fresh = readyPdf(item) === null;
+    const pdf = await actions.obtain(item, 'open');
+    if (!pdf) return;
+    const { title } = item.document;
+    // enquanto este vinha, o aluno pode ter aberto outro
+    setReading(last => last ?? { title, pdf, fresh });
+  };
+  const share = async (item: ListedDocument) => {
+    const pdf = await actions.obtain(item, 'share');
+    if (pdf) await actions.send(pdf);
+  };
+
+  const choice = options.request;
+  const chosen = choice && 'item' in choice ? current(choice.item) : null;
+  const copy = choice && 'copy' in choice ? choice.copy : null;
+  const command = (option: DocumentCommand) => {
+    if (copy) {
+      if (option === 'share') void actions.send(copy.pdf);
+      else void actions.forget(copy);
+    } else if (chosen) {
+      if (option === 'share') void share(chosen);
+      else if (option === 'renew') void actions.swap(chosen);
+      else removal.open(chosen);
+    }
+  };
+  const doomed = removal.request && current(removal.request);
+
+  const copiesSection =
+    copies.length > 0 ? (
+      <Section first={listed.length === 0} title="Guardados no aparelho">
+        <List>
+          {copies.map(kept => (
+            <DocumentRow
+              key={kept.id}
+              title={kept.title}
+              status={copyStatus(kept, now)}
+              written
+              onOpen={() =>
+                setReading({ title: kept.title, pdf: kept.pdf, fresh: false })
+              }
+              onOptions={() => options.open({ copy: kept })}
+            />
+          ))}
+        </List>
+      </Section>
+    ) : null;
+
   return (
-    <ScreenPanel
-      onRefresh={busy ? undefined : retry}
-      refreshing={query.isRefetching}
-    >
-      <Intro variant="body" tone="muted">
-        Emita documentos oficiais do Aluno Online e compartilhe o PDF com o app
-        de sua escolha.
-      </Intro>
+    <ScreenPanel onRefresh={retry} refreshing={refreshing}>
       <QueryNotice
         dataUpdatedAt={query.dataUpdatedAt}
         isPaused={query.isPaused}
-        isFetching={query.isFetching}
+        // a lista é lida de novo depois de cada ação, e a linha já conta
+        isFetching={false}
         error={query.error}
         hasData={query.data !== undefined}
         retry={retry}
       />
-      <SavedDocuments saved={saved} />
-      {error && !selected && !result ? (
-        <StateNotice tone="bad" text={errorMessage(error)} />
-      ) : null}
+      {listed.length === 0 ? copiesSection : null}
       {query.isPending && !query.isPaused ? (
         <SkeletonList count={4} accessibilityLabel="Carregando documentos…" />
       ) : query.error && !query.data ? (
@@ -205,175 +170,83 @@ function DocumentsScreen() {
           title="Nenhum documento disponível"
           text="O Aluno Online não disponibilizou documentos para sua conta."
         />
-      ) : query.data ? (
-        <Section
-          first={saved.documents.length === 0}
-          title="Documentos disponíveis"
-        >
-          <List>
-            {query.data.map(document => (
-              <ListRow
-                key={document.id}
+      ) : (
+        <List>
+          {listed.map(item => {
+            const { document } = item;
+            const ready = readyPdf(item) !== null;
+            const issuedNow = actions.holding(document)?.issuedNow ?? false;
+            const working = operation?.id === document.id;
+            const offered = ready || (reachable && document.canIssue);
+            return (
+              <DocumentRow
+                // a versão nova fica na linha da que ela trocou
+                key={item.only ? documentType(document.id) : document.id}
                 title={document.title}
-                leadingIcon="description"
-                leadingAlign="start"
-                meta={documentStatus(document)}
-              >
-                {!document.canIssue && !document.canDelete ? (
-                  <Text variant="meta" tone="muted">
-                    Indisponível para emissão no momento.
-                  </Text>
-                ) : null}
-                <Actions>
-                  {document.canIssue ? (
-                    <Button
-                      label={
-                        document.hasExistingDocument
-                          ? 'Obter PDF'
-                          : 'Emitir PDF'
-                      }
-                      accessibilityLabel={`${document.hasExistingDocument ? 'Obter PDF' : 'Emitir PDF'}: ${document.title}`}
-                      icon="download"
-                      variant="outline"
-                      loading={
-                        operation?.kind === 'issue' &&
-                        operation.id === document.id
-                      }
-                      loadingLabel="Preparando PDF…"
-                      disabled={busy || !reachable}
-                      onPress={() => {
-                        void issue(document).then(done => {
-                          if (done) setIssued(true);
-                        });
-                      }}
-                    />
-                  ) : null}
-                  {document.canDelete ? (
-                    <Button
-                      label="Excluir documento"
-                      accessibilityLabel={`Excluir documento: ${document.title}`}
-                      variant="text"
-                      disabled={busy || !reachable}
-                      onPress={() => {
-                        clearError();
-                        setDeletion({ owner, document });
-                      }}
-                    />
-                  ) : null}
-                </Actions>
-              </ListRow>
-            ))}
-          </List>
-        </Section>
-      ) : null}
-      {query.data && query.data.length > 0 ? (
-        <Section title="Precisa atualizar os dados?">
-          <Text variant="body" tone="muted">
-            O portal entrega uma nova cópia do documento já emitido enquanto ele
-            estiver válido. Para gerar um documento com dados atualizados,
-            exclua o documento vigente e emita outro. Ao emitir uma nova via, o
-            portal exclui automaticamente as vias vencidas do mesmo tipo.
-          </Text>
-        </Section>
-      ) : null}
-      <BottomSheet
-        visible={result !== null}
-        onClose={clearResult}
-        onClosed={() => {
-          if (!issued) return;
-          setIssued(false);
-          positiveMoment();
+                status={documentStatus(document, {
+                  ready,
+                  saved: item.saved !== null,
+                  issuedNow,
+                  reachable,
+                  now,
+                })}
+                written={document.hasExistingDocument || issuedNow}
+                offered={offered}
+                working={working ? workingText(operation.kind, document) : null}
+                disabled={!offered || working || (busy && !ready)}
+                onOpen={() => {
+                  void open(item);
+                }}
+                onOptions={
+                  optionsOf(item).length > 0
+                    ? () => options.open({ item })
+                    : undefined
+                }
+              />
+            );
+          })}
+        </List>
+      )}
+      {listed.length > 0 ? copiesSection : null}
+      <OptionsSheet
+        visible={options.visible}
+        onClose={options.close}
+        title={chosen?.document.title ?? copy?.title ?? ''}
+        options={chosen ? optionsOf(chosen) : COPY_OPTIONS}
+        kept={Boolean(chosen?.saved)}
+        keeping={actions.keeping}
+        waiting={busy}
+        ready={!chosen || readyPdf(chosen) !== null}
+        onKeep={() => {
+          if (chosen?.saved) void actions.forget(chosen.saved);
+          else if (chosen) void actions.keep(chosen);
         }}
-        title="PDF pronto"
-        closeLabel="Fechar documento"
-        swipeToClose={!busy}
-        footer={
-          <Button
-            label="Compartilhar PDF"
-            icon="share"
-            loading={operation?.kind === 'share'}
-            loadingLabel="Abrindo…"
-            disabled={busy}
-            onPress={() => {
-              void share();
-            }}
-          />
-        }
-      >
-        {result ? (
-          <SheetBody>
-            <Text variant="headline">{result.document.title}</Text>
-            <Text variant="body" tone="muted">
-              Escolha um app para abrir, enviar ou salvar seu PDF. Se fechar a
-              lista de apps, você pode tentar novamente sem emitir outro
-              documento.
-            </Text>
-            {saved.supported ? (
-              saved.isSaved(result.document.id) ? (
-                <Text variant="meta" tone="muted">
-                  Guardado no aparelho: abre mesmo sem internet ou com o Aluno
-                  Online fora do ar, até você apagar ou sair da conta.
-                </Text>
-              ) : (
-                <Button
-                  label="Guardar no aparelho"
-                  accessibilityLabel={`Guardar no aparelho para usar sem internet: ${result.document.title}`}
-                  icon="download"
-                  variant="outline"
-                  disabled={busy}
-                  onPress={() => {
-                    void saved.save(result.document, result.pdf).then(
-                      () =>
-                        snackbar.success(
-                          'PDF guardado no aparelho.',
-                          'Disponível mesmo sem internet.',
-                        ),
-                      () => snackbar.error('Não foi possível guardar o PDF.'),
-                    );
-                  }}
-                />
-              )
-            ) : null}
-            {error ? <Notice tone="bad" text={errorMessage(error)} /> : null}
-          </SheetBody>
-        ) : null}
-      </BottomSheet>
-      <BottomSheet
-        visible={selected !== null}
-        onClose={closeDeletion}
-        title="Excluir documento?"
-        closeLabel="Cancelar exclusão"
-        swipeToClose={!busy}
-        footer={
-          <>
-            <Button
-              label="Cancelar"
-              variant="outline"
-              disabled={busy}
-              onPress={closeDeletion}
-            />
-            <Button
-              label="Excluir"
-              accessibilityLabel="Confirmar exclusão do documento"
-              loading={operation?.kind === 'remove'}
-              loadingLabel="Excluindo…"
-              disabled={busy || !reachable}
-              onPress={confirmDeletion}
-            />
-          </>
-        }
-      >
-        {selected ? (
-          <SheetBody>
-            <Text variant="headline">{selected.title}</Text>
-            <Notice
-              tone="warn"
-              text="Esta ação exclui o documento vigente no Aluno Online e não pode ser desfeita. Depois da exclusão, você precisará emitir um novo PDF."
-            />
-            {error ? <Notice tone="bad" text={errorMessage(error)} /> : null}
-          </SheetBody>
-        ) : null}
-      </BottomSheet>
+        onCommand={command}
+      />
+      <RemovalSheet
+        visible={removal.visible}
+        onClose={removal.close}
+        title={doomed?.document.title ?? ''}
+        kept={Boolean(doomed?.saved)}
+        removing={operation?.kind === 'remove'}
+        disabled={busy || !reachable}
+        onConfirm={() => {
+          if (doomed)
+            void actions.erase(doomed).then(erased => {
+              if (erased) removal.close();
+            });
+        }}
+      />
+      <DocumentReader
+        open={reading}
+        onClose={() => {
+          setReading(null);
+          if (reading?.fresh) goodMoment();
+        }}
+        onShare={pdf => {
+          void actions.send(pdf);
+        }}
+      />
     </ScreenPanel>
   );
 }

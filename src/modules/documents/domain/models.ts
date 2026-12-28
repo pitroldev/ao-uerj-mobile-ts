@@ -16,6 +16,9 @@ export type DocumentPdf = {
   mimeType: 'application/pdf';
 };
 
+/** O tamanho de uma página do PDF, em pontos. */
+export type PageSize = { width: number; height: number };
+
 /**
  * PDF que o aluno pediu para guardar no aparelho: abre e compartilha sem
  * internet e sem o portal (a declaração de matrícula numa queda, por

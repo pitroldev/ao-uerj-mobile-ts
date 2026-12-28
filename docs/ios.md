@@ -102,7 +102,7 @@ Brasil e com lançamento automático após aprovação.
 
 ## Módulos nativos
 
-As specs de `src/specs` com implementação no iPhone ficam em `ios/AOUerjMobile/Native/*.mm`, registradas pelo `codegenConfig.ios.modulesProvider` do `package.json`. São 5 das 7: `DeviceTrust` (Play Integrity) e `InAppUpdates` (Play) só existem no Android.
+As specs de `src/specs` com implementação no iPhone ficam em `ios/AOUerjMobile/Native/*.mm`, registradas pelo `codegenConfig.ios.modulesProvider` do `package.json`. São 6 das 8: `DeviceTrust` (Play Integrity) e `InAppUpdates` (Play) só existem no Android.
 
 - **`SecureVault`:** o cofre cifrado, com ECIES (P-256 no Keychain, só deste aparelho) e arquivos em Application Support fora do backup. Dá o cache de 180 dias e "Guardar no aparelho" nos documentos.
 - **`AppNotifications`:** permissão e lembretes no `UNUserNotificationCenter`, como avisos de data única até a validade do plano.
@@ -113,6 +113,7 @@ As specs de `src/specs` com implementação no iPhone ficam em `ios/AOUerjMobile
 - **`ClassCalendar`:** as aulas no calendário do iPhone (ver [Funcionalidades](funcionalidades.md#aulas-no-calendário-do-celular)), com o EventKit. O `EventKit.framework` é ligado à mão no alvo.
   - Pede o acesso total. Com o "só adicionar" (`requestWriteOnlyAccessToEvents`), o app não alcança nem os eventos que criou, e uma troca de sala ficaria errada. O iOS 17 em diante lê a `NSCalendarsFullAccessUsageDescription`, e o 16, a `NSCalendarsUsageDescription`; sem a chave certa, o pedido fecha o app.
   - Só busca eventos no calendário "Aulas da UERJ" e só mexe nos que têm o endereço do app (`aouerj://open?target=home&aula=…`). Tocar no endereço abre o Início.
+- **`DocumentPages`:** as páginas de um PDF como imagens, para o leitor dos [documentos](emissao-de-documentos.md#o-leitor), com o PDFKit. O PDF é lido da memória, sem passar pelo armazenamento. O `PDFKit.framework` é ligado à mão no alvo.
 - **`AppAttest`:** a sessão de aluno (ver [Arquitetura](arquitetura.md#sessão-de-aluno)), com o App Attest do DeviceCheck no lugar da Play Integrity, mais o SHA-2 do CommonCrypto e o `SecRandomCopyBytes`. O `DeviceCheck.framework` é ligado à mão no alvo, e o entitlement `com.apple.developer.devicecheck.appattest-environment` é `production`. No simulador, o App Attest não existe e o app não entra como aluno.
 
 ## Widgets, atalhos e App Intents

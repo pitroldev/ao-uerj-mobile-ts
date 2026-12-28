@@ -403,6 +403,83 @@ it('confirms removal of one revision while preserving another revision of the sa
   });
 });
 
+const SELECTED = {
+  id: '8:0:synthetic-document',
+  revision: 'synthetic-document',
+};
+
+it('swaps a document for one issued now, deleting the old one first', async () => {
+  const app = setup();
+  await expect(app.documents.renew(SELECTED)).resolves.toEqual({
+    base64: pdf.pdfBase64,
+    filename: 'documento-uerj-8-0.pdf',
+    mimeType: 'application/pdf',
+  });
+  expect(
+    app
+      .posts()
+      .map(({ params }) => [
+        params?.requisicao,
+        params?.identificacaoDocumento,
+      ]),
+  ).toEqual([
+    ['synthetic_action_2_1', 'synthetic-document'],
+    // a linha que ficou no lugar, sem documento
+    ['synthetic_action_1_1', '0'],
+  ]);
+});
+
+it('does not delete what it could not issue again', async () => {
+  const app = setup();
+  // mudou no site depois que o aluno viu
+  app.changeRevision('synthetic-newer-document');
+  await expect(app.documents.renew(SELECTED)).rejects.toMatchObject({
+    code: 'DOCUMENT_CHANGED',
+  });
+  // com outra versão do mesmo tipo, o portal entregaria essa outra
+  app.setHandler(request =>
+    request.params?.requisicao?.startsWith('synthetic_documents_menu_')
+      ? html(
+          documentCatalog({
+            revisions: ['synthetic-document', 'synthetic-older-document'],
+          }),
+        )
+      : undefined,
+  );
+  await expect(app.documents.renew(SELECTED)).rejects.toMatchObject({
+    code: 'DOCUMENT_UNAVAILABLE',
+  });
+  expect(app.posts()).toHaveLength(0);
+});
+
+it('stops the swap when the portal did not confirm the deletion', async () => {
+  const app = setup();
+  app.setHandler(request =>
+    request.method === 'POST' ? html('<p>Processado</p>') : undefined,
+  );
+  await expect(app.documents.renew(SELECTED)).rejects.toMatchObject({
+    code: 'DOCUMENT_NOT_REMOVED',
+  });
+  expect(app.posts()).toHaveLength(1);
+});
+
+it.each(['network', 'session'] as const)(
+  'says the old document is gone when the new one fails (%s)',
+  async failure => {
+    const app = setup();
+    app.setHandler(request => {
+      if (!request.params?.requisicao?.includes('action_1')) return;
+      if (failure === 'network') throw new AppError('NETWORK');
+      return html(expired);
+    });
+    await expect(app.documents.renew(SELECTED)).rejects.toMatchObject({
+      code: 'DOCUMENT_NOT_REISSUED',
+    });
+    // cada pedido foi uma vez só
+    expect(app.posts()).toHaveLength(2);
+  },
+);
+
 it('does not treat a successful HTTP status as proof of deletion', async () => {
   const app = setup();
   app.setHandler(request =>

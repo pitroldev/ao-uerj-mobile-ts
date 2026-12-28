@@ -47,6 +47,20 @@ jest.mock('react-native-reanimated', () => {
       return value;
     },
     withDelay: (_ms, value) => value,
+    // o embalo já acabou: meio segundo na velocidade em que o dedo soltou
+    withDecay:
+      ({ velocity = 0, clamp = [-Infinity, Infinity] }) =>
+      value =>
+        Math.max(clamp[0], Math.min(clamp[1], value + velocity / 2)),
+    // confere a cada render, e não a cada quadro
+    useAnimatedReaction: (prepare, react) => {
+      const last = React.useRef(null);
+      React.useEffect(() => {
+        const next = prepare();
+        react(next, last.current);
+        last.current = next;
+      });
+    },
     cancelAnimation: () => {},
     Easing: { bezier: () => ({}), out: () => ({}), cubic: () => ({}) },
   };

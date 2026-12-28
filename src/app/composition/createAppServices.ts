@@ -15,6 +15,7 @@ import { createSavedDocumentsStore } from '@root/adapters/outbound/persistence/s
 import { migrateLegacyStorage } from '@root/adapters/outbound/persistence/migrate-legacy';
 import { NativeScheduleSharing } from '@root/adapters/outbound/native/NativeScheduleSharing';
 import { NativeDocumentSharing } from '@root/adapters/outbound/native/NativeDocumentSharing';
+import { createNativeDocumentPages } from '@root/adapters/outbound/native/NativeDocumentPages';
 import { createLaunches } from '@root/adapters/outbound/native/NativeLaunches';
 import { nativeAppearance } from '@root/adapters/outbound/native/NativeAppearance';
 import { createAppKeyValueStore } from '@root/adapters/outbound/delivery/appStore';
@@ -295,6 +296,8 @@ export function createAppServices() {
     scheduleSharing: new NativeScheduleSharing(),
     documents: backend.documents,
     documentSharing: new NativeDocumentSharing(),
+    // o leitor de PDF do app; sem o módulo nativo, o PDF abre em outro app
+    documentPages: createNativeDocumentPages(),
     // PDFs que o aluno guardou para usar sem o portal (no cofre)
     savedDocuments,
     delivery,

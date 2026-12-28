@@ -15,6 +15,7 @@ type DocumentType = { option: string; title: string };
 export type DocumentSlot = DocumentType & {
   /** Identificação do documento emitido; `null` se ainda não há um. */
   revision: string | null;
+  issuedOn: string | null;
   validUntil: string | null;
 };
 
@@ -31,11 +32,14 @@ export function initialDocuments(clock: DemoClock): DocumentSlot[] {
     '8:0': ['demo-historico', 45],
     '6:0': ['demo-inscricao', 12],
   };
+  // os dois saíram no mesmo dia, há 18
+  const issuedOn = portalDate(clock.daysFromNow(12 - VALIDITY_DAYS));
   return DOCUMENT_TYPES.map(type => {
     const existing = issued[type.option];
     return {
       ...type,
       revision: existing?.[0] ?? null,
+      issuedOn: existing ? issuedOn : null,
       validUntil: existing ? portalDate(clock.daysFromNow(existing[1])) : null,
     };
   });

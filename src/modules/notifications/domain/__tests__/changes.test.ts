@@ -4,7 +4,6 @@ import type {
 } from '@root/modules/academics/domain/models';
 import type { StudentDocument } from '@root/modules/documents/domain/models';
 import {
-  daysUntilValidity,
   documentNoticeKey,
   expiringDocuments,
   gradeChanges,
@@ -188,25 +187,6 @@ describe('normalizeKnownReadings', () => {
 });
 
 const NOON_OCT_17 = new Date(2026, 9, 17, 12, 0).getTime();
-
-describe('daysUntilValidity', () => {
-  it.each([
-    ['17/10/2026', 0],
-    ['18/10/2026', 1],
-    ['20/10/2026', 3],
-    ['16/10/2026', -1],
-    ['01/01/2027', 76],
-  ])('%s is %p days away', (validity, days) => {
-    expect(daysUntilValidity(validity, NOON_OCT_17)).toBe(days);
-  });
-
-  it.each([null, '', '2026-10-20', '31/02/2026', '20/10/26'])(
-    'has no answer for %p',
-    validity => {
-      expect(daysUntilValidity(validity, NOON_OCT_17)).toBeNull();
-    },
-  );
-});
 
 const studentDocument = (
   overrides: Partial<StudentDocument> = {},

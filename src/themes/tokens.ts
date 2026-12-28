@@ -249,6 +249,18 @@ export const sizes = {
   progressBarThin: 4,
 } as const;
 
+/* -------------------------------------------------------------------- leitor */
+
+/**
+ * O leitor de PDF, igual nos dois temas: o papel é branco (`onPaper` é o que
+ * gira enquanto ele chega), e a mesa, escura.
+ */
+export const reader = {
+  table: '#202A3A',
+  paper: '#FFFFFF',
+  onPaper: '#004891',
+} as const;
+
 /* ------------------------------------------------------------------ movimento */
 
 /** Movimento só para estado: 150–250ms. Respeite "remover animações". */

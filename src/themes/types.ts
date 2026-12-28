@@ -4,6 +4,7 @@ import type {
   layout,
   motion,
   radii,
+  reader,
   sizes,
   spacing,
   typeScale,
@@ -215,6 +216,7 @@ export type AppTheme = {
   borders: typeof borders;
   sizes: typeof sizes;
   motion: typeof motion;
+  reader: typeof reader;
   shadows: {
     /** Painel deslizando sobre o menu lateral. */
     panel: ShadowStyle;

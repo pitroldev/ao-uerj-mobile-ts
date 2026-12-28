@@ -18,6 +18,8 @@ export type ErrorCode =
   | 'DOCUMENT_UNAVAILABLE'
   | 'DOCUMENT_CHANGED'
   | 'DOCUMENT_NOT_REMOVED'
+  /** O antigo foi excluído, e o novo não chegou. */
+  | 'DOCUMENT_NOT_REISSUED'
   | 'PAGE_UNAVAILABLE'
   | 'INVALID_INPUT'
   | 'STUDENT_PROOF_UNAVAILABLE'
@@ -77,6 +79,8 @@ export function errorMessage(error: unknown): string {
       'O documento mudou no Aluno Online. Atualize a lista e tente novamente.',
     DOCUMENT_NOT_REMOVED:
       'O Aluno Online não confirmou a exclusão. Atualize a lista antes de tentar novamente.',
+    DOCUMENT_NOT_REISSUED:
+      'O documento antigo foi excluído, mas o novo não chegou. Toque nele para tentar de novo.',
     PAGE_UNAVAILABLE:
       'Esta página não está disponível para sua conta no Aluno Online agora.',
     INVALID_INPUT: 'Confira os dados informados.',

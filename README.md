@@ -41,7 +41,7 @@ O app está na Google Play e, desde 18/11/2026, na App Store do Brasil (iPhone c
 | 📅  | **Calendário**         | As aulas do período no calendário do celular, com a sala e sem os feriados                            |   ✅    |           ✅           |
 | 🎓  | **Meu Progresso**      | O avanço no currículo, as horas complementares e o plano até a formatura                              |   ✅    |           ✅           |
 | 📚  | **Consultas do AO**    | Histórico, currículo, disciplinas universais, RID e pesquisa de disciplinas, com aviso de vaga        |   ✅    |           ✅           |
-| 📄  | **Documentos**         | Emite e compartilha os PDFs do portal e guarda até 5 no aparelho                                      |   ✅    |           ✅           |
+| 📄  | **Documentos**         | Abre os PDFs do portal com um toque, compartilha e guarda até 5 no aparelho                           |   ✅    |           ✅           |
 | 🧩  | **Gerador de grades**  | Monta grades com os horários livres e o almoço que você escolher e manda a melhor para a turma        |   ✅    |           ✅           |
 | 💬  | **Mural da turma**     | Mensagens por turma, com o nome que você escolher                                                     |   ✅    |           ✅           |
 | 🚶  | **Companhia agora**    | Volta em grupo até a Estação Maracanã ou o ponto de ônibus, com um toque                              |   ✅    |           ✅           |

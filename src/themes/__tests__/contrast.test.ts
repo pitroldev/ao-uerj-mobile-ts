@@ -66,6 +66,7 @@ function textPairs(theme: AppTheme): [string, string, string][] {
     theme.status.warn.wash,
   ]);
   pairs.push(['bad action on wash', c.noticeBadAction, theme.status.bad.wash]);
+  pairs.push(['onBrand on the reader table', c.onBrand, theme.reader.table]);
   pairs.push(['onSnackbar on snackbar', c.onSnackbar, c.snackbar]);
   pairs.push(['snackbarSuccess on snackbar', c.snackbarSuccess, c.snackbar]);
   pairs.push(['snackbarError on snackbar', c.snackbarError, c.snackbar]);

@@ -4,6 +4,7 @@ import {
   layout,
   motion,
   radii,
+  reader,
   sizes,
   spacing,
   typeScale,
@@ -169,6 +170,7 @@ export const darkTheme: AppTheme = {
   borders,
   sizes,
   motion,
+  reader,
   shadows: {
     panel: {
       shadowColor: colors.shadow,
