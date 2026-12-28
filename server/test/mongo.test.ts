@@ -271,6 +271,41 @@ test('the mural keeps each thread apart and pages the newest messages oldest fir
   );
 });
 
+test('the mural counts what came after a date, without who asks', async () => {
+  const { db, models, repositories } = await open();
+  opened.push(db);
+  const thread = {
+    subjectId: 'IME01-10001',
+    period: '2026.2',
+    classNumber: '1',
+  };
+  await models.muralMessages.collection.insertMany(
+    [
+      { message: 'sem data' },
+      { message: 'lida', createdAt: new Date(1000), studentId: 'bea' },
+      { message: 'nova', createdAt: new Date(2000), studentId: 'bea' },
+      { message: 'minha', createdAt: new Date(3000), studentId: 'ada' },
+      // a rota antiga não guarda o aluno
+      { message: 'antiga', createdAt: new Date(4000) },
+      { message: 'outra', createdAt: new Date(5000), turma: '2' },
+    ].map(message => ({
+      fullName: 'Bea',
+      disciplina: thread.subjectId,
+      periodo: thread.period,
+      turma: thread.classNumber,
+      ...message,
+    })),
+  );
+  const count = (except: string | null, limit = 100) =>
+    repositories.messages.countSince(thread, new Date(1000), {
+      except,
+      limit,
+    });
+  assert.equal(await count('ada'), 2);
+  assert.equal(await count(null), 3);
+  assert.equal(await count(null, 2), 2);
+});
+
 test('the teacher names come sorted and without the nameless documents', async () => {
   const { db, models, repositories } = await open();
   opened.push(db);

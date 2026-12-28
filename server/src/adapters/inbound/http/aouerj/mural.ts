@@ -10,7 +10,7 @@ import type { Mural } from '../../../../modules/mural/ports.ts';
 import type { MuralMessage } from '../contract.ts';
 import { body, parse, requiredText } from '../validation.ts';
 
-const threadFields = {
+export const threadFields = {
   disciplina: requiredText('disciplina', {
     max: MESSAGE_LIMITS.subjectId,
     numeric: true,
@@ -25,7 +25,7 @@ const threadFields = {
   }),
 };
 
-const toThread = (fields: {
+export const toThread = (fields: {
   disciplina: string;
   periodo: string;
   turma: string;

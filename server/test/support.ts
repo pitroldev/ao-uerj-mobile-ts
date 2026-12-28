@@ -41,7 +41,7 @@ import type {
   NoticeRepository,
 } from '../src/modules/campus-now/ports.ts';
 import type { CampusPushDevice } from '../src/modules/campus-now/push.ts';
-import type { Message } from '../src/modules/mural/domain.ts';
+import type { Message, MessageThread } from '../src/modules/mural/domain.ts';
 import type { MessageRepository } from '../src/modules/mural/ports.ts';
 import type { OtaEntry } from '../src/modules/ota/domain.ts';
 import type { OtaEntryRepository } from '../src/modules/ota/ports.ts';
@@ -130,16 +130,23 @@ export function memoryRepositories(clock = manualClock()) {
   const suggestions: Suggestion[] = [];
   const appIdeas = memoryIdeas();
 
+  const inThread = (thread: MessageThread) => (message: Message) =>
+    message.thread.subjectId === thread.subjectId &&
+    message.thread.period === thread.period &&
+    message.thread.classNumber === thread.classNumber;
   const messageRepository: MessageRepository = {
     async listThread(thread, limit) {
+      return messages.filter(inThread(thread)).slice(-limit);
+    },
+    async countSince(thread, since, { except, limit }) {
       return messages
+        .filter(inThread(thread))
         .filter(
           message =>
-            message.thread.subjectId === thread.subjectId &&
-            message.thread.period === thread.period &&
-            message.thread.classNumber === thread.classNumber,
+            message.createdAt > since &&
+            (except === null || message.studentId !== except),
         )
-        .slice(-limit);
+        .slice(0, limit).length;
     },
     async create(message) {
       const at = stamp();

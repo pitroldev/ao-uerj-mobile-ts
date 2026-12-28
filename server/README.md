@@ -399,6 +399,11 @@ banimento só fecha tudo com `refuse`.
   docentes (`GET /v2/teachers` e `/v2/teachers/:name`) e o relato de erro
   (`POST /v2/reports`, sem e-mail) exigem a sessão e guardam o aluno nas
   gravações, com os corpos e as respostas de `/aouerj`;
+- a lista do mural (`POST /v2/mural/summary`) recebe até 30 conversas
+  (`threads`, com a disciplina, a turma, o período e, em `since`, até onde o
+  aluno leu) e devolve a última mensagem de cada uma e quantas chegaram
+  depois, sem as dele, contando até 100. Só lê: nem as conversas pedidas nem
+  as datas ficam guardadas;
 - o gerador (`/schedules`) aceita a sessão e conta a geração por aluno; sem
   ela, ou com o banco fora do ar, segue como antes (banido, 403).
 

@@ -68,6 +68,24 @@ export type MuralMessage = PostMessageRequest & {
   updatedAt: string;
 };
 
+/**
+ * `POST /v2/mural/summary`: a lista do mural, uma linha por turma. `since` é a
+ * data (ISO) da última mensagem que o aluno viu, que só o aparelho dele sabe;
+ * sem ela, nenhuma conta como nova.
+ */
+export type MuralSummaryRequest = {
+  threads: (MessageThreadRequest & { since?: string })[];
+};
+
+/** Na ordem do pedido. */
+export type MuralSummaryResponse = {
+  threads: (MessageThreadRequest & {
+    last: MuralMessage | null;
+    /** As que o aluno ainda não viu, sem as dele. Para em 100. */
+    unread: number;
+  })[];
+};
+
 /** `GET /docentes`: os nomes, em ordem alfabética. */
 export type TeacherListResponse = { docentes: string[] };
 

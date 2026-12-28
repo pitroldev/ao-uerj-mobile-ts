@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { createMural } from '../src/modules/mural/application.ts';
-import { THREAD_PAGE } from '../src/modules/mural/domain.ts';
+import { THREAD_PAGE, UNREAD_LIMIT } from '../src/modules/mural/domain.ts';
 import { createErrorReports } from '../src/modules/reports/application.ts';
 import { parseDiagnostic } from '../src/modules/reports/domain.ts';
 import { createSuggestions } from '../src/modules/suggestions/application.ts';
@@ -34,6 +34,52 @@ test('the mural keeps each thread apart and returns the newest page oldest first
   assert.equal(page[0].text, 'm2');
   assert.equal(page.at(-1)?.text, `m${THREAD_PAGE + 1}`);
   assert.ok(page.every(message => message.thread.classNumber === '1'));
+});
+
+test('the mural list tells the last message of each thread and what is new to the student', async () => {
+  const { repositories } = memoryRepositories();
+  const mural = createMural(repositories.messages);
+  const other = { ...thread, classNumber: '2' };
+  const quiet = { ...thread, classNumber: '3' };
+  const post = (text: string, studentId: string | null = 'bea', to = thread) =>
+    mural.post({ thread: to, authorName: 'Bea', text, studentId });
+  const seen = await post('lida');
+  await post('nova');
+  await post('minha', 'ada');
+  await post('do app antigo', null);
+  const last = await post('última');
+  await post('outra turma', 'bea', other);
+
+  const since = seen.createdAt;
+  const summary = await mural.summary(
+    [
+      { thread: quiet, since },
+      { thread, since },
+      // sem saber até onde o aluno leu, nada conta como novo
+      { thread: other, since: null },
+    ],
+    'ada',
+  );
+  assert.deepEqual(
+    summary.map(item => [item.thread, item.last?.text, item.unread]),
+    [
+      [quiet, undefined, 0],
+      [thread, 'última', 3],
+      [other, 'outra turma', 0],
+    ],
+  );
+  assert.equal(summary[0].last, null);
+
+  // depois de ler tudo, nada é novo
+  const [read] = await mural.summary(
+    [{ thread, since: last.createdAt }],
+    'ada',
+  );
+  assert.equal(read.unread, 0);
+
+  for (let index = 0; index < UNREAD_LIMIT + 5; index += 1) await post('mais');
+  const [many] = await mural.summary([{ thread, since }], 'ada');
+  assert.equal(many.unread, UNREAD_LIMIT);
 });
 
 test('the teacher names are sorted in Portuguese and cached for a while', async () => {

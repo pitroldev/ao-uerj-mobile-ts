@@ -676,6 +676,49 @@ test('the session comes from the matrícula and the attestation, and opens the s
     json: thread,
   });
   assert.equal(read.body.length, 1);
+  // a lista do mural: a última de cada turma, na ordem do pedido
+  const [message] = read.body;
+  const quiet = { ...thread, turma: '3' };
+  const since = '2026-01-01T00:00:00.000Z';
+  const summary = (threads: unknown) =>
+    call('POST', '/aouerj/v2/mural/summary', {
+      headers: as(signed.body.session),
+      json: { threads },
+    });
+  const listedThreads = await summary([quiet, { ...thread, since }]);
+  assert.equal(listedThreads.status, 200);
+  assert.deepEqual(listedThreads.body, {
+    threads: [
+      { ...quiet, last: null, unread: 0 },
+      // a mensagem é do próprio aluno: não conta como nova
+      { ...thread, last: message, unread: 0 },
+    ],
+  });
+  for (const [threads, reason] of [
+    [undefined, 'threads is required'],
+    [[], 'threads must not be empty'],
+    [Array(31).fill(thread), 'threads must contain at most 30 threads'],
+    [
+      [{ ...thread, since: 'ontem' }],
+      'since must be an ISO date (threads[0].since)',
+    ],
+    [[{ turma: '2' }], 'disciplina is required (threads[0].disciplina)'],
+  ] as const) {
+    const refused = await summary(threads);
+    assert.equal(refused.status, 400);
+    assert.deepEqual(refused.body, {
+      error: 'invalid_request',
+      message: reason,
+    });
+  }
+  assert.equal(
+    (
+      await call('POST', '/aouerj/v2/mural/summary', {
+        json: { threads: [thread] },
+      })
+    ).body.error,
+    'session_required',
+  );
   const reported = await call('POST', '/aouerj/v2/reports', {
     headers: as(signed.body.session),
     json: { page: 'Notas', description: 'Some a nota', html: ['{}'] },

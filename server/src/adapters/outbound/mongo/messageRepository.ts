@@ -1,4 +1,4 @@
-import type { Message } from '../../../modules/mural/domain.ts';
+import type { Message, MessageThread } from '../../../modules/mural/domain.ts';
 import type { MessageRepository } from '../../../modules/mural/ports.ts';
 import { guarded, storedDate, type Stored } from './guarded.ts';
 import type { Models } from './models.ts';
@@ -29,6 +29,12 @@ export function toMessage(doc: StoredMessage): Message {
   };
 }
 
+const inThread = (thread: MessageThread) => ({
+  disciplina: thread.subjectId,
+  periodo: thread.period,
+  turma: thread.classNumber,
+});
+
 export function createMessageRepository(
   model: Models['muralMessages'],
 ): MessageRepository {
@@ -36,16 +42,24 @@ export function createMessageRepository(
     listThread: (thread, limit) =>
       guarded(async () => {
         const newest = await model
-          .find({
-            disciplina: thread.subjectId,
-            periodo: thread.period,
-            turma: thread.classNumber,
-          })
+          .find(inThread(thread))
           .sort({ createdAt: -1, _id: -1 })
           .limit(limit)
           .lean<StoredMessage[]>();
         return newest.reverse().map(toMessage);
       }),
+    countSince: (thread, since, { except, limit }) =>
+      guarded(() =>
+        model.countDocuments(
+          {
+            ...inThread(thread),
+            createdAt: { $gt: since },
+            // as da rota antiga não dizem quem escreveu: contam
+            ...(except === null ? {} : { studentId: { $ne: except } }),
+          },
+          { limit },
+        ),
+      ),
     create: message =>
       guarded(async () => {
         const created = await model.create({

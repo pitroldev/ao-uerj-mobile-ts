@@ -24,6 +24,17 @@ export type Message = NewMessage & {
   updatedAt: Date;
 };
 
+/** Uma conversa e até onde o aluno a leu (a data da última que ele viu). */
+export type ReadThread = { thread: MessageThread; since: Date | null };
+
+/** Uma conversa na lista do mural. */
+export type ThreadSummary = {
+  thread: MessageThread;
+  last: Message | null;
+  /** As que chegaram depois de `since`, sem as do próprio aluno. */
+  unread: number;
+};
+
 /**
  * Tamanhos máximos, os mesmos no HTTP e no banco. O servidor antigo não
  * conferia nada (só o corpo de 100 KB), e os apps 1.x não limitam o texto:
@@ -43,3 +54,9 @@ export const MESSAGE_LIMITS = {
  * antiga para a mais nova: o app as mostra na ordem recebida.
  */
 export const THREAD_PAGE = 500;
+
+/** Conversas por pedido da lista: bem mais do que alguém cursa num período. */
+export const SUMMARY_THREADS = 30;
+
+/** A contagem das que o aluno não leu para aqui (o app mostra "99+"). */
+export const UNREAD_LIMIT = 100;

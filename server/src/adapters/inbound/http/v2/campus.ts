@@ -1,6 +1,7 @@
 import express, { type RequestHandler } from 'express';
 import { z } from 'zod';
 
+import { SUMMARY_THREADS } from '../../../../modules/mural/domain.ts';
 import type { Mural } from '../../../../modules/mural/ports.ts';
 import {
   REPORT_LIMITS,
@@ -10,18 +11,53 @@ import type { ErrorReports } from '../../../../modules/reports/ports.ts';
 import type { TeacherDirectory } from '../../../../modules/teachers/ports.ts';
 import {
   newMessageSchema,
+  threadFields,
   threadSchema,
   toMuralMessage,
+  toThread,
 } from '../aouerj/mural.ts';
 import { teacherNameSchema, toTeacherJson } from '../aouerj/teachers.ts';
 import type {
   MuralMessage,
+  MuralSummaryResponse,
   OkResponse,
   TeacherListResponse,
   TeacherSearchResponse,
 } from '../contract.ts';
-import { body, optionalText, parse, requiredText } from '../validation.ts';
+import {
+  body,
+  optionalText,
+  parse,
+  required,
+  requiredText,
+} from '../validation.ts';
 import { actorOf } from './students.ts';
+
+const summarySchema = body({
+  threads: z
+    .array(
+      z
+        .object(
+          {
+            ...threadFields,
+            since: z.iso
+              .datetime({ error: 'since must be an ISO date' })
+              .optional(),
+          },
+          { error: 'each thread must be a JSON object' },
+        )
+        .transform(({ since, ...fields }) => ({
+          thread: toThread(fields),
+          since: since ? new Date(since) : null,
+        })),
+      { error: required('threads', 'an array') },
+    )
+    .min(1, 'threads must not be empty')
+    .max(
+      SUMMARY_THREADS,
+      `threads must contain at most ${SUMMARY_THREADS} threads`,
+    ),
+});
 
 const reportSchema = body({
   page: requiredText('page', { max: REPORT_LIMITS.page }),
@@ -69,6 +105,21 @@ export function campusRoutes({
   routes.post('/mural/thread', session, withDatabase, async (req, res) => {
     const messages = await mural.listThread(parse(threadSchema, req.body));
     res.json(messages.map(toMuralMessage) satisfies MuralMessage[]);
+  });
+
+  // só lê: a data até onde o aluno leu vem do aparelho e não fica guardada
+  routes.post('/mural/summary', session, withDatabase, async (req, res) => {
+    const { threads } = parse(summarySchema, req.body);
+    const summaries = await mural.summary(threads, studentOf(res));
+    res.json({
+      threads: summaries.map(({ thread, last, unread }) => ({
+        disciplina: thread.subjectId,
+        periodo: thread.period,
+        turma: thread.classNumber,
+        last: last && toMuralMessage(last),
+        unread,
+      })),
+    } satisfies MuralSummaryResponse);
   });
 
   routes.post(
