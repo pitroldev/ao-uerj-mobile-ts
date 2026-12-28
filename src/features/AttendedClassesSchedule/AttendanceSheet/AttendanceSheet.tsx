@@ -22,6 +22,10 @@ import type {
   AttendedSubjectInfo,
 } from '@root/modules/academics/domain/models';
 import { subjectKey } from '@root/modules/academics/domain/rules/subjectId';
+import {
+  classCity,
+  hasClassesOn,
+} from '@root/modules/academics/domain/rules/term';
 import { useSubjectLoads } from '@root/modules/academics/presentation/useSubjectLoads';
 import {
   absenceKey,
@@ -32,9 +36,11 @@ import {
   meetingsWithAbsences,
   pastMeetings,
   slotCount,
+  toIsoDate,
   type ClassMeeting,
 } from '@root/modules/attendance/domain/attendance';
 import { useAttendance } from '@root/modules/attendance/presentation/useAttendance';
+import { useAcademicTerm } from '@root/modules/delivery/presentation/useAcademicTerm';
 
 import { attendanceTone, remainingText, usedText } from '../attendanceText';
 import {
@@ -137,6 +143,7 @@ function AttendanceContent({
   const { absences, keys, mark } = useAttendance();
   const { loads, loading, failed, retry } = useSubjectLoads();
   const key = subjectKey(subject.id);
+  const term = useAcademicTerm(toIsoDate(now));
 
   const weekly = useMemo(
     () =>
@@ -152,13 +159,19 @@ function AttendanceContent({
           weekday: weekdayOf(item),
           start: item.start_time_in_minutes,
           end: item.end_time_in_minutes,
+          city: classCity(item.class?.uerjLocation, subject.id),
         })),
     [data, key, subject.id],
   );
-  const meetings = useMemo(
-    () => meetingsWithAbsences(pastMeetings(weekly, now), absences, key),
-    [weekly, now, absences, key],
-  );
+  const meetings = useMemo(() => {
+    // feriado e recesso não têm aula para faltar
+    const held = weekly.flatMap(item =>
+      pastMeetings([item], now).filter(
+        ({ date }) => !term || hasClassesOn(term, date, item.city),
+      ),
+    );
+    return meetingsWithAbsences(held, absences, key);
+  }, [weekly, now, term, absences, key]);
 
   const workload = loads.get(key)?.workload ?? null;
   const summary = attendanceSummary(
@@ -176,6 +189,12 @@ function AttendanceContent({
       ) ?? null)
     : null;
   const others = focused ? meetings.filter(item => item !== focused) : meetings;
+  // a agenda mostra a semana de sempre: num feriado, a folha diz por quê
+  const dayOff =
+    focus !== null &&
+    !focused &&
+    term !== null &&
+    weekly.some(({ city }) => !hasClassesOn(term, focus.date, city));
 
   const toggle = async (meeting: ClassMeeting, absent: boolean) => {
     if (!(await mark(meeting, absent))) {
@@ -245,6 +264,15 @@ function AttendanceContent({
             icon="info"
             text="Não foi possível ler a carga horária no histórico, no currículo nem nas universais."
             onRetry={retry}
+          />
+        </Spaced>
+      ) : null}
+      {dayOff ? (
+        <Spaced>
+          <Notice
+            tone="neutral"
+            icon="event"
+            text={`${dateLabel(fromIsoDate(focus.date))}: dia sem aula no calendário da UERJ.`}
           />
         </Spaced>
       ) : null}

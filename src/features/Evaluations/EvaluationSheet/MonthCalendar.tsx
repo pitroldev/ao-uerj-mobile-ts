@@ -7,7 +7,10 @@ import {
   fromIsoDate,
   toIsoDate,
 } from '@root/modules/attendance/domain/attendance';
-import { dateLabel } from '@features/AttendedClassesSchedule/scheduleFormat';
+import {
+  dateLabel,
+  monthLabel,
+} from '@features/AttendedClassesSchedule/scheduleFormat';
 
 type Props = {
   /** Dia escolhido, "AAAA-MM-DD". */
@@ -20,21 +23,6 @@ type Props = {
   isClassDay: (date: string) => boolean;
   onChange: (date: string) => void;
 };
-
-const MONTHS = [
-  'Janeiro',
-  'Fevereiro',
-  'Março',
-  'Abril',
-  'Maio',
-  'Junho',
-  'Julho',
-  'Agosto',
-  'Setembro',
-  'Outubro',
-  'Novembro',
-  'Dezembro',
-];
 
 const WEEKDAYS = [
   ['D', 'Domingo'],
@@ -145,7 +133,7 @@ export function MonthCalendar({
   const last = monthOf(max);
   const canGoBack = index(shown) > index(first);
   const canGoForward = index(shown) < index(last);
-  const title = `${MONTHS[shown.month]} de ${shown.year}`;
+  const title = `${monthLabel(new Date(shown.year, shown.month, 1))} de ${shown.year}`;
 
   return (
     <>

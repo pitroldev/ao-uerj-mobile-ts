@@ -1,7 +1,7 @@
 import { StyleSheet } from 'react-native';
 import styled from 'styled-components/native';
 
-import { IconButton } from '@components/ui';
+import { IconButton, Text } from '@components/ui';
 import { spacing } from '@root/themes/tokens';
 
 export const styles = StyleSheet.create({
@@ -56,7 +56,8 @@ export const Column = styled.View`
 
 /* ------------------------------------------------------------------- faltas */
 
-export const Absences = styled.Pressable`
+/** Os quadradinhos e o que ainda cabe: um toque só. */
+export const AbsencesLine = styled.Pressable`
   gap: ${({ theme }) => theme.spacing.sm}px;
 `;
 
@@ -84,15 +85,9 @@ export const Square = styled.View<{ $state: 'free' | 'missed' | 'none' }>`
     $state === 'missed' ? theme.status.bad.ink : 'transparent'};
 `;
 
-export const CountLine = styled.View`
-  flex-direction: row;
-  align-items: center;
-  justify-content: space-between;
-  gap: ${({ theme }) => theme.spacing.sm}px;
-`;
-
-export const CountText = styled.View`
-  flex: 1;
+/** A dica do calendário, até a primeira falta ou prova. */
+export const FirstTime = styled(Text)`
+  margin-top: ${({ theme }) => theme.spacing.sm}px;
 `;
 
 /* ------------------------------------------------------------------- linhas */

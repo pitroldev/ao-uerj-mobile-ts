@@ -54,11 +54,20 @@ export function weekdayOf(item: AttendedClassesSchedule): number {
   return item.dayNumber % 7;
 }
 
+/** "13 de outubro". */
+export function dayLabel(date: Date): string {
+  return `${date.getDate()} de ${MONTHS[date.getMonth()]}`;
+}
+
 /** "Terça, 13 de outubro". */
 export function dateLabel(date: Date): string {
-  return `${WEEKDAY_NAMES[date.getDay()]}, ${date.getDate()} de ${
-    MONTHS[date.getMonth()]
-  }`;
+  return `${WEEKDAY_NAMES[date.getDay()]}, ${dayLabel(date)}`;
+}
+
+/** "Outubro", o título de um mês. */
+export function monthLabel(date: Date): string {
+  const name = MONTHS[date.getMonth()];
+  return name[0].toUpperCase() + name.slice(1);
 }
 
 /** Minutos desde 00:00. */

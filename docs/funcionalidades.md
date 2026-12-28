@@ -63,11 +63,11 @@ As contas seguem o art. 95 da Deliberação nº 33/CSEPE/1995, que o Aluno Onlin
   - O histórico já lista as disciplinas do período em curso, sem nota, e depois que o período termina, com a nota. A simulação troca essa linha pela do quadro de notas, e o período não conta duas vezes.
   - O CR segue a mesma regra aproximada do Meu Progresso. Atividades sem crédito ficam de fora, e sem nenhuma nota no histórico não há CR atual.
   - Também ficam de fora as disciplinas sem as duas provas e sem média lançada.
-- **Controle de faltas:** o aluno marca "Faltei" de dois jeitos: tocando numa aula já terminada da agenda da semana, ou na [tela da disciplina](#a-tela-da-disciplina), que lista as aulas das últimas 4 semanas e as faltas mais antigas.
+- **Controle de faltas:** o aluno marca "Faltei" de dois jeitos: tocando no dia, no calendário da [tela da disciplina](#a-tela-da-disciplina), ou numa aula já terminada da agenda da semana.
   - O limite é de 25% da carga horária (a frequência mínima é de 75% das horas-aula), contado em tempos de aula de 50 minutos.
   - A carga horária vem das mesmas fontes dos créditos. Sem ela, não há limite nem barra.
-  - A folha das faltas mostra a barra: neutra sem faltas, verde abaixo da metade do limite, amarela da metade até o limite e vermelha além dele.
-  - A lista sai da grade e não conhece feriados nem o começo das aulas; nesses dias, basta não marcar.
+  - A folha das faltas mostra a barra: neutra sem faltas, verde abaixo da metade do limite, amarela da metade até o limite e vermelha além dele. Ela também lista as aulas das últimas 4 semanas e as faltas mais antigas.
+  - Essa lista sai da grade e não conhece feriados nem o começo das aulas; nesses dias, basta não marcar.
   - O portal não mostra a frequência do período em curso, só a do histórico.
 
 ## Provas e trabalhos
@@ -79,8 +79,9 @@ O aluno anota as datas de P1, P2, PF, trabalhos, seminários e outras avaliaçõ
   - A próxima aula ganha "P2 nesta aula" (ou "Seminário nesta aula") quando há prova, seminário ou outra avaliação nela; trabalhos não entram.
   - Na semana, o dia com avaliação ganha a marca de calendário ao lado do ponto das aulas. No dia, as avaliações aparecem no topo, com "Editar", e a aula da prova troca o turno pelo tipo da prova.
   - No quadro de notas, enquanto a nota não sai, a célula da P1, da P2 ou da PF mostra a data anotada, tracejada. A célula vazia (e a PF necessária, quando há PF) anota a data daquela prova direto.
-  - Na tela da disciplina, uma linha para cada avaliação dela que vem pela frente.
-- **A folha** (`features/Evaluations/EvaluationSheet`) abre por "Adicionar", por "Avaliação" num dia da semana, por "Anotar prova ou trabalho" na tela da disciplina, pela célula de nota ou por uma avaliação:
+  - Na tela da disciplina, o dia fica azul no calendário, com o tipo ("P2", "Trab."), e há uma linha para cada avaliação que vem pela frente.
+- **Num toque:** no calendário da tela da disciplina, tocar num dia que vem abre os tipos, e um toque anota. A data é a do dia, a hora é a da aula, e os lembretes são os padrões. Só a prova num dia sem aula pede a hora, na folha completa. Se a P2 já está em outro dia, o botão diz qual ("P2 · em 20/10") e muda para este.
+- **A folha** (`features/Evaluations/EvaluationSheet`) abre por "Adicionar", por "Avaliação" num dia da semana, por "Anotar prova ou trabalho" na tela da disciplina, por "Horário, lembretes e observação" no dia tocado, pela célula de nota ou por uma avaliação:
   - A data parte da grade: as opções são até 4 dias de aula da disciplina nos próximos 28 dias (duas aulas no mesmo dia contam como uma), e o horário vem da aula daquele dia. Trabalhos começam com prazo às 23:59. "Outra data" abre um calendário na própria folha.
   - Uma P1 (P2, PF) por disciplina: anotar de novo troca a data, com o aviso antes de salvar. Prova com nota lançada não se anota ("P1 · saiu 6,5").
   - A observação tem até 500 caracteres.
@@ -135,9 +136,12 @@ Cada disciplina em curso tem a própria tela, com tudo o que o app sabe dela. El
 
 - **A aula:** a de agora, com quanto falta para acabar, ou a próxima, com a sala em destaque, "Ver no mapa" e anotar ou trocar a sala. Os dias em outra sala ganham uma linha cada, e o que ainda está sem sala tem "Anotar sala" na linha dele.
 - **As notas:** as que saíram e a que falta, tracejada, com a mesma conta do [quadro de notas](#notas-pf-e-faltas). A régua mostra onde a nota que falta precisa cair e a média que as duas precisam dar. Sem nenhuma nota, a seção não aparece.
-- **As faltas:** um quadradinho para cada tempo que cabe faltar, cheio nas faltas marcadas.
-  - No dia da aula, a partir do começo dela, "Faltei hoje" marca a falta num toque, e "Desfazer" a tira.
-  - Nos outros dias, "Marcar falta" abre as aulas recentes. Tocar nos quadradinhos também.
+- **As faltas:** um quadradinho para cada tempo que cabe faltar, cheio nas faltas marcadas. Tocar neles abre as aulas recentes, com a regra dos 75%.
+- **O calendário:** as semanas do período, embaixo dos quadradinhos. Um dia de aula é uma caixinha, tracejada quando ainda vem. A falta é vermelha, a prova é azul, e o dia sem aula na UERJ é hachurado.
+  - Tocar num dia que passou marca a falta, e tocar de novo desmarca. A aula de hoje conta a partir do começo dela. Com mais de uma aula no dia, a folha pergunta em quais o aluno faltou.
+  - Tocar num dia que vem [anota a prova ou o trabalho](#provas-e-trabalhos). Num dia que já tem um, a folha muda o tipo, abre a edição ou apaga.
+  - Ficam à vista as 4 semanas antes desta e as 3 depois; "Ver desde…" e "Ver até…" abrem o resto. As semanas inteiras sem aula viram uma faixa só ("Recesso até 18 de janeiro").
+  - As datas do período, os feriados e o recesso vêm do [aviso remoto](aviso-remoto.md#terms). Sem elas, são 4 semanas para cada lado, sem feriados.
 - **As linhas do fim:** as avaliações que vêm pela frente, "Anotar prova ou trabalho" (já com a disciplina escolhida), o [mural da turma](#mural-da-turma), com a última mensagem e quantas são novas, e "Ementa e requisitos", que abre a disciplina na Pesquisa.
 - **O professor** vem da página da disciplina no portal, que o app guarda. Sem ela, aparece só a turma.
 - **Sem horário na grade** (estágio, TCC, EAD), a aula e as faltas ficam de fora. A disciplina cancelada diz isso e só abre a ementa.

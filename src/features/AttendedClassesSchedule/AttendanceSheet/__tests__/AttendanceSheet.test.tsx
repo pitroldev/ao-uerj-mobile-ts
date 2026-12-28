@@ -3,6 +3,7 @@ import { screen, userEvent, within } from '@testing-library/react-native';
 
 import { snackbar } from '@components/ui';
 import type { AttendedClassesSchedule } from '@root/modules/academics/domain/models';
+import type { AcademicTerm } from '@root/modules/academics/domain/rules/term';
 import type { Absence } from '@root/modules/attendance/domain/attendance';
 import { renderWithProviders } from '@root/test-utils/render';
 
@@ -31,6 +32,10 @@ jest.mock('@root/modules/academics/presentation/useSubjectLoads', () => ({
     failed: mockFailed,
     retry: mockRetry,
   }),
+}));
+let mockTerm: AcademicTerm | null = null;
+jest.mock('@root/modules/delivery/presentation/useAcademicTerm', () => ({
+  useAcademicTerm: () => mockTerm,
 }));
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
@@ -61,14 +66,14 @@ const SCHEDULE: AttendedClassesSchedule[] = [
 /** Sexta, 16/10/2026, 10:24. */
 const NOW = new Date(2026, 9, 16, 10, 24);
 
-const renderSheet = () =>
+const renderSheet = (focus: { date: string; start: number } | null = null) =>
   renderWithProviders(
     <AttendanceSheet
       visible
       onClose={jest.fn()}
       subject={FIS}
       data={SCHEDULE}
-      focus={null}
+      focus={focus}
       now={NOW}
     />,
   );
@@ -77,6 +82,7 @@ beforeEach(() => {
   mockAbsences = [];
   mockWorkload = 60;
   mockFailed = false;
+  mockTerm = null;
   mockMark.mockClear().mockResolvedValue(true);
 });
 
@@ -114,6 +120,29 @@ it('marks an older class from the list', async () => {
     { subjectId: '778', date: '2026-10-08', start: 860, end: 960, slots: 2 },
     true,
   );
+});
+
+it('leaves the days without class out, and says why when one is asked', async () => {
+  mockTerm = {
+    period: '2026.2',
+    from: '2026-09-28',
+    until: '2027-02-13',
+    breaks: [{ from: '2026-10-05', until: '2026-10-10' }],
+  };
+  await renderSheet({ date: '2026-10-08', start: 860 });
+  expect(
+    screen.getByText(
+      'Quinta, 8 de outubro: dia sem aula no calendário da UERJ.',
+    ),
+  ).toBeOnTheScreen();
+  expect(screen.queryByText('Você foi a esta aula?')).toBeNull();
+  expect(
+    screen
+      .getAllByRole('checkbox')
+      .map(
+        row => within(row).getByText(/de (setembro|outubro)$/).props.children,
+      ),
+  ).toEqual(['Quinta, 15 de outubro', 'Quinta, 1 de outubro']);
 });
 
 it('warns when the absence could not be saved', async () => {

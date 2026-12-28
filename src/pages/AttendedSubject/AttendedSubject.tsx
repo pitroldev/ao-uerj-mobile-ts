@@ -197,11 +197,10 @@ function AttendedSubject({ subjectId }: { subjectId: string }) {
             ? [`Sala virtual (AVA): ${avaLocation}`]
             : []),
         ];
-    const upcoming = canceled
+    const noted = canceled
       ? []
-      : upcomingEvaluations(evaluations, now, subjectGrades).filter(
-          evaluation => evaluation.subjectId === key,
-        );
+      : evaluations.filter(evaluation => evaluation.subjectId === key);
+    const upcoming = upcomingEvaluations(noted, now, subjectGrades);
     content = (
       <>
         <Text variant="titleL" accessibilityRole="header">
@@ -264,7 +263,11 @@ function AttendedSubject({ subjectId }: { subjectId: string }) {
             workload={load?.workload}
             loading={loadingLoads}
             now={now}
+            evaluations={noted}
+            upcoming={upcoming}
+            grades={subjectGrades}
             onOpen={() => setAbsencesOpen(true)}
+            onEvaluation={evaluationSheet.open}
           />
         ) : null}
         <Rows>

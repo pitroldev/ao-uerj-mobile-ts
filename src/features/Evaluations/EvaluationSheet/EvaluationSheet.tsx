@@ -27,7 +27,6 @@ import {
   toIsoDate,
 } from '@root/modules/attendance/domain/attendance';
 import {
-  comingReminders,
   defaultType,
   duplicateOf,
   EARLY_REMINDERS,
@@ -51,7 +50,6 @@ import {
   dateTimeText,
   longDate,
   REMINDER_LABEL,
-  reminderCount,
   shortDate,
   TYPE_LABEL,
 } from '@root/modules/evaluations/presentation/evaluationText';
@@ -60,7 +58,6 @@ import {
   gradesBySubject,
   meetingsOf,
 } from '@root/modules/evaluations/presentation/scheduleLookup';
-import { useEvaluations } from '@root/modules/evaluations/presentation/useEvaluations';
 import { systemTexts } from '@root/modules/notifications/presentation/systemTexts';
 import { useNotificationSettings } from '@root/modules/notifications/presentation/useNotificationSettings';
 import {
@@ -70,7 +67,12 @@ import {
   WEEKDAY_NAMES,
   weekdayOf,
 } from '@features/AttendedClassesSchedule/scheduleFormat';
+import { useSheetExit } from '@hooks/useSheetExit';
 
+import {
+  createEvaluationId,
+  useEvaluationActions,
+} from '../useEvaluationActions';
 import {
   Below,
   Field,
@@ -115,10 +117,6 @@ type Draft = Omit<Evaluation, 'id' | 'subjectName'> & { id: string | null };
 const MAX_DAYS_AHEAD = 365;
 /** Sem aula naquele dia, a prova começa às 8h até o aluno ajustar. */
 const FALLBACK_TIME = 8 * 60;
-
-function createId(): string {
-  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
-}
 
 /** A primeira aula do dia na grade, para "+ Avaliação" num dia da semana. */
 function firstSubjectOn(
@@ -167,9 +165,9 @@ export function EvaluationSheet({
   const theme = useTheme();
   const c = theme.colors;
   const texts = systemTexts();
-  const { evaluations, save, remove } = useEvaluations();
+  const { evaluations, defaults, defaultReminders, write, erase } =
+    useEvaluationActions(now);
   const { snapshot, settings } = useNotificationSettings();
-  const defaults = snapshot.preferences.evaluationDefaults;
   const subjects = useMemo(
     () => courseSubjects(schedule, grades),
     [schedule, grades],
@@ -210,18 +208,14 @@ export function EvaluationSheet({
       done: false,
     };
     // os padrões que ainda vão chegar: a véspera de uma prova hoje já passou
-    return {
-      ...fresh,
-      reminders: defaults.reminders.filter(key =>
-        remindsLater(fresh, key, now),
-      ),
-    };
+    return { ...fresh, reminders: defaultReminders(fresh) };
   });
   // Numa avaliação nova, enquanto o aluno não mexe nos lembretes, valem os
   // padrões que ainda vão chegar na data e no horário escolhidos.
   const [touched, setTouched] = useState(Boolean(editing));
   const [picking, setPicking] = useState(false);
   const [saving, setSaving] = useState(false);
+  const { leave, onClosed } = useSheetExit(visible, onClose);
 
   const meetings = meetingsOf(schedule, draft.subjectId);
   const classDates = upcomingClassDates(meetings, now);
@@ -231,12 +225,7 @@ export function EvaluationSheet({
     setDraft(current => {
       const next = { ...current, ...patch };
       if (touched || patch.reminders) return next;
-      return {
-        ...next,
-        reminders: defaults.reminders.filter(key =>
-          remindsLater(next, key, now),
-        ),
-      };
+      return { ...next, reminders: defaultReminders(next) };
     });
   };
 
@@ -313,50 +302,19 @@ export function EvaluationSheet({
     setSaving(true);
     const evaluation: Evaluation = {
       ...draft,
-      id: draft.id ?? createId(),
+      id: draft.id ?? createEvaluationId(),
       subjectName: subject?.name ?? editing?.subjectName ?? draft.subjectId,
       note: draft.note.trim(),
     };
-    const saved = await save(evaluation);
-    setSaving(false);
-    if (!saved) {
-      snackbar.error('Não foi possível salvar a avaliação.', 'Tente de novo.');
-      return;
-    }
-    onClose();
-    onSaved?.(evaluation);
-    // o relógio da tela (o mesmo da lista de lembretes da folha)
-    const coming = comingReminders(evaluation, now);
-    let detail = 'Sem lembretes.';
-    if (coming.length)
-      detail = `${reminderCount(coming.length)}; o primeiro chega ${dateTimeText(
-        reminderAt(evaluation, coming[0]),
-      )}.`;
-    if (coming.length && !snapshot.preferences.evaluationReminders)
-      detail = 'Os lembretes de avaliações estão desligados em Notificações.';
-    else if (
-      coming.length &&
-      snapshot.supported &&
-      snapshot.permission !== 'granted'
-    ) {
-      const permission = await settings.requestPermission();
-      if (permission !== 'granted')
-        detail = `Sem a sua permissão, os lembretes não chegam. ${texts.deniedHint}`;
-    }
-    snackbar.success(
+    await write(
+      evaluation,
       editing ? 'Avaliação atualizada' : 'Avaliação anotada',
-      detail,
+      () => {
+        onSaved?.(evaluation);
+        return leave();
+      },
     );
-  };
-
-  const erase = async () => {
-    if (!editing) return;
-    if (!(await remove(editing.id))) {
-      snackbar.error('Não foi possível excluir a avaliação.', 'Tente de novo.');
-      return;
-    }
-    onClose();
-    snackbar.success('Avaliação excluída', 'Os lembretes dela também saíram.');
+    setSaving(false);
   };
 
   const planned = sortedReminders(draft);
@@ -409,7 +367,7 @@ export function EvaluationSheet({
           label="Excluir"
           color={theme.status.bad.ink}
           onPress={() => {
-            void erase();
+            void erase(editing, 'Avaliação excluída', leave);
           }}
         />,
         <Button
@@ -449,6 +407,7 @@ export function EvaluationSheet({
     <BottomSheet
       visible={visible}
       onClose={onClose}
+      onClosed={onClosed}
       title={editing ? 'Editar avaliação' : 'Nova avaliação'}
       footer={footer}
     >

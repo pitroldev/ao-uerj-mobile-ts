@@ -126,6 +126,24 @@ export function attendanceSummary(
   return { used, limit, remaining, level };
 }
 
+/** As aulas da grade que caem neste dia da semana, na ordem delas. */
+export function meetingsOn(
+  classes: readonly WeeklyClass[],
+  day: Date,
+): ClassMeeting[] {
+  return classes
+    .filter(({ weekday }) => weekday === day.getDay())
+    .map(({ subjectId, start, end }) => ({
+      subjectId,
+      date: toIsoDate(day),
+      start,
+      end,
+      slots: slotCount(start, end),
+    }));
+}
+
+const minutesOf = (now: Date): number => now.getHours() * 60 + now.getMinutes();
+
 /**
  * Aulas que já terminaram nos últimos `days` dias (hoje incluído), da mais
  * recente para a mais antiga.
@@ -135,22 +153,15 @@ export function pastMeetings(
   now: Date,
   days = 28,
 ): ClassMeeting[] {
-  const nowMinutes = now.getHours() * 60 + now.getMinutes();
   const meetings: ClassMeeting[] = [];
   for (let offset = 0; offset < days; offset += 1) {
     const day = new Date(now.getFullYear(), now.getMonth(), now.getDate());
     day.setDate(day.getDate() - offset);
-    for (const item of classes) {
-      if (item.weekday !== day.getDay()) continue;
-      if (offset === 0 && item.end > nowMinutes) continue;
-      meetings.push({
-        subjectId: item.subjectId,
-        date: toIsoDate(day),
-        start: item.start,
-        end: item.end,
-        slots: slotCount(item.start, item.end),
-      });
-    }
+    meetings.push(
+      ...meetingsOn(classes, day).filter(
+        ({ end }) => offset > 0 || end <= minutesOf(now),
+      ),
+    );
   }
   return meetings.sort(byNewest);
 }
@@ -160,18 +171,9 @@ export function startedToday(
   classes: readonly WeeklyClass[],
   now: Date,
 ): ClassMeeting[] {
-  const minutes = now.getHours() * 60 + now.getMinutes();
-  return classes
-    .filter(
-      ({ weekday, start }) => weekday === now.getDay() && start <= minutes,
-    )
-    .map(({ subjectId, start, end }) => ({
-      subjectId,
-      date: toIsoDate(now),
-      start,
-      end,
-      slots: slotCount(start, end),
-    }));
+  return meetingsOn(classes, now).filter(
+    ({ start }) => start <= minutesOf(now),
+  );
 }
 
 function byNewest(a: ClassMeeting, b: ClassMeeting): number {

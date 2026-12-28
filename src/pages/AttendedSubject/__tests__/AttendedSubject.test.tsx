@@ -13,6 +13,7 @@ import type {
   AttendedClassesSchedule,
   ClassGrade,
 } from '@root/modules/academics/domain/models';
+import type { AcademicTerm } from '@root/modules/academics/domain/rules/term';
 import { AttendanceRecords } from '@root/modules/attendance/application/AttendanceRecords';
 import type { Absence } from '@root/modules/attendance/domain/attendance';
 import { MuralReadRecords } from '@root/modules/community/application/MuralReadRecords';
@@ -63,6 +64,7 @@ let mockDetails: { classes: object[] } | undefined;
 let mockOnline: boolean;
 let mockLoads: Map<string, { credits: number; workload: number }>;
 let mockDisabled: Set<string>;
+let mockTerm: AcademicTerm | null;
 let mockParams: { subjectId: string } | undefined;
 const mockNavigate = jest.fn();
 const mockSummary = jest.fn();
@@ -122,6 +124,9 @@ jest.mock('@root/modules/academics/presentation/useSubjectLoads', () => ({
 }));
 jest.mock('@root/modules/delivery/presentation/FeatureGate', () => ({
   useDisabledRoutes: () => mockDisabled,
+}));
+jest.mock('@root/modules/delivery/presentation/useAcademicTerm', () => ({
+  useAcademicTerm: () => mockTerm,
 }));
 jest.mock('@features/AttendedClassesSchedule/useNow', () => ({
   useNow: () => mockNow,
@@ -250,6 +255,16 @@ beforeEach(async () => {
   mockOnline = true;
   mockLoads = new Map([['10871', { credits: 4, workload: 60 }]]);
   mockDisabled = new Set();
+  // sexta, 9 de outubro, sem aula; o período vai até fevereiro
+  mockTerm = {
+    period: '2026.2',
+    from: '2026-09-28',
+    until: '2027-02-13',
+    breaks: [
+      { from: '2026-10-09', until: '2026-10-09' },
+      { from: '2026-10-29', until: '2026-10-29' },
+    ],
+  };
   mockNavigate.mockReset();
   mockSummary.mockReset();
   threads(() => ({}));
@@ -399,20 +414,41 @@ describe('the grades', () => {
   });
 });
 
-describe('the absences', () => {
-  const line = (text: string) => screen.findByLabelText(`Faltas: ${text}`);
+const checkbox = (name: string | RegExp) =>
+  screen.getByRole('checkbox', { name });
+const absences = (text: string) => screen.findByLabelText(`Faltas: ${text}`);
+/** O dia comum que vem não é lido em voz alta, mas se toca. */
+const plainDay = (day: string) =>
+  screen.getByText(day, { includeHiddenElements: true });
 
+describe('the absences', () => {
   it('marks the absence of today in one touch, and undoes it', async () => {
     const user = userEvent.setup();
     await open();
-    expect(await line('0 de 15 tempos')).toBeVisible();
-    await user.press(button('Faltei hoje em Compiladores'));
+    expect(await absences('0 de 15 tempos')).toBeVisible();
+    const today = checkbox('Faltei: terça, 13 de outubro, hoje');
+    expect(today).not.toBeChecked();
+    await user.press(today);
     expect(
-      await line('2 de 15 tempos. Ainda pode faltar 13 (6 aulas)'),
+      await absences('2 de 15 tempos. Ainda pode faltar 13 (6 aulas)'),
     ).toBeVisible();
-    await user.press(button('Desfazer a falta de hoje'));
-    expect(await line('0 de 15 tempos')).toBeVisible();
-    expect(button('Faltei hoje em Compiladores')).toBeVisible();
+    expect(checkbox('Faltei: terça, 13 de outubro, hoje')).toBeChecked();
+    await user.press(checkbox('Faltei: terça, 13 de outubro, hoje'));
+    expect(await absences('0 de 15 tempos')).toBeVisible();
+  });
+
+  it('marks a class of another day, and never a holiday', async () => {
+    const user = userEvent.setup();
+    mockSchedule = makeQuery([compiladores(2), compiladores(5)]);
+    await open();
+    await user.press(checkbox('Faltei: terça, 6 de outubro'));
+    expect(
+      await absences('2 de 15 tempos. Ainda pode faltar 13 (6 aulas)'),
+    ).toBeVisible();
+    // sexta, 2 de outubro, teve aula; dia 9 foi feriado
+    expect(checkbox('Faltei: sexta, 2 de outubro')).toBeVisible();
+    expect(screen.queryByRole('checkbox', { name: /9 de outubro/ })).toBeNull();
+    expect(plainDay('9')).toBeTruthy();
   });
 
   it('says when the absence was not saved', async () => {
@@ -421,33 +457,55 @@ describe('the absences', () => {
     jest
       .spyOn(mockServices.attendance, 'mark')
       .mockRejectedValue(new Error('disco cheio'));
-    await fireEvent.press(button('Faltei hoje em Compiladores'));
+    await fireEvent.press(checkbox('Faltei: quinta, 8 de outubro'));
     await waitFor(() =>
       expect(error).toHaveBeenCalledWith(
         'Não foi possível salvar a falta.',
         'Tente de novo.',
       ),
     );
-    expect(await line('0 de 15 tempos')).toBeVisible();
+    expect(await absences('0 de 15 tempos')).toBeVisible();
     error.mockRestore();
   });
 
-  it('opens the recent classes, on the other days also by the button', async () => {
+  it('asks which class was missed on a day with two', async () => {
     const user = userEvent.setup();
-    mockNow = DAY_OFF;
+    mockSchedule = makeQuery([
+      compiladores(2),
+      lesson({ ...COMP, day: 2, start: 860, end: 960, location: LOC_D }),
+    ]);
+    await open();
+    await user.press(button('Terça, 6 de outubro, 2 aulas'));
+    const day = sheet('Terça, 6 de outubro')!;
+    await user.press(
+      within(day).getByRole('checkbox', { name: /14:20–16:00/ }),
+    );
+    expect(
+      await screen.findByRole('button', {
+        name: 'Terça, 6 de outubro, faltou a 1 de 2 aulas',
+        includeHiddenElements: true,
+      }),
+    ).toBeTruthy();
+    expect(
+      within(day).getByRole('checkbox', { name: /14:20–16:00/ }),
+    ).toBeChecked();
+    expect(
+      within(day).getByRole('checkbox', { name: /8:50–10:30/ }),
+    ).not.toBeChecked();
+  });
+
+  it('opens the recent classes and the rule by the squares', async () => {
+    const user = userEvent.setup();
     device({ absences: [absence('2026-10-08')] });
     await open();
     await user.press(
-      await line('2 de 15 tempos. Ainda pode faltar 13 (6 aulas)'),
+      await absences('2 de 15 tempos. Ainda pode faltar 13 (6 aulas)'),
     );
     const recent = sheet('Compiladores')!;
     expect(
       within(recent).getByRole('checkbox', { name: /Quinta, 8 de outubro/ }),
     ).toBeChecked();
-    await user.press(within(recent).getByRole('button', { name: 'Fechar' }));
-    await waitFor(() => expect(sheet('Compiladores')).toBeNull());
-    await user.press(button('Marcar falta em Compiladores'));
-    expect(sheet('Compiladores')).not.toBeNull();
+    expect(within(recent).getByText('75%')).toBeVisible();
   });
 
   it('warns at the limit, before the absence that fails the student', async () => {
@@ -455,7 +513,233 @@ describe('the absences', () => {
     device({ absences: [absence('2026-10-06'), absence('2026-10-08')] });
     await open();
     expect(
-      await line('4 de 4 tempos. No limite: a próxima falta reprova'),
+      await absences('4 de 4 tempos. No limite: a próxima falta reprova'),
+    ).toBeVisible();
+    expect(
+      screen.getByText('No limite: a próxima falta reprova'),
+    ).toBeVisible();
+  });
+
+  it('explains the calendar only until its first use', async () => {
+    const user = userEvent.setup();
+    const hint = 'Toque em um dia para marcar falta ou anotar prova.';
+    await open();
+    expect(screen.getByText(hint)).toBeVisible();
+    await user.press(checkbox('Faltei: quinta, 8 de outubro'));
+    await waitFor(() => expect(screen.queryByText(hint)).toBeNull());
+  });
+
+  it('opens the rest of the term, with its last day on the button', async () => {
+    const user = userEvent.setup();
+    await open();
+    expect(screen.queryByText('Fevereiro')).toBeNull();
+    await user.press(button('Ver até 13 de fevereiro'));
+    expect(screen.getByText('Fevereiro')).toBeVisible();
+    expect(button('Quinta, 11 de fevereiro, dia de aula')).toBeVisible();
+    expect(screen.queryByText(/^Ver até/)).toBeNull();
+    // o período começou há duas semanas: não há o que abrir para trás
+    expect(screen.queryByText(/^Ver desde/)).toBeNull();
+  });
+});
+
+describe('exams in the calendar', () => {
+  let success: jest.SpyInstance;
+  beforeEach(() => {
+    success = jest.spyOn(snackbar, 'success');
+  });
+  afterEach(() => success.mockRestore());
+
+  /** O aviso só sai depois que a folha desce; o calendário muda antes. */
+  const told = (title: string, detail: string) =>
+    waitFor(() => expect(success).toHaveBeenLastCalledWith(title, detail));
+
+  /** Abre a folha do dia tocado no calendário. */
+  const openDay = async (
+    user: ReturnType<typeof userEvent.setup>,
+    name: string,
+    title: string,
+  ) => {
+    await user.press(await screen.findByRole('button', { name }));
+    return within(sheet(title)!);
+  };
+
+  it('writes an exam down in one touch, at the time of the class', async () => {
+    const user = userEvent.setup();
+    await open();
+    const day = await openDay(
+      user,
+      'Quinta, 22 de outubro, dia de aula',
+      'Quinta, 22 de outubro',
+    );
+    expect(day.getByText('8:50 · Sala 6113 D')).toBeVisible();
+    // a nota da P1 já saiu
+    expect(day.queryByRole('togglebutton', { name: 'P1' })).toBeNull();
+    await user.press(day.getByRole('togglebutton', { name: 'P2' }));
+    expect(
+      await screen.findByRole('button', {
+        name: 'P2 · Quinta, 22/10, 8:50 · lembrete na véspera e no dia. Em 9 dias.',
+      }),
+    ).toBeVisible();
+    expect(button('Quinta, 22 de outubro, P2')).toBeVisible();
+    await told('P2 anotada', 'O lembrete vem na véspera e no dia.');
+    await waitFor(() => expect(sheet('Quinta, 22 de outubro')).toBeNull());
+  });
+
+  it('moves the exam that was on another day, with its note', async () => {
+    const user = userEvent.setup();
+    device({ evaluations: [evaluation({ note: 'Capítulo 5' })] });
+    await open();
+    const day = await openDay(
+      user,
+      'Quinta, 22 de outubro, dia de aula',
+      'Quinta, 22 de outubro',
+    );
+    await user.press(
+      day.getByRole('togglebutton', {
+        name: 'P2, anotada em 20/10. Mudar para este dia',
+      }),
+    );
+    expect(
+      await screen.findByRole('button', {
+        name: /^P2 · Quinta, 22\/10, .*Capítulo 5$/,
+      }),
+    ).toBeVisible();
+    expect(screen.queryByRole('button', { name: /^P2 · Terça/ })).toBeNull();
+    expect(button('Terça, 20 de outubro, dia de aula')).toBeVisible();
+    await told('P2 mudou para 22/10', 'O lembrete vem na véspera.');
+  });
+
+  it('marks the touch at once, before the device has saved it', async () => {
+    const user = userEvent.setup();
+    device({ evaluations: [evaluation()] });
+    const { evaluations } = mockServices;
+    const save = evaluations.save.bind(evaluations);
+    let finish = () => {};
+    const disk = new Promise<void>(resolve => {
+      finish = resolve;
+    });
+    jest.spyOn(evaluations, 'save').mockImplementation(async (...args) => {
+      await disk;
+      return save(...args);
+    });
+    await open();
+    const day = await openDay(
+      user,
+      'Quinta, 22 de outubro, dia de aula',
+      'Quinta, 22 de outubro',
+    );
+    const chip = () =>
+      day.getByRole('togglebutton', {
+        name: 'P2, anotada em 20/10. Mudar para este dia',
+      });
+    await user.press(chip());
+    expect(chip().props.accessibilityState).toMatchObject({ checked: true });
+    expect(success).not.toHaveBeenCalled();
+
+    await act(async () => finish());
+    await waitFor(() => expect(success).toHaveBeenCalled());
+  });
+
+  it('changes what a day has, and erases it', async () => {
+    const user = userEvent.setup();
+    device({ evaluations: [evaluation()] });
+    await open();
+    let day = await openDay(
+      user,
+      'Terça, 20 de outubro, P2',
+      'Terça, 20 de outubro',
+    );
+    expect(
+      day.getByRole('togglebutton', { name: 'P2' }).props.accessibilityState,
+    ).toMatchObject({ checked: true });
+    await user.press(day.getByRole('togglebutton', { name: 'Trabalho' }));
+    expect(
+      await screen.findByRole('button', {
+        name: /^Trabalho · Terça, 20\/10, até 23:59/,
+      }),
+    ).toBeVisible();
+    await told('Trabalho anotado', 'O lembrete vem na véspera.');
+    await waitFor(() => expect(sheet('Terça, 20 de outubro')).toBeNull());
+
+    day = await openDay(
+      user,
+      'Terça, 20 de outubro, Trabalho',
+      'Terça, 20 de outubro',
+    );
+    await user.press(day.getByRole('button', { name: 'Apagar Trabalho' }));
+    expect(
+      await screen.findByRole('button', {
+        name: 'Terça, 20 de outubro, dia de aula',
+      }),
+    ).toBeVisible();
+    await told('Trabalho apagado', 'O lembrete também saiu.');
+  });
+
+  it('asks the time only when there is no class on the day', async () => {
+    const user = userEvent.setup();
+    await open();
+    // domingo: a entrega vale até o fim do dia
+    await fireEvent.press(plainDay('18'));
+    await user.press(
+      within(sheet('Domingo, 18 de outubro')!).getByRole('togglebutton', {
+        name: 'Trabalho',
+      }),
+    );
+    expect(
+      await screen.findByRole('button', {
+        name: /^Trabalho · Domingo, 18\/10, até 23:59/,
+      }),
+    ).toBeVisible();
+    await waitFor(() => expect(sheet('Domingo, 18 de outubro')).toBeNull());
+
+    // sábado: a hora da prova só o aluno sabe
+    await fireEvent.press(plainDay('24'));
+    const saturday = within(sheet('Sábado, 24 de outubro')!);
+    expect(saturday.getByText('Sem aula neste dia')).toBeVisible();
+    await user.press(saturday.getByRole('togglebutton', { name: 'P2' }));
+    await waitFor(() => expect(sheet('Nova avaliação')).not.toBeNull());
+    expect(
+      within(sheet('Nova avaliação')!).getByText(
+        'Sábado, 24 de outubro. Sem aula nesse dia: confira o horário.',
+      ),
+    ).toBeVisible();
+  });
+
+  it('opens the complete form from the day', async () => {
+    const user = userEvent.setup();
+    device({ evaluations: [evaluation()] });
+    await open();
+    const day = await openDay(
+      user,
+      'Terça, 20 de outubro, P2',
+      'Terça, 20 de outubro',
+    );
+    await user.press(day.getByText('Horário, lembretes e observação'));
+    await waitFor(() => expect(sheet('Editar avaliação')).not.toBeNull());
+  });
+
+  it('lists the ones of a day with more than one', async () => {
+    const user = userEvent.setup();
+    device({
+      evaluations: [evaluation(), evaluation({ id: 'e2', type: 'work' })],
+    });
+    await open();
+    const day = await openDay(
+      user,
+      'Terça, 20 de outubro, P2, Trabalho',
+      'Terça, 20 de outubro',
+    );
+    await user.press(day.getByText('Trabalho'));
+    await waitFor(() => expect(sheet('Editar avaliação')).not.toBeNull());
+  });
+
+  it('shows the exam of a day that passed on its day', async () => {
+    device({ evaluations: [evaluation({ date: '2026-10-06', type: 'P1' })] });
+    await open();
+    expect(
+      await screen.findByRole('checkbox', {
+        name: 'Faltei: terça, 6 de outubro, P1',
+      }),
     ).toBeVisible();
   });
 });
@@ -472,10 +756,10 @@ describe('exams, mural and syllabus', () => {
     });
     await open();
     const exam = await screen.findByRole('button', {
-      name: 'P2 na terça, 20/10, 8:50 · lembrete na véspera. Em 7 dias.',
+      name: 'P2 · Terça, 20/10, 8:50 · lembrete na véspera. Em 7 dias.',
     });
-    expect(screen.queryByText(/^P1 /)).toBeNull();
-    expect(screen.getAllByText(/^P2 na/)).toHaveLength(1);
+    expect(screen.queryByText(/^P1 ·/)).toBeNull();
+    expect(screen.getAllByText(/^P2 ·/)).toHaveLength(1);
     await user.press(exam);
     expect(sheet('Editar avaliação')).not.toBeNull();
   });
@@ -487,7 +771,7 @@ describe('exams, mural and syllabus', () => {
     const form = sheet('Nova avaliação')!;
     await user.press(within(form).getByRole('button', { name: 'Salvar' }));
     expect(
-      await screen.findByRole('button', { name: /^P\d na .*, 8:50/ }),
+      await screen.findByRole('button', { name: /^P\d · .*, 8:50/ }),
     ).toBeVisible();
   });
 

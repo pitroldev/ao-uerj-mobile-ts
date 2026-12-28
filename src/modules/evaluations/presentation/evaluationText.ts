@@ -1,6 +1,7 @@
 import { fromIsoDate } from '@root/modules/attendance/domain/attendance';
 import {
   dateLabel,
+  joinPt,
   WEEKDAY_NAMES,
   WEEKDAY_SHORT,
 } from '@features/AttendedClassesSchedule/scheduleFormat';
@@ -90,18 +91,20 @@ export function daysUntil(date: string, now: Date): number {
   return dayCount(date, now);
 }
 
-/** "Seg, 23/11". */
-export function shortDate(date: string): string {
+/** "28/1", no meio de um texto. */
+export function dayMonthShort(date: string): string {
   const day = fromIsoDate(date);
-  return `${WEEKDAY_SHORT[day.getDay()]}, ${day.getDate()}/${day.getMonth() + 1}`;
+  return `${day.getDate()}/${day.getMonth() + 1}`;
 }
 
-/** "na terça, 22/12", "no sábado, 26/12", depois do nome da avaliação. */
-export function onDay(date: string): string {
-  const weekday = fromIsoDate(date).getDay();
-  // sábado e domingo são os dois masculinos da semana
-  const lead = weekday === 0 || weekday === 6 ? 'no' : 'na';
-  return `${lead} ${WEEKDAY_NAMES[weekday].toLowerCase()}, ${dayMonth(date)}`;
+/** "Seg, 23/11". */
+export function shortDate(date: string): string {
+  return `${WEEKDAY_SHORT[fromIsoDate(date).getDay()]}, ${dayMonthShort(date)}`;
+}
+
+/** "Quinta, 28/1". */
+export function weekdayDate(date: string): string {
+  return `${WEEKDAY_NAMES[fromIsoDate(date).getDay()]}, ${dayMonthShort(date)}`;
 }
 
 /** "24/11", na célula do quadro de notas. */
@@ -129,11 +132,23 @@ export function reminderCount(count: number): string {
   return `${count} ${count === 1 ? 'lembrete' : 'lembretes'}`;
 }
 
-/** "lembrete na véspera", "2 lembretes"; vazio sem nenhum por vir. */
+/** "na véspera e no dia", "1 semana antes, na véspera e no dia". */
+export function reminderMoments(keys: readonly ReminderKey[]): string {
+  return joinPt(keys.map(key => REMINDER_LABEL[key].toLowerCase()));
+}
+
+/** "lembrete na véspera e no dia", "3 lembretes"; vazio sem nenhum por vir. */
 export function remindersText(coming: readonly ReminderKey[]): string {
-  if (coming.length === 1)
-    return `lembrete ${REMINDER_LABEL[coming[0]].toLowerCase()}`;
-  return coming.length ? reminderCount(coming.length) : '';
+  if (!coming.length) return '';
+  return coming.length > 2
+    ? reminderCount(coming.length)
+    : `lembrete ${reminderMoments(coming)}`;
+}
+
+/** Depois de anotar: "O lembrete vem na véspera e no dia." */
+export function remindersPromise(coming: readonly ReminderKey[]): string {
+  const lead = coming.length > 2 ? 'Os lembretes vêm' : 'O lembrete vem';
+  return `${lead} ${reminderMoments(coming)}.`;
 }
 
 /** Título do aviso: "Amanhã: P1 de Física III", "Hoje, 8:00: …". */

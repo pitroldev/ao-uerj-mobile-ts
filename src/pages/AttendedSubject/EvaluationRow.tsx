@@ -8,14 +8,14 @@ import {
 } from '@root/modules/evaluations/domain/evaluations';
 import {
   countdown,
-  evaluationName,
-  onDay,
   remindersText,
+  weekdayDate,
   whenText,
 } from '@root/modules/evaluations/presentation/evaluationText';
 import { useNotificationSettings } from '@root/modules/notifications/presentation/useNotificationSettings';
 
 import { styles } from './AttendedSubject.styles';
+import { typeName } from './dayText';
 
 type Props = {
   evaluation: Evaluation;
@@ -23,7 +23,7 @@ type Props = {
   onPress: () => void;
 };
 
-/** "P2 na terça, 22/12", com a hora, o lembrete e quantos dias faltam. */
+/** "P2 · Terça, 22/12", com a hora, o lembrete e quantos dias faltam. */
 export function EvaluationRow({ evaluation, now, onPress }: Props) {
   const theme = useTheme();
   const { snapshot } = useNotificationSettings();
@@ -33,7 +33,7 @@ export function EvaluationRow({ evaluation, now, onPress }: Props) {
     snapshot.permission === 'granted' &&
     !snapshot.remoteDisabled &&
     snapshot.preferences.evaluationReminders;
-  const title = `${evaluationName(evaluation)} ${onDay(evaluation.date)}`;
+  const title = `${typeName(evaluation.type)} · ${weekdayDate(evaluation.date)}`;
   const details = [
     whenText(evaluation),
     reminded ? remindersText(comingReminders(evaluation, now)) : null,

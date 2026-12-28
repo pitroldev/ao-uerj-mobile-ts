@@ -1,5 +1,11 @@
-import React from 'react';
-import { fireEvent, screen, userEvent } from '@testing-library/react-native';
+import React, { useState } from 'react';
+import {
+  act,
+  fireEvent,
+  screen,
+  userEvent,
+  waitFor,
+} from '@testing-library/react-native';
 
 import { snackbar } from '@components/ui';
 import type {
@@ -111,18 +117,23 @@ const existing = (patch: Partial<Evaluation> = {}): Evaluation => ({
 const chipState = (name: string) =>
   screen.getByRole('togglebutton', { name }).props.accessibilityState;
 
-const onClose = jest.fn();
-const renderSheet = (request: EvaluationRequest) =>
-  renderWithProviders(
+/** Fecha a folha; um teste pode segurar a descida (`mockImplementationOnce`). */
+const onClose = jest.fn((goDown: () => void) => goDown());
+function Host({ request }: { request: EvaluationRequest }) {
+  const [visible, setVisible] = useState(true);
+  return (
     <EvaluationSheet
-      visible
+      visible={visible}
       request={request}
-      onClose={onClose}
+      onClose={() => onClose(() => setVisible(false))}
       schedule={SCHEDULE}
       grades={GRADES}
       now={NOW}
-    />,
+    />
   );
+}
+const renderSheet = (request: EvaluationRequest) =>
+  renderWithProviders(<Host request={request} />);
 
 beforeEach(() => {
   mockEvaluations = [];
@@ -195,9 +206,11 @@ it('writes down an exam on another subject with the default reminders', async ()
     }),
   );
   expect(onClose).toHaveBeenCalled();
-  expect(success).toHaveBeenCalledWith(
-    'Avaliação anotada',
-    '3 lembretes; o primeiro chega Seg, 23/11, 20:00.',
+  await waitFor(() =>
+    expect(success).toHaveBeenCalledWith(
+      'Avaliação anotada',
+      'Os lembretes vêm na véspera, no dia e 1 h antes.',
+    ),
   );
   success.mockRestore();
 });
@@ -239,9 +252,11 @@ it('edits and deletes an evaluation', async () => {
   expect(screen.getByDisplayValue('Integrais duplas.')).toBeOnTheScreen();
   await userEvent.press(screen.getByRole('button', { name: 'Excluir' }));
   expect(mockRemove).toHaveBeenCalledWith('e1');
-  expect(success).toHaveBeenCalledWith(
-    'Avaliação excluída',
-    'Os lembretes dela também saíram.',
+  await waitFor(() =>
+    expect(success).toHaveBeenCalledWith(
+      'Avaliação excluída',
+      'O lembrete também saiu.',
+    ),
   );
   success.mockRestore();
 });
@@ -250,14 +265,24 @@ it('asks for the permission when the reminders need it', async () => {
   const success = jest.spyOn(snackbar, 'success');
   mockPermission = 'denied';
   mockSettings.requestPermission.mockResolvedValueOnce('blocked');
+  let goDown = () => {};
+  onClose.mockImplementationOnce(close => {
+    goDown = close;
+  });
   mockEvaluations = [existing({ type: 'work', time: 1439 })];
   await renderSheet({ kind: 'edit', id: 'e1' });
   await userEvent.press(screen.getByRole('button', { name: 'Salvar' }));
-  expect(mockSettings.requestPermission).toHaveBeenCalled();
-  expect(success).toHaveBeenCalledWith(
-    'Avaliação atualizada',
-    expect.stringContaining('Sem a sua permissão, os lembretes não chegam.'),
+  // o pedido do sistema congelaria a folha no meio da descida
+  expect(onClose).toHaveBeenCalledTimes(1);
+  expect(mockSettings.requestPermission).not.toHaveBeenCalled();
+  await act(async () => goDown());
+  await waitFor(() =>
+    expect(success).toHaveBeenCalledWith(
+      'Avaliação atualizada',
+      expect.stringContaining('Sem a sua permissão, os lembretes não chegam.'),
+    ),
   );
+  expect(mockSettings.requestPermission).toHaveBeenCalledTimes(1);
   success.mockRestore();
 });
 

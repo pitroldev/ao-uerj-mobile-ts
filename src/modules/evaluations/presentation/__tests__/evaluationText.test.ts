@@ -4,11 +4,12 @@ import {
   dateTimeText,
   dayMonth,
   evaluationTitle,
-  onDay,
   reminderBody,
+  remindersPromise,
   remindersText,
   reminderTitle,
   shortDate,
+  weekdayDate,
   whenText,
 } from '../evaluationText';
 
@@ -55,11 +56,18 @@ it('counts the days and writes the dates', () => {
 });
 
 it('says the day after the name, and the reminders to come', () => {
-  expect(onDay('2026-11-24')).toBe('na terça, 24/11');
-  expect(onDay('2026-11-28')).toBe('no sábado, 28/11');
+  expect(weekdayDate('2026-11-24')).toBe('Terça, 24/11');
+  expect(weekdayDate('2027-01-02')).toBe('Sábado, 2/1');
   expect(remindersText([])).toBe('');
   expect(remindersText(['eve'])).toBe('lembrete na véspera');
-  expect(remindersText(['week', 'eve'])).toBe('2 lembretes');
+  expect(remindersText(['eve', 'day'])).toBe('lembrete na véspera e no dia');
+  expect(remindersText(['week', 'eve', 'day'])).toBe('3 lembretes');
+  expect(remindersPromise(['eve', 'day'])).toBe(
+    'O lembrete vem na véspera e no dia.',
+  );
+  expect(remindersPromise(['week', 'eve', 'day'])).toBe(
+    'Os lembretes vêm 1 semana antes, na véspera e no dia.',
+  );
 });
 
 it('writes the notification of each reminder', () => {

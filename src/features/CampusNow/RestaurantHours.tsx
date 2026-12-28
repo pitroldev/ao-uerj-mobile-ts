@@ -2,16 +2,13 @@ import React from 'react';
 import { Linking } from 'react-native';
 
 import { Section, snackbar } from '@components/ui';
-import { useIdentity } from '@root/app/providers/AppServicesProvider';
-import {
-  hasClassesOn,
-  termOf,
-} from '@root/modules/academics/domain/rules/term';
+import { hasClassesOn } from '@root/modules/academics/domain/rules/term';
 import { toIsoDate } from '@root/modules/attendance/domain/attendance';
 import { campusOf, type CampusId } from '@root/modules/campus/domain/campus';
 import { mealToday } from '@root/modules/campus/domain/restaurants';
 import { noticeLinkHost } from '@root/modules/delivery/domain/appStatus';
 import { useRemoteStatus } from '@root/modules/delivery/presentation/DeliveryProvider';
+import { useAcademicTerm } from '@root/modules/delivery/presentation/useAcademicTerm';
 import { PlacePanel, RestaurantBand } from './RestaurantBand';
 
 /**
@@ -26,14 +23,13 @@ export function RestaurantHours({
   campus: CampusId;
   now: Date;
 }) {
-  const { account } = useIdentity();
+  const today = toIsoDate(now);
+  const term = useAcademicTerm(today);
   const { status } = useRemoteStatus();
   const restaurant = status?.restaurants?.find(item => item.campus === campus);
   const meal = restaurant ? mealToday(restaurant, now) : null;
   if (!restaurant || !meal) return null;
   const { name, city } = campusOf(campus);
-  const today = toIsoDate(now);
-  const term = termOf(status?.terms ?? [], account?.period ?? 'current', today);
   if (term && !hasClassesOn(term, today, city)) return null;
 
   const { note, url } = restaurant;
