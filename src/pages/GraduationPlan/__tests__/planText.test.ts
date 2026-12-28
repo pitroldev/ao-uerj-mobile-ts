@@ -3,9 +3,9 @@ import {
   blocksText,
   blocksTone,
   chainText,
-  deadlineText,
   postponeText,
   reasonText,
+  slackTag,
   subjectMeta,
 } from '../planText';
 
@@ -35,23 +35,26 @@ it('describes a subject and what it locks', () => {
   expect(blocksTone(3)).toBe('warn');
 });
 
-it('compares the plan with the deadline and the longest chain', () => {
-  expect(deadlineText(2)).toBe('Cabe no prazo, com 2 períodos de folga');
-  expect(deadlineText(0)).toBe('No limite do prazo: não sobra nenhum período');
-  expect(deadlineText(-1)).toBe('Passa do prazo máximo em 1 período');
-  expect(chainText(4, ['A', 'B', 'C', 'D'], 3)).toBe(
-    'O plano já está no mínimo possível: 4 períodos, pela cadeia A → B → C → D.',
+it('says how much is left until the deadline', () => {
+  expect(slackTag(9)).toMatchObject({
+    tone: 'good',
+    label: '9 períodos de folga',
+  });
+  expect(slackTag(1).label).toBe('1 período de folga');
+  expect(slackTag(0)).toMatchObject({
+    tone: 'warn',
+    label: 'No limite do prazo',
+  });
+  expect(slackTag(-1)).toMatchObject({
+    tone: 'bad',
+    label: '1 período além do prazo',
+  });
+});
+
+it('says why there is no earlier graduation', () => {
+  expect(chainText(['A', 'B', 'C'])).toBe(
+    'Mais cedo não dá: A → B → C, uma depois da outra.',
   );
-  expect(chainText(6, ['A', 'B', 'C', 'D'], 2)).toBe(
-    'Com até 2 disciplinas por período são 6 períodos. O mínimo possível é 4, pela cadeia A → B → C → D.',
-  );
-  expect(chainText(5, ['A', 'B', 'C'], 3, 1)).toBe(
-    'Com o adiamento são 5 períodos. O mínimo possível é 3, pela cadeia A → B → C.',
-  );
-  expect(chainText(5, ['A', 'B', 'C'], 3, 2)).toMatch(
-    /^Com os adiamentos são 5 períodos/,
-  );
-  expect(chainText(2, ['A'], 3)).toBeNull();
 });
 
 it('explains why a subject is in its period', () => {

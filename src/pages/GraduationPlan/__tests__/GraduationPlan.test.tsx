@@ -1,6 +1,13 @@
 import React from 'react';
 import { onlineManager } from '@tanstack/react-query';
-import { act, screen, userEvent, within } from '@testing-library/react-native';
+import {
+  act,
+  fireEvent,
+  screen,
+  userEvent,
+  waitFor,
+  within,
+} from '@testing-library/react-native';
 import type { QueryClient } from '@tanstack/react-query';
 
 import type {
@@ -100,9 +107,29 @@ let queryClient: QueryClient;
 const renderPage = () =>
   renderWithProviders(<GraduationPlanPage />, { queryClient });
 const user = () => userEvent.setup();
-/** O plano já montado: o prazo da Síntese só aparece com ele. */
-const planReady = (deadline = 'Cabe no prazo, com 3 períodos de folga') =>
-  screen.findByText(deadline);
+/** O plano já montado: a folga até o prazo só aparece com ele. */
+const planReady = (slack = '3 períodos de folga') => screen.findByText(slack);
+const graduation = (period: string) => `Formatura em ${period}`;
+/** O que o capelo diz ao leitor de tela. */
+const cap = () =>
+  screen.getByTestId('plan-cap').props.accessibilityValue.text as string;
+const moveCap = (actionName: 'increment' | 'decrement') =>
+  fireEvent(screen.getByTestId('plan-cap'), 'accessibilityAction', {
+    nativeEvent: { actionName },
+  });
+/** Três disciplinas livres a mais: com 3 por período, a cadeia dita a data. */
+const FREE = ['Desenho', 'Física I', 'Química'].map((name, i) => ({
+  ...PLAN_CURRICULUM[1],
+  id: `IME01-1000${6 + i}`,
+  name,
+  period: 1,
+}));
+/** Os textos do desenho (o SVG não entra em `getByText`). */
+const drawn = () =>
+  screen
+    .getByTestId('plan-drawing')
+    .queryAll(node => node.type === 'RNSVGTSpan')
+    .map(node => node.props.content as string);
 /** A folha aberta (o `Modal` só fica na árvore enquanto ela está aberta). */
 const subjectSheet = (name: string) =>
   screen.container
@@ -149,12 +176,14 @@ it('reads the prerequisites once and lays out the plan period by period', async 
 
   await planReady();
   expect(mockGetSubjectDetails).toHaveBeenCalledTimes(4);
-  expect(screen.getByLabelText('Formatura prevista: 2027.2')).toBeOnTheScreen();
-  expect(screen.getByLabelText('Períodos no plano: 3')).toBeOnTheScreen();
-  expect(screen.getByText('até 2029.1')).toBeOnTheScreen();
+  expect(screen.getByLabelText(graduation('2027.2'))).toBeOnTheScreen();
+  // um quadrado por disciplina que falta
+  expect(screen.getAllByTestId('plan-subject')).toHaveLength(4);
+  // o período em curso e o prazo, em 2029.1
+  expect(drawn()).toEqual(expect.arrayContaining(['agora', 'prazo', '2029']));
   expect(
     screen.getByText(
-      'O plano já está no mínimo possível: 3 períodos, pela cadeia Cálculo II → Cálculo III → Cálculo IV.',
+      'Mais cedo não dá: Cálculo II → Cálculo III → Cálculo IV, uma depois da outra.',
     ),
   ).toBeOnTheScreen();
   expect(
@@ -163,13 +192,9 @@ it('reads the prerequisites once and lays out the plan period by period', async 
   expect(screen.getAllByText('4 créditos')).toHaveLength(2);
   expect(screen.getByText('8 créditos')).toBeOnTheScreen();
   expect(screen.getByText('Próximo')).toBeOnTheScreen();
-  // a cadeia já pede 3 períodos: com 2 por período a data é a mesma
-  expect(
-    screen.getByText(
-      'A formatura fica em 2027.2 com até 2 disciplinas por período: mais carga não adianta a data.',
-    ),
-  ).toBeOnTheScreen();
-  expect(screen.queryByRole('radio')).not.toBeOnTheScreen();
+  // a cadeia já pede 3 períodos: com 2 por período a data é a mesma, e o
+  // capelo não tem para onde ir
+  expect(screen.getByTestId('plan-cap').props.accessibilityRole).toBe('image');
 
   // de volta à tela, os pré-requisitos guardados bastam
   await act(async () => screen.unmount());
@@ -204,7 +229,7 @@ it('keeps reading when the sources come back with the same subjects', async () =
   expect(
     screen.queryByText(/^A leitura dos pré-requisitos parou/),
   ).not.toBeOnTheScreen();
-  expect(screen.getByLabelText('Períodos no plano: 3')).toBeOnTheScreen();
+  expect(screen.getByLabelText(graduation('2027.2'))).toBeOnTheScreen();
 });
 
 it('reads again a page the restarted reading had cancelled', async () => {
@@ -229,7 +254,7 @@ it('reads again a page the restarted reading had cancelled', async () => {
   await act(async () => screen.rerender(<GraduationPlanPage />));
   await act(async () => release());
 
-  await planReady('Cabe no prazo, com 4 períodos de folga');
+  await planReady('4 períodos de folga');
   expect(
     screen.queryByText(/^A leitura dos pré-requisitos parou/),
   ).not.toBeOnTheScreen();
@@ -277,7 +302,7 @@ it('opens a subject, postpones it a period and undoes it', async () => {
   expect(
     await screen.findByRole('button', { name: 'Desfazer o adiamento' }),
   ).toBeOnTheScreen();
-  expect(screen.getByLabelText('Formatura prevista: 2028.1')).toBeOnTheScreen();
+  expect(screen.getByLabelText(graduation('2028.1'))).toBeOnTheScreen();
   expect(
     screen.getByText('Adiada por você: entra em 2027.1 ou depois.'),
   ).toBeOnTheScreen();
@@ -296,9 +321,7 @@ it('opens a subject, postpones it a period and undoes it', async () => {
   await user().press(
     screen.getByRole('button', { name: 'Desfazer o adiamento' }),
   );
-  expect(
-    await screen.findByLabelText('Formatura prevista: 2027.2'),
-  ).toBeOnTheScreen();
+  expect(await screen.findByLabelText(graduation('2027.2'))).toBeOnTheScreen();
   expect(storedChoices()).toMatchObject({ postponed: {} });
 });
 
@@ -309,65 +332,143 @@ it('restores the plan the student postponed', async () => {
     postponed: { '10002': { period: '2027.1' } },
   });
   await renderPage();
-  expect(
-    await screen.findByLabelText('Formatura prevista: 2028.1'),
-  ).toBeOnTheScreen();
+  expect(await screen.findByLabelText(graduation('2028.1'))).toBeOnTheScreen();
   expect(screen.getByText('Adiada por você')).toBeOnTheScreen();
   await user().press(screen.getByRole('button', { name: 'Restaurar o plano' }));
-  expect(
-    await screen.findByLabelText('Formatura prevista: 2027.2'),
-  ).toBeOnTheScreen();
+  expect(await screen.findByLabelText(graduation('2027.2'))).toBeOnTheScreen();
   expect(screen.queryByText('Você adiou 1 disciplina.')).not.toBeOnTheScreen();
 });
 
 it('lets the student pick a later graduation with a lighter load', async () => {
-  // três sem pré-requisito a mais: com 3 por período a cadeia dita a data
-  const free = ['Desenho', 'Física I', 'Química'].map((name, i) => ({
-    ...PLAN_CURRICULUM[1],
-    id: `IME01-1000${6 + i}`,
-    name,
-    period: 1,
-  }));
-  mockCurriculum = makeQuery([...PLAN_CURRICULUM, ...free]);
+  mockCurriculum = makeQuery([...PLAN_CURRICULUM, ...FREE]);
   await renderPage();
   await planReady();
-  expect(screen.getByLabelText('Formatura prevista: 2027.2')).toBeOnTheScreen();
-  expect(screen.getByRole('radio', { name: /Formar em 2027.2/ })).toBeChecked();
-  expect(
-    screen.getByText('Até 3 disciplinas por período · 3 períodos'),
-  ).toBeOnTheScreen();
+  expect(screen.getByLabelText(graduation('2027.2'))).toBeOnTheScreen();
+  expect(cap()).toBe(
+    '2027.2, até 3 disciplinas por período, 3 períodos de folga',
+  );
+  expect(screen.getByRole('adjustable')).toBeOnTheScreen();
 
-  await user().press(screen.getByText('Formar em 2028.1'));
-  expect(
-    await screen.findByLabelText('Formatura prevista: 2028.1'),
-  ).toBeOnTheScreen();
-  expect(screen.getByRole('radio', { name: /Formar em 2028.1/ })).toBeChecked();
-  expect(
-    screen.getByText(
-      'Com até 2 disciplinas por período são 4 períodos. O mínimo possível é 3, pela cadeia Cálculo II → Cálculo III → Cálculo IV.',
-    ),
-  ).toBeOnTheScreen();
+  await moveCap('increment');
+  expect(await screen.findByLabelText(graduation('2028.1'))).toBeOnTheScreen();
+  expect(cap()).toBe(
+    '2028.1, até 2 disciplinas por período, 2 períodos de folga',
+  );
+  // só a mais cedo explica por que não há antes
+  await waitFor(() =>
+    expect(screen.queryByText(/^Mais cedo não dá/)).not.toBeOnTheScreen(),
+  );
   // a última fica sozinha: o aviso do mínimo da inscrição
   expect(
-    screen.getByText('Abaixo do mínimo de 2 disciplinas da inscrição'),
+    await screen.findByText('Abaixo do mínimo de 2 disciplinas da inscrição'),
   ).toBeOnTheScreen();
+  expect(storedChoices()).toMatchObject({ load: 2 });
+
+  // na ponta, não há mais tarde; e dá para voltar
+  await moveCap('increment');
+  expect(screen.getByLabelText(graduation('2028.1'))).toBeOnTheScreen();
+  await moveCap('decrement');
+  expect(await screen.findByLabelText(graduation('2027.2'))).toBeOnTheScreen();
+});
+
+it('divides the subjects again while the cap is dragged, and saves when it is dropped', async () => {
+  mockCurriculum = makeQuery([...PLAN_CURRICULUM, ...FREE]);
+  await renderPage();
+  await planReady();
+  const { callbacks } = screen.getByTestId('mock-gesture-detector').props
+    .gesture;
+  const cards = () =>
+    screen.getAllByText(/^\d créditos$|^1\d créditos$/).length;
+  expect(cards()).toBe(3);
+
+  // uma coluna para a direita, com o dedo ainda na tela
+  await act(async () => {
+    callbacks.onStart({});
+    callbacks.onUpdate({ translationX: 60 });
+  });
+  expect(screen.getByLabelText(graduation('2028.1'))).toBeOnTheScreen();
+  expect(screen.getByText('2 períodos de folga')).toBeOnTheScreen();
+  expect(storedChoices()).toBeUndefined();
+  expect(cards()).toBe(3);
+
+  // voltou e desistiu: nada muda
+  await act(async () => {
+    callbacks.onUpdate({ translationX: 2 });
+    callbacks.onFinalize({});
+  });
+  expect(screen.getByLabelText(graduation('2027.2'))).toBeOnTheScreen();
+  expect(storedChoices()).toBeUndefined();
+
+  await act(async () => {
+    callbacks.onStart({});
+    callbacks.onUpdate({ translationX: 400 });
+    callbacks.onFinalize({});
+  });
+  expect(await screen.findByLabelText(graduation('2028.1'))).toBeOnTheScreen();
+  await waitFor(() => expect(cards()).toBe(4));
   expect(storedChoices()).toMatchObject({ load: 2 });
 });
 
+it('goes back to the plan when the choice cannot be saved', async () => {
+  mockCurriculum = makeQuery([...PLAN_CURRICULUM, ...FREE]);
+  await renderPage();
+  await planReady();
+  jest.spyOn(stores.store, 'update').mockRejectedValue(new Error('disk full'));
+
+  await moveCap('increment');
+  expect(await screen.findByLabelText(graduation('2027.2'))).toBeOnTheScreen();
+  expect(screen.getByText('3 períodos de folga')).toBeOnTheScreen();
+});
+
+it('takes the graduation to the column the student touches', async () => {
+  mockCurriculum = makeQuery([...PLAN_CURRICULUM, ...FREE]);
+  await renderPage();
+  await planReady();
+  const touch = (locationX: number) =>
+    fireEvent.press(screen.getByTestId('plan-columns'), {
+      nativeEvent: { locationX },
+    });
+  // o que já passou não escolhe nada
+  await touch(4);
+  expect(storedChoices()).toBeUndefined();
+  await touch(600);
+  expect(await screen.findByLabelText(graduation('2028.1'))).toBeOnTheScreen();
+  expect(storedChoices()).toMatchObject({ load: 2 });
+});
+
+it('stops at the deadline: nobody graduates after it', async () => {
+  // com 2 por período a formatura cairia em 2028.1, depois do prazo
+  mockSynthesis = makeQuery(planSynthesis({ remaining: 3 }));
+  mockCurriculum = makeQuery([...PLAN_CURRICULUM, ...FREE]);
+  await renderPage();
+  await planReady('No limite do prazo');
+  expect(screen.getByLabelText(graduation('2027.2'))).toBeOnTheScreen();
+  expect(screen.getByTestId('plan-cap').props.accessibilityRole).toBe('image');
+});
+
+it('still shows a choice the deadline left behind, with the way back', async () => {
+  stores.data.set(`s:${PLAN_PREFERENCES_KEY}`, {
+    version: 1,
+    load: 2,
+    postponed: {},
+  });
+  mockSynthesis = makeQuery(planSynthesis({ remaining: 3 }));
+  mockCurriculum = makeQuery([...PLAN_CURRICULUM, ...FREE]);
+  await renderPage();
+  await planReady('1 período além do prazo');
+  await moveCap('decrement');
+  await planReady('No limite do prazo');
+  expect(screen.getByLabelText(graduation('2027.2'))).toBeOnTheScreen();
+});
+
 it('counts the chosen graduation as a good moment when the student leaves the plan', async () => {
-  const free = ['Desenho', 'Física I', 'Química'].map((name, i) => ({
-    ...PLAN_CURRICULUM[1],
-    id: `IME01-1000${6 + i}`,
-    name,
-    period: 1,
-  }));
-  mockCurriculum = makeQuery([...PLAN_CURRICULUM, ...free]);
+  mockCurriculum = makeQuery([...PLAN_CURRICULUM, ...FREE]);
   const page = await renderPage();
   await planReady();
-  // tocar na que já está escolhida não é escolha
-  await user().press(screen.getByText('Formar em 2027.2'));
-  await user().press(screen.getByText('Formar em 2028.1'));
-  await screen.findByLabelText('Formatura prevista: 2028.1');
+  // já está na mais cedo: não é escolha
+  await moveCap('decrement');
+  await moveCap('increment');
+  await screen.findByLabelText(graduation('2028.1'));
   expect(mockMoment).not.toHaveBeenCalled();
   await page.unmount();
   expect(mockMoment).toHaveBeenCalledTimes(1);
@@ -383,9 +484,9 @@ it('does not count leaving the plan without a new choice', async () => {
 it('counts the subjects in progress as passed', async () => {
   mockSchedule = makeQuery([scheduleOf('IME01-10002', 'Cálculo II')]);
   await renderPage();
-  await planReady('Cabe no prazo, com 4 períodos de folga');
+  await planReady('4 períodos de folga');
   expect(mockGetSubjectDetails).toHaveBeenCalledTimes(3);
-  expect(screen.getByLabelText('Formatura prevista: 2027.1')).toBeOnTheScreen();
+  expect(screen.getByLabelText(graduation('2027.1'))).toBeOnTheScreen();
   await user().press(screen.getByText('Cálculo III'));
   expect(subjectSheet('Cálculo III')).toBeOnTheScreen();
   expect(screen.getByText('Em curso')).toBeOnTheScreen();
@@ -400,8 +501,8 @@ it('plans without the Síntese, from the account period', async () => {
   expect(
     await screen.findByText(/^Sem a Síntese da Formação, o app não sabe/),
   ).toBeOnTheScreen();
-  expect(screen.getByLabelText('Formatura prevista: 2027.2')).toBeOnTheScreen();
-  expect(screen.queryByText(/^até /)).not.toBeOnTheScreen();
+  expect(screen.getByLabelText(graduation('2027.2'))).toBeOnTheScreen();
+  expect(drawn()).not.toContain('prazo');
 });
 
 it('corrects a delayed academic period in the plan and card, keeping the official deadline', async () => {
@@ -414,20 +515,19 @@ it('corrects a delayed academic period in the plan and card, keeping the officia
     { queryClient },
   );
   await planReady();
-  expect(screen.getByLabelText('Formatura prevista: 2018.2')).toBeOnTheScreen();
-  expect(screen.getByText('até 2020.1')).toBeOnTheScreen();
+  expect(screen.getByLabelText(graduation('2018.2'))).toBeOnTheScreen();
+  expect(drawn()).toContain('2020');
 
   await user().press(
     screen.getByRole('button', { name: /Período em curso: 2017.1/ }),
   );
   await user().press(screen.getByRole('radio', { name: '2016.2' }));
 
-  await planReady('Cabe no prazo, com 4 períodos de folga');
-  expect(screen.getByLabelText('Formatura prevista: 2018.1')).toBeOnTheScreen();
-  expect(screen.getByText('até 2020.1')).toBeOnTheScreen();
-  expect(
-    screen.getByText('O plano começa em 2017.1, após as disciplinas em curso.'),
-  ).toBeOnTheScreen();
+  await planReady('4 períodos de folga');
+  expect(screen.getByLabelText(graduation('2018.1'))).toBeOnTheScreen();
+  expect(drawn()).toContain('2020');
+  // o plano começa no período seguinte ao escolhido
+  expect(screen.getAllByText('2017.1')).not.toHaveLength(0);
   expect(
     screen.getByText(
       'Formatura prevista em 2018.1, em 3 períodos. 1 disciplina trava outras.',
@@ -443,18 +543,14 @@ it('corrects a delayed academic period in the plan and card, keeping the officia
   await act(() => onlineManager.setOnline(false));
   try {
     await renderPage();
-    await planReady('Cabe no prazo, com 4 períodos de folga');
-    expect(
-      screen.getByLabelText('Formatura prevista: 2018.1'),
-    ).toBeOnTheScreen();
+    await planReady('4 períodos de folga');
+    expect(screen.getByLabelText(graduation('2018.1'))).toBeOnTheScreen();
     await user().press(
       screen.getByRole('button', { name: /Período em curso: 2016.2/ }),
     );
     await user().press(screen.getByRole('radio', { name: /Automático/ }));
     await planReady();
-    expect(
-      screen.getByLabelText('Formatura prevista: 2018.2'),
-    ).toBeOnTheScreen();
+    expect(screen.getByLabelText(graduation('2018.2'))).toBeOnTheScreen();
   } finally {
     await act(() => onlineManager.setOnline(true));
   }
@@ -469,7 +565,7 @@ it('stops applying a period correction when the portal advances to a new semeste
   mockSynthesis = makeQuery({ ...planSynthesis(), currentPeriod: '2017.2' });
   await renderPage();
   await planReady();
-  expect(screen.getByLabelText('Formatura prevista: 2019.1')).toBeOnTheScreen();
+  expect(screen.getByLabelText(graduation('2019.1'))).toBeOnTheScreen();
   expect(
     screen.getByRole('button', { name: /Período em curso: 2017.2/ }),
   ).toBeOnTheScreen();
@@ -478,8 +574,8 @@ it('stops applying a period correction when the portal advances to a new semeste
 it('warns when the plan does not fit the deadline', async () => {
   mockSynthesis = makeQuery(planSynthesis({ remaining: 2 }));
   await renderPage();
-  await planReady('Passa do prazo máximo em 1 período');
-  expect(screen.getByText('até 2027.1')).toBeOnTheScreen();
+  await planReady('1 período além do prazo');
+  expect(drawn()).toEqual(expect.arrayContaining(['prazo', '2027']));
   expect(
     screen.getByText(/^Procure a coordenação do curso antes do fim do prazo/),
   ).toBeOnTheScreen();
@@ -510,7 +606,7 @@ it('stops reading when the portal asks for a pause and tries again', async () =>
   // as duas leituras em curso, e mais nenhuma
   expect(mockGetSubjectDetails).toHaveBeenCalledTimes(2);
   // sem os pré-requisitos, cabe tudo no próximo período
-  expect(screen.getByLabelText('Formatura prevista: 2026.2')).toBeOnTheScreen();
+  expect(screen.getByLabelText(graduation('2026.2'))).toBeOnTheScreen();
   await user().press(screen.getAllByText('Cálculo IV')[0]);
   expect(
     screen.getByText(/^Os pré-requisitos desta disciplina não foram lidos/),

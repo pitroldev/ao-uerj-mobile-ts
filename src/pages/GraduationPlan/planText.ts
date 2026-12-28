@@ -28,34 +28,31 @@ export function subjectMeta(subject: PlanSubject): string {
   return `${subject.id} · ${credits}${workload}`;
 }
 
-/** O prazo da Síntese diante do plano. */
-export function deadlineText(slack: number): string {
+/** O prazo da Síntese diante da formatura. */
+export function slackTag(slack: number): {
+  tone: Extract<UiTone, 'good' | 'warn' | 'bad'>;
+  icon: 'check_circle' | 'warning';
+  label: string;
+} {
   if (slack > 0) {
-    return `Cabe no prazo, com ${plural(slack, 'período', 'períodos')} de folga`;
+    return {
+      tone: 'good',
+      icon: 'check_circle',
+      label: `${plural(slack, 'período', 'períodos')} de folga`,
+    };
   }
-  if (slack === 0) return 'No limite do prazo: não sobra nenhum período';
-  return `Passa do prazo máximo em ${plural(-slack, 'período', 'períodos')}`;
+  if (slack === 0)
+    return { tone: 'warn', icon: 'warning', label: 'No limite do prazo' };
+  return {
+    tone: 'bad',
+    icon: 'warning',
+    label: `${plural(-slack, 'período', 'períodos')} além do prazo`,
+  };
 }
 
-/**
- * A cadeia mais longa diante do tamanho do plano. Com adiamentos, o período a
- * mais é deles, não da carga.
- */
-export function chainText(
-  periods: number,
-  chain: readonly string[],
-  load: number,
-  postponed = 0,
-): string | null {
-  if (chain.length < 2) return null;
-  const names = chain.join(' → ');
-  if (periods <= chain.length) {
-    return `O plano já está no mínimo possível: ${plural(chain.length, 'período', 'períodos')}, pela cadeia ${names}.`;
-  }
-  const cause = postponed
-    ? `Com ${postponed === 1 ? 'o adiamento' : 'os adiamentos'}`
-    : `Com até ${plural(load, 'disciplina', 'disciplinas')} por período`;
-  return `${cause} são ${plural(periods, 'período', 'períodos')}. O mínimo possível é ${chain.length}, pela cadeia ${names}.`;
+/** Por que não dá para se formar antes: uma disciplina espera a outra. */
+export function chainText(chain: readonly string[]): string {
+  return `Mais cedo não dá: ${chain.join(' → ')}, uma depois da outra.`;
 }
 
 /** Por que a disciplina está naquele período do plano. */

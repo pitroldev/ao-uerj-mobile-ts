@@ -8,6 +8,7 @@ import type { DrawerNavigationProp } from '@react-navigation/drawer';
 
 import {
   BlockedState,
+  BottomSheet,
   Button,
   Card,
   EmptyState,
@@ -16,12 +17,10 @@ import {
   List,
   ListRow,
   Notice,
+  OptionList,
   ProgressBar,
-  Radio,
   Section,
-  SelectField,
   Skeleton,
-  StatGroup,
   StatusLabel,
   Tag,
   Text,
@@ -46,23 +45,23 @@ import { useOnlineStatus } from '@root/modules/academics/presentation/useOnlineS
 import { usePortalStatus } from '@root/modules/connectivity/presentation/PortalStatusContext';
 import { useMomentOnLeave } from '@root/modules/delivery/presentation/positiveMoments';
 
+import { PlanDrawing } from './PlanDrawing';
 import { PlanSubjectSheet } from './PlanSubjectSheet';
 import {
   blocksText,
   blocksTone,
   chainText,
-  deadlineText,
   plural,
   subjectMeta,
 } from './planText';
 import {
   Bar,
   Block,
-  Fact,
-  Facts,
+  Centre,
   Foot,
   PeriodCard,
   PeriodList,
+  Periods,
   Row,
   RowStart,
   Status,
@@ -79,13 +78,13 @@ const COPY = {
     'Calculado no aparelho. Os pré-requisitos vêm da Pesquisa de Disciplinas e ficam guardados por versão curricular.',
   done: 'Nada a planejar: as obrigatórias que faltam estão em curso e os créditos de eletivas estão completos.',
   error: 'Não foi possível carregar o currículo e o histórico.',
-  load: `Cada opção usa a menor carga que chega àquela formatura, com no mínimo ${MIN_SUBJECTS_PER_PERIOD} disciplinas por período.`,
+  late: 'Procure a coordenação do curso antes do fim do prazo: o plano não cabe nos períodos que restam.',
 };
 
 /**
- * Plano até a formatura: as disciplinas que faltam distribuídas pelos
- * próximos períodos, com o prazo da Síntese, quando formar, os gargalos e cada
- * período. Tocar numa disciplina abre o detalhe, com a opção de adiá-la.
+ * Plano até a formatura: o curso em um desenho (`PlanDrawing`), onde o aluno
+ * escolhe quando se formar, e as disciplinas de cada período que falta. Tocar
+ * numa disciplina abre o detalhe, com a opção de adiá-la.
  */
 export function GraduationPlanPage() {
   const navigation =
@@ -150,9 +149,9 @@ export function GraduationPlanPage() {
 function PlanSkeleton() {
   return (
     <>
-      <Skeleton height={88} />
+      <Skeleton height={56} />
       <Block>
-        <Skeleton height={120} />
+        <Skeleton height={210} />
       </Block>
       <Block>
         <Skeleton height={200} />
@@ -164,37 +163,31 @@ function PlanSkeleton() {
 /** A primeira leitura dos pré-requisitos, uma página por disciplina. */
 function Reading({ done, total }: { done: number; total: number }) {
   return (
-    <>
-      <StatGroup
-        items={[
-          { value: '–', label: 'Formatura prevista' },
-          { value: '–', label: 'Períodos no plano' },
-        ]}
-      />
-      <Section title="Lendo os pré-requisitos">
-        <Card>
-          <Row>
-            <Text weight="semibold">Pesquisa de Disciplinas</Text>
-            <Text variant="meta" tone="muted" tabular>
-              {done} de {total}
-            </Text>
-          </Row>
-          <Bar>
-            <ProgressBar
-              value={total ? done / total : 0}
-              accessibilityLabel={`Pré-requisitos lidos: ${done} de ${total}`}
-            />
-          </Bar>
-          <Text variant="meta" tone="muted">
-            Uma consulta por disciplina que falta. Fica guardado por versão
-            curricular: depois da primeira vez, o plano abre na hora.
+    <Section title="Lendo os pré-requisitos">
+      <Card>
+        <Row>
+          <Text weight="semibold">Pesquisa de Disciplinas</Text>
+          <Text variant="meta" tone="muted" tabular>
+            {done} de {total}
           </Text>
-        </Card>
-        <Block>
-          <Skeleton height={160} />
-        </Block>
-      </Section>
-    </>
+        </Row>
+        <Bar>
+          <ProgressBar
+            value={total ? done / total : 0}
+            accessibilityLabel={`Pré-requisitos lidos: ${done} de ${total}`}
+          />
+        </Bar>
+        <Text variant="meta" tone="muted">
+          Só na primeira vez. Depois, o plano abre na hora.
+        </Text>
+      </Card>
+      <Block>
+        <Skeleton height={210} />
+      </Block>
+      <Block>
+        <Skeleton height={160} />
+      </Block>
+    </Section>
   );
 }
 
@@ -208,254 +201,119 @@ function Plan({
   /** Escolheu outra formatura (dentro do prazo da Síntese). */
   onChoose: () => void;
 }) {
-  const { plan, label, deadline, synthesis, catalog } = view;
+  const { plan, label, deadline, catalog, loadOptions, load } = view;
   // ler de novo esquece o que foi lido: sem o portal, ficaria sem nada
   const online = useOnlineStatus();
   const portal = usePortalStatus();
   const canReread = online && !portal.down;
-  const length = plan.periods.length;
-  const last = length ? label(length - 1) : '–';
   const names = new Map(view.subjects.map(item => [item.key, item.name]));
-  const chain = chainText(
-    length,
-    plan.graph.chain.map(key => names.get(key) ?? key),
-    view.load,
-    view.postponed.size,
-  );
+  const { chain } = plan.graph;
+  // na formatura mais cedo, a cadeia de pré-requisitos diz por que não há antes
+  const limited =
+    load === loadOptions[0]?.load &&
+    chain.length > 1 &&
+    plan.periods.length <= chain.length;
   const bottlenecks = view.subjects
     .filter(item => isBottleneck(plan.graph, item.key))
     .sort((a, b) => blocksOf(plan.graph, b.key) - blocksOf(plan.graph, a.key));
   const failed = view.unread.filter(item =>
     catalog.failed.some(id => id === item.id),
   );
-  const used = synthesis?.periods.used ?? 0;
-  const periodOptions = view.detectedPeriod
-    ? [
-        ...new Set([
-          ...[-2, -1, 0, 1, 2].map(offset =>
-            periodAfter(view.detectedPeriod!, offset),
-          ),
-          view.current,
-        ]),
-      ]
-        .filter((period): period is string => period !== null)
-        .sort()
-        .map(period => ({ value: period, label: period }))
-    : [];
 
   return (
     <>
-      <StatGroup
-        items={[
-          { value: last, label: 'Formatura prevista' },
-          { value: String(length), label: 'Períodos no plano' },
-        ]}
-      />
-
-      <Block>
-        <SelectField
-          label="Período em curso"
-          valueLabel={view.current ?? 'Não informado'}
-          value={view.periodAdjusted ? view.current : 'automatic'}
-          aside={view.periodAdjusted ? 'Ajustado' : undefined}
-          disabled={!view.detectedPeriod && !view.periodAdjusted}
-          options={[
-            {
-              value: 'automatic',
-              label: 'Automático',
-              description: view.detectedPeriod
-                ? `${view.detectedPeriod} no Aluno Online`
-                : 'O Aluno Online não informou o período.',
-            },
-            ...periodOptions,
-          ]}
-          onChange={value => {
-            void view.setCurrentPeriod(value === 'automatic' ? null : value);
-          }}
-        />
-        <Status>
-          <Text variant="meta" tone="muted">
-            {view.current
-              ? `O plano começa em ${label(0)}, após as disciplinas em curso.`
-              : 'O plano usa períodos numerados até o Aluno Online informar o período em curso.'}
-          </Text>
-          <Text variant="meta" tone="muted">
-            {view.periodAdjusted
-              ? 'Ajuste salvo neste aparelho. Volta ao automático quando o Aluno Online avançar de período.'
-              : 'Calendário atrasado? Escolha o período que você está cursando.'}
-          </Text>
-        </Status>
-      </Block>
-
-      {deadline ? (
-        <Section title="Prazo">
-          <Card>
-            <Row>
-              <Text variant="meta" tone="muted">
-                Síntese da Formação
-              </Text>
-              {deadline.last ? (
-                <Tag tone={deadline.level} label={`até ${deadline.last}`} />
-              ) : null}
-            </Row>
-            <Bar>
-              <ProgressBar
-                value={Math.min(
-                  1,
-                  (used + length) / Math.max(1, used + deadline.remaining),
-                )}
-                tone={deadline.level}
-                accessibilityLabel={`Prazo: ${deadlineText(deadline.slack)}`}
-              />
-            </Bar>
-            <StatusLabel
-              tone={deadline.level}
-              icon={deadline.level === 'good' ? 'check_circle' : 'warning'}
-              label={deadlineText(deadline.slack)}
-              lines={2}
-            />
-            <Facts>
-              <Fact>
-                <Text variant="caption" tone="muted">
-                  Usados
-                </Text>
-                <Text weight="semibold" tabular>
-                  {synthesis?.periods.used ?? '–'}
-                </Text>
-              </Fact>
-              <Fact>
-                <Text variant="caption" tone="muted">
-                  No plano
-                </Text>
-                <Text weight="semibold" tabular>
-                  {length}
-                </Text>
-              </Fact>
-              <Fact>
-                <Text variant="caption" tone="muted">
-                  {view.periodAdjusted ? 'Até o prazo' : 'Restantes'}
-                </Text>
-                <Text weight="semibold" tabular>
-                  {deadline.remaining}
-                </Text>
-              </Fact>
-            </Facts>
-          </Card>
-          {deadline.slack < 0 ? (
-            <Block>
-              <Notice
-                tone="bad"
-                icon="warning"
-                text="Procure a coordenação do curso antes do fim do prazo: o plano não cabe nos períodos que restam."
-              />
-            </Block>
-          ) : null}
-        </Section>
-      ) : (
-        <Section title="Prazo">
-          <Notice tone="neutral" icon="info" text={COPY.noSynthesis} />
-        </Section>
-      )}
-
-      <Section title="Quando formar" description={COPY.load}>
-        {view.loadOptions.length > 1 ? (
-          <List
-            accessibilityRole="radiogroup"
-            accessibilityLabel="Quando formar"
-          >
-            {view.loadOptions.map(option => {
-              const checked = option.load === view.load;
-              return (
-                <ListRow
-                  key={option.load}
-                  title={
-                    option.last
-                      ? `Formar em ${option.last}`
-                      : plural(option.periods, 'período', 'períodos')
-                  }
-                  meta={`Até ${plural(option.load, 'disciplina', 'disciplinas')} por período · ${plural(option.periods, 'período', 'períodos')}`}
-                  facts={
-                    option.slack !== null && option.slack < 0 ? (
-                      <StatusLabel
-                        tone="bad"
-                        icon="warning"
-                        label="Passa do prazo da Síntese"
-                      />
-                    ) : undefined
-                  }
-                  leading={<Radio selected={checked} />}
-                  onPress={() => {
-                    if (
-                      !checked &&
-                      (option.slack === null || option.slack >= 0)
-                    )
-                      onChoose();
-                    void view.setLoad(option.load);
-                  }}
-                  accessibilityRole="radio"
-                  accessibilityState={{ checked }}
-                />
-              );
-            })}
-          </List>
-        ) : (
-          <Text variant="meta" tone="muted">
-            {`A formatura fica em ${last} com até ${plural(view.load, 'disciplina', 'disciplinas')} por período: mais carga não adianta a data.`}
-          </Text>
+      <PlanDrawing
+        soFar={view.soFar}
+        // depois do prazo ninguém se forma: só a mais cedo e a já escolhida
+        // continuam no desenho
+        options={loadOptions.filter(
+          (option, index) =>
+            !index ||
+            option.load === load ||
+            option.slack === null ||
+            option.slack >= 0,
         )}
-        {chain ? (
-          <Block>
-            <Notice tone="info" icon="lightbulb" text={chain} />
-          </Block>
-        ) : null}
-        {view.postponed.size ? (
-          <Block>
-            <Notice
-              tone="neutral"
-              icon="event_upcoming"
-              text={`Você adiou ${plural(view.postponed.size, 'disciplina', 'disciplinas')}.`}
-              action={{
-                label: 'Restaurar o plano',
-                onPress: () => {
-                  void view.reset();
-                },
-              }}
-            />
-          </Block>
-        ) : null}
-      </Section>
-
-      {catalog.stoppedBy || failed.length || plan.unplanned.length ? (
-        <Section title="Avisos">
-          {catalog.stoppedBy ? (
-            <Notice
-              tone="warn"
-              icon="sync_problem"
-              text={COPY.stopped}
-              onRetry={catalog.retry}
-            />
-          ) : null}
-          {failed.length ? (
-            <Block>
-              <Notice
-                tone="warn"
-                icon="warning"
-                text={`Não deu para ler os pré-requisitos de ${failed.map(item => item.name).join(', ')}. O plano as trata como livres.`}
-                onRetry={catalog.retry}
-              />
-            </Block>
-          ) : null}
-          {plan.unplanned.length ? (
-            <Block>
-              <Notice
-                tone="bad"
-                icon="error"
-                text={`Fora do plano: ${plan.unplanned.map(item => item.name).join(', ')}. Um pré-requisito delas não está entre as disciplinas que faltam.`}
-              />
-            </Block>
-          ) : null}
-        </Section>
+        load={load}
+        current={view.current}
+        remaining={deadline?.remaining ?? null}
+        onChoose={option => {
+          if (option.slack === null || option.slack >= 0) onChoose();
+          return view.setLoad(option.load);
+        }}
+      />
+      {limited ? (
+        <Block>
+          <Text variant="meta" tone="muted">
+            {chainText(chain.map(key => names.get(key) ?? key))}
+          </Text>
+        </Block>
       ) : null}
+
+      {deadline && deadline.slack < 0 ? (
+        <Block>
+          <Notice tone="bad" icon="warning" text={COPY.late} />
+        </Block>
+      ) : null}
+      {deadline ? null : (
+        <Block>
+          <Notice tone="neutral" icon="info" text={COPY.noSynthesis} />
+        </Block>
+      )}
+      {catalog.stoppedBy ? (
+        <Block>
+          <Notice
+            tone="warn"
+            icon="sync_problem"
+            text={COPY.stopped}
+            onRetry={catalog.retry}
+          />
+        </Block>
+      ) : null}
+      {failed.length ? (
+        <Block>
+          <Notice
+            tone="warn"
+            icon="warning"
+            text={`Não deu para ler os pré-requisitos de ${failed.map(item => item.name).join(', ')}. O plano as trata como livres.`}
+            onRetry={catalog.retry}
+          />
+        </Block>
+      ) : null}
+      {plan.unplanned.length ? (
+        <Block>
+          <Notice
+            tone="bad"
+            icon="error"
+            text={`Fora do plano: ${plan.unplanned.map(item => item.name).join(', ')}. Um pré-requisito delas não está entre as disciplinas que faltam.`}
+          />
+        </Block>
+      ) : null}
+      {view.postponed.size ? (
+        <Block>
+          <Notice
+            tone="neutral"
+            icon="event_upcoming"
+            text={`Você adiou ${plural(view.postponed.size, 'disciplina', 'disciplinas')}.`}
+            action={{
+              label: 'Restaurar o plano',
+              onPress: () => {
+                void view.reset();
+              },
+            }}
+          />
+        </Block>
+      ) : null}
+
+      <Periods>
+        {plan.periods.map(period => (
+          <PeriodBlock
+            key={period.index}
+            period={period}
+            view={view}
+            onSelect={onSelect}
+          />
+        ))}
+      </Periods>
 
       {bottlenecks.length ? (
         <Section
@@ -487,36 +345,84 @@ function Plan({
         </Section>
       ) : null}
 
-      <Section title="Período a período">
-        {plan.periods.map(period => (
-          <PeriodBlock
-            key={period.index}
-            period={period}
-            view={view}
-            onSelect={onSelect}
-          />
-        ))}
-        <Foot>
-          <FootNote icon="info" text={COPY.estimate} />
-          <FootNote icon="lock" text={COPY.privacy} />
-          <Button
-            variant="text"
-            size="sm"
-            icon="refresh"
-            label="Ler os pré-requisitos de novo"
-            accessibilityHint={
-              canReread
-                ? undefined
-                : 'Indisponível sem conexão com o Aluno Online'
-            }
-            disabled={!canReread}
-            onPress={() => {
-              void catalog.reload();
-            }}
-          />
-        </Foot>
-      </Section>
+      <CurrentPeriod view={view} />
+      <Foot>
+        <FootNote icon="info" text={COPY.estimate} />
+        <FootNote icon="lock" text={COPY.privacy} />
+        <Button
+          variant="text"
+          size="sm"
+          icon="refresh"
+          label="Ler os pré-requisitos de novo"
+          accessibilityHint={
+            canReread
+              ? undefined
+              : 'Indisponível sem conexão com o Aluno Online'
+          }
+          disabled={!canReread}
+          onPress={() => {
+            void catalog.reload();
+          }}
+        />
+      </Foot>
     </>
+  );
+}
+
+/**
+ * O período de onde o plano parte. Com o calendário atrasado, a matrícula do
+ * portal pode estar à frente das aulas: o aluno corrige aqui.
+ */
+function CurrentPeriod({ view }: { view: GraduationPlanView }) {
+  const [open, setOpen] = useState(false);
+  const { current, detectedPeriod, periodAdjusted } = view;
+  const around = detectedPeriod
+    ? [-2, -1, 0, 1, 2].map(offset => periodAfter(detectedPeriod, offset))
+    : [];
+  const options = [...new Set([...around, current])]
+    .filter((period): period is string => period !== null)
+    .sort()
+    .map(period => ({ value: period, label: period }));
+
+  return (
+    <Centre>
+      <Button
+        variant="text"
+        size="sm"
+        icon="edit"
+        label={`Período em curso: ${current ?? 'não informado'}`}
+        accessibilityHint="Troca o período de onde o plano parte"
+        disabled={!detectedPeriod && !periodAdjusted}
+        onPress={() => setOpen(true)}
+      />
+      <BottomSheet
+        visible={open}
+        onClose={() => setOpen(false)}
+        title="Período em curso"
+      >
+        <Text variant="meta" tone="muted">
+          Calendário atrasado? Escolha o período que você está cursando.
+        </Text>
+        <OptionList
+          accessibilityLabel="Período em curso"
+          value={periodAdjusted ? current : 'automatic'}
+          options={[
+            {
+              value: 'automatic',
+              label: 'Automático',
+              description: detectedPeriod
+                ? `${detectedPeriod} no Aluno Online`
+                : 'O Aluno Online não informou o período.',
+            },
+            ...options,
+          ]}
+          onSelect={value => {
+            setOpen(false);
+            void view.setCurrentPeriod(value === 'automatic' ? null : value);
+          }}
+        />
+      </BottomSheet>
+    </Centre>
   );
 }
 

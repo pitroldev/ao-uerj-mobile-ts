@@ -8,6 +8,7 @@ export const Block = styled.View`
 
 export const Row = styled.View`
   flex-direction: row;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: ${({ theme }) => theme.spacing.sm}px;
@@ -48,8 +49,17 @@ export const PeriodList = styled(List)`
   margin-bottom: -${({ theme }) => theme.spacing.md}px;
 `;
 
+export const Periods = styled.View`
+  margin-top: ${({ theme }) => theme.spacing.xl}px;
+`;
+
 export const PeriodCard = styled.View`
   margin-bottom: ${({ theme }) => theme.spacing.md}px;
+`;
+
+export const Centre = styled.View`
+  align-items: center;
+  margin-top: ${({ theme }) => theme.spacing.md}px;
 `;
 
 export const Foot = styled.View`

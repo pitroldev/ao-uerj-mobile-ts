@@ -28,6 +28,7 @@ import {
   type CatalogProgress,
   type PrerequisiteEntries,
 } from '../application/PrerequisiteCatalog';
+import { courseSoFar } from '../application/courseSoFar';
 import {
   planInputs,
   planSubject,
@@ -63,16 +64,19 @@ function usePlanPreferences() {
     staleTime: Infinity,
     retry: false,
   });
+  /** `false`: não deu para guardar, e o plano fica como estava. */
   const change = useCallback(
     async (update: (current: PlanPreferences) => PlanPreferences) => {
-      if (!scope || identity.getSnapshot().account?.scope !== scope) return;
+      if (!scope || identity.getSnapshot().account?.scope !== scope)
+        return false;
       try {
         const next = await graduation.preferences.change(scope, update);
         if (identity.getSnapshot().account?.scope === scope) {
           queryClient.setQueryData(queryKey, next);
         }
+        return true;
       } catch {
-        // a escolha volta a valer na próxima tentativa
+        return false;
       }
     },
     [graduation, identity, queryClient, queryKey, scope],
@@ -392,6 +396,7 @@ export function useGraduationPlan({ load }: { load: boolean }) {
     const periods = item.plan.periods.length;
     return {
       load: item.load,
+      plan: item.plan,
       periods,
       last: periods ? label(periods - 1) : null,
       slack: deadlineSlack(item.plan, remaining),
@@ -425,11 +430,17 @@ export function useGraduationPlan({ load }: { load: boolean }) {
     return keys;
   }, [inProgress]);
 
+  /** Quantas ele já passou em cada período e quantas está cursando. */
+  const soFar = useMemo(
+    () => courseSoFar(history ?? [], inProgressKeys, current),
+    [current, history, inProgressKeys],
+  );
+
   const unread = subjects.filter(
     item => !item.placeholder && item.prerequisites === null,
   );
 
-  /** Escolhe a formatura pela carga (disciplinas por período). */
+  /** Escolhe a formatura pela carga; `false` se não deu para guardar. */
   const setLoad = useCallback(
     (value: number) =>
       change(currentChoices => ({ ...currentChoices, load: value })),
@@ -509,6 +520,7 @@ export function useGraduationPlan({ load }: { load: boolean }) {
     names,
     completed: inputs?.completed ?? new Set<string>(),
     inProgress: inProgressKeys,
+    soFar,
     label,
     current,
     detectedPeriod: detected,

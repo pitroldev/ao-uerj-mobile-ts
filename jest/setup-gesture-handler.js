@@ -4,7 +4,15 @@ jest.mock('react-native-gesture-handler', () => {
   const React = require('react');
   const { View, ScrollView, FlatList, TextInput } = require('react-native');
   const createGesture = type => {
-    const gesture = { type, callbacks: {}, minDistance: () => gesture };
+    const gesture = { type, callbacks: {} };
+    for (const setting of [
+      'minDistance',
+      'enabled',
+      'activeOffsetX',
+      'failOffsetY',
+    ]) {
+      gesture[setting] = () => gesture;
+    }
     for (const method of [
       'onBegin',
       'onStart',

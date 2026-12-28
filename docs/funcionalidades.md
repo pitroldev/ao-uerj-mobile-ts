@@ -223,10 +223,16 @@ Em Meu Progresso, o cartão "Plano até a formatura" abre a tela do plano: as ob
   - Cada grupo de pré-requisitos é um "ou", e todos os grupos valem. Um grupo com uma só alternativa entre as que faltam vira dependência.
   - Gargalo é a disciplina que trava, direta ou indiretamente, ao menos 3 outras. A cadeia mais longa de dependências é o mínimo de períodos possível.
   - A trava de créditos usa o mínimo informado no currículo da conta, inclusive quando é zero. Só na ausência desse valor usa a Pesquisa de Disciplinas, que pode listar outras ramificações; não escolhe o maior entre as duas fontes. A comparação conta os créditos obrigatórios aprovados, com os do período em curso.
-  - A carga é contada em disciplinas por período, com no mínimo 2, o piso da inscrição. "Quando formar" lista as formaturas possíveis, cada uma com a menor carga que chega lá. O padrão é a mais cedo, e uma carga maior que não adianta a data não vira opção.
+  - A carga é contada em disciplinas por período, com no mínimo 2, o piso da inscrição. Cada formatura possível usa a menor carga que chega lá. O padrão é a mais cedo, e uma carga maior que não adianta a data não vira opção. Depois do prazo, só fica a mais cedo, quando nem ela cabe, ou a que o aluno já tinha escolhido.
   - Cada período recebe, até a carga, primeiro as disciplinas que travam outras; depois, pelo período recomendado no currículo. Um período fica com 1 disciplina só quando não há outra disponível, e o cartão avisa que ele está abaixo do mínimo da inscrição.
   - As eletivas entram como vagas "a escolher", no tamanho mais comum das disciplinas do grupo.
   - "Adiar um período", na folha da disciplina, guarda o período a partir do qual ela pode entrar. Antes, a folha mostra o efeito na formatura. "Restaurar o plano" desfaz todos os adiamentos.
+- **O desenho** (`PlanDrawing.tsx`, com as contas em `drawingFrame.ts`): o curso inteiro numa figura só.
+  - Cada quadrado é uma disciplina e cada coluna, um período: em cinza as que o aluno já passou, em azul cheio as de agora, vazadas as que faltam.
+  - O capelo marca a formatura. Arrastar o capelo, ou tocar em outra data, divide de novo as que faltam. No leitor de tela, ele é um controle que sobe e desce.
+  - A faixa verde no chão são os períodos de folga até o prazo, que é a linha tracejada.
+  - O prazo costuma ficar muito longe. Enquanto cada coluna tem pelo menos 22 dp, o desenho mostra todos os períodos até ele. Quando não tem, o eixo é cortado ("//") depois da última formatura possível, e o prazo vai para o canto, com a data dele. Assim, um prazo daqui a 20 períodos não espreme os que importam.
+  - Se nem assim couber, os períodos mais antigos somem primeiro, com o mesmo corte.
 - **Limites:**
   - O plano não conhece vagas, horários, a oferta de cada período nem correquisitos. A inscrição de verdade pode mudar.
   - Sem a Síntese, não há prazo, e os créditos exigidos das eletivas são os configurados em Meu Progresso.
