@@ -300,6 +300,11 @@ it('keeps a document on the device with a switch, and opens it without internet'
   await act(() => request.resolve(PDF));
   await waitFor(() => expect(keep()).not.toBeBusy());
   expect(keep()).toBeChecked();
+  // o nome é explícito: no Android, "ocupado" ficaria no lugar dele
+  expect(keep()).toHaveProp(
+    'accessibilityLabel',
+    'Guardar no aparelho, Abre sem internet',
+  );
   await user.press(screen.getByRole('button', { name: 'Fechar' }));
 
   await act(() => onlineManager.setOnline(false));

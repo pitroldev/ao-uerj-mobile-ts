@@ -107,6 +107,9 @@ export function OptionsSheet({
               trailing={<Switch value={kept || saving} />}
               accessibilityRole="switch"
               accessibilityState={{ checked: kept || saving, busy: saving }}
+              // sem o nome aqui, o Android troca o da linha por "ocupado" e não
+              // o devolve quando acaba de guardar
+              accessibilityLabel={`${label}, ${row.subtitle}`}
               onPress={onKeep}
             />
           ) : (

@@ -89,6 +89,17 @@ export function NoticeSheet({
   const current = notice ?? shown;
   const gate =
     current?.place.type === 'gate' ? GATE_TEXT[current.place.gate] : null;
+  const doubt = current?.flagged
+    ? {
+        title: 'Você disse que não é verdade',
+        subtitle: 'Com três, o aviso sai do ar.',
+      }
+    : {
+        title: 'Não é verdade',
+        subtitle: gate
+          ? 'Denunciar um relato falso.'
+          : 'Para aviso falso ou de brincadeira. Se só acabou, use "Acabou".',
+      };
 
   const onAnswer = async (target: CampusNotice, value: NoticeAnswer) => {
     if (busy || disabled) return;
@@ -292,18 +303,8 @@ export function NoticeSheet({
             <List>
               <ListRow
                 leadingIcon="flag"
-                title={
-                  current.flagged
-                    ? 'Você disse que não é verdade'
-                    : 'Não é verdade'
-                }
-                subtitle={
-                  current.flagged
-                    ? 'Com três, o aviso sai do ar.'
-                    : gate
-                      ? 'Denunciar um relato falso.'
-                      : 'Para aviso falso ou de brincadeira. Se só acabou, use "Acabou".'
-                }
+                title={doubt.title}
+                subtitle={doubt.subtitle}
                 disabled={disabled || current.flagged || busy}
                 onPress={() => {
                   void flag(current);
@@ -313,6 +314,9 @@ export function NoticeSheet({
                   disabled: disabled || current.flagged || busy,
                   busy: flagging,
                 }}
+                // sem o nome aqui, o Android o troca por "ocupado" e não o
+                // devolve quando a resposta chega
+                accessibilityLabel={`${doubt.title}. ${doubt.subtitle}`}
               />
             </List>
           ) : null}
