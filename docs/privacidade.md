@@ -1,13 +1,13 @@
 # Política de privacidade do AO UERJ
 
-**Última atualização:** 27 de dezembro de 2026
+**Última atualização:** 28 de dezembro de 2026
 
 O AO UERJ é um app não oficial e de código aberto para alunos da UERJ. Ele não tem vínculo com a universidade e usa a sua conta do Aluno Online. Esta política explica o que fica no seu celular, o que vai para o servidor do app, quem vê cada coisa e por quanto tempo. Ela vale para o app no Android, distribuído pela Google Play, e no iPhone, distribuído pela App Store.
 
 ## Resumo
 
 - A sua senha do Aluno Online só vai para o portal da UERJ e fica guardada, cifrada, no seu celular.
-- As suas notas, o histórico, a grade e os documentos ficam no seu celular. Eles não vão para o servidor do app.
+- As suas notas, o histórico, a grade e os documentos ficam no seu celular. Eles não vão para o servidor do app. Para mostrar o mural, vão só os códigos das disciplinas e das turmas que você cursa, e o servidor não os guarda.
 - O app manda ao servidor do AO UERJ a sua **matrícula** e o seu **nome**, para confirmar que você é aluno e moderar o mural, a Companhia agora e o Agora no campus.
 - Se você ligar um **aviso de vaga**, o servidor passa a saber qual turma você espera. Os outros alunos não ficam sabendo.
 - Se você **anotar a sala** de uma aula para a turma, os colegas veem a sala, mas não quem anotou. Dá para deixar só para você.
@@ -54,6 +54,8 @@ Para usar o mural, a busca de docentes, a Companhia agora, o Agora no campus, o 
 ### Mural de mensagens
 
 Quando você escreve no mural de uma turma, o app manda o nome que você quer mostrar, a disciplina, a turma, o período e o texto. A mensagem aparece para quem abrir o mural da mesma turma. Ela fica guardada sem prazo de remoção, ligada à sua identificação, para a moderação.
+
+Para mostrar a última mensagem de cada turma e quantas são novas para você, o app manda ao servidor os códigos das disciplinas e das turmas que você cursa, o período e a data da última mensagem que você viu em cada uma. O servidor usa isso só para responder e não guarda. A data de leitura fica no seu celular até você sair da conta.
 
 ### Busca de docentes
 
@@ -158,7 +160,7 @@ O servidor do app registra cada pedido sem o IP, sem o User-Agent e sem o conte�
 - Não usa ferramentas de análise, de rastreamento ou de publicidade, nem o identificador de publicidade do Android ou do iPhone.
 - Não vende os seus dados nem os compartilha para publicidade.
 - Não pede a localização, a câmera, o microfone, os contatos nem os arquivos do celular.
-- Não manda ao servidor a sua senha, as suas notas, o histórico nem a sua grade. Ao anotar uma sala para a turma, vão só os dados daquela aula.
+- Não manda ao servidor a sua senha, as suas notas, o histórico nem a sua grade de horários. Ao anotar uma sala para a turma, vão só os dados daquela aula. Para mostrar o mural, só as disciplinas e as turmas que você cursa.
 
 ## Por quanto tempo
 
@@ -169,6 +171,7 @@ O servidor do app registra cada pedido sem o IP, sem o User-Agent e sem o conte�
 | Cadastro (matrícula, nome e aparelhos)               | servidor           | enquanto você usar o app, ou até você pedir a exclusão          |
 | Sessão                                               | servidor e celular | até 30 dias sem uso, ou até você sair da conta                  |
 | Mensagens do mural e relatos de erro                 | servidor           | sem prazo, até você pedir a exclusão                            |
+| Até onde você leu o mural                            | celular            | até você sair da conta                                          |
 | Aviso de vaga (a disciplina e a turma)               | servidor           | até você desligar ou sair, ou 14 dias                           |
 | Vagas lidas pelos celulares, sem dizer quem leu      | servidor           | 15 dias depois da última leitura                                |
 | Sala que você anotou para a turma                    | servidor           | até você apagar, ou até o último dia de aula do período         |
