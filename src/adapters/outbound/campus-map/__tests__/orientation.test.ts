@@ -124,6 +124,39 @@ it('changes the entry route and instruction without changing the route on the up
   expect(metro.route).toEqual(sfx.route);
 });
 
+describe('the stretch of each step', () => {
+  const same = (a: readonly number[], b: readonly number[]) =>
+    a[0] === b[0] && a[1] === b[1];
+
+  it.each(['6019 B', '6113 D', '5116 F', '6029 F', '9023 D', '6002 C'])(
+    'walks the whole route to %s, each step from where the last one stopped',
+    input => {
+      const { route, steps } = orientation(input);
+      const inside = steps.filter(step => step.floor && step.path.length > 1);
+      expect(inside.length).toBeGreaterThan(0);
+      expect(same(inside[0].path[0], route[0])).toBe(true);
+      inside.slice(1).forEach((step, index) => {
+        expect(same(step.path[0], inside[index].path.at(-1)!)).toBe(true);
+      });
+      expect(same(inside.at(-1)!.path.at(-1)!, route.at(-1)!)).toBe(true);
+    },
+  );
+
+  it('starts outside, at the gate the student chose', () => {
+    for (const entrance of ['metro', 'sfx'] as const) {
+      const { steps, entranceRoute } = orientation('6019 B', entrance);
+      expect(steps[0].floor).toBeUndefined();
+      expect(steps[0].path).toEqual(entranceRoute);
+    }
+  });
+
+  it('has a place on the map even where there is no route', () => {
+    const inside = orientation('T019 B').steps.filter(({ floor }) => floor);
+    expect(inside.length).toBeGreaterThan(0);
+    for (const { path } of inside) expect(path.length).toBeGreaterThan(0);
+  });
+});
+
 it('starts the ground-floor route at the main entrance and never draws an upper walkway on the ground floor', () => {
   const ground = orientation('T031 F');
   expect(ground.routeStart).toBe('entrance');
@@ -150,9 +183,11 @@ it('provides an unambiguous block route before a particular room is selected', (
 });
 
 it('retains the measured street centerlines instead of reducing roads to labels', () => {
-  expect(service.atlas.streets).toHaveLength(5);
+  const { streets } = service.atlas;
+  // da mais fina à mais larga: a larga passa por cima nas esquinas
+  expect(streets.map(({ width }) => width)).toEqual([6, 9, 12]);
   expect(
-    service.atlas.streets.every(
+    streets.every(
       street =>
         street.lines.length > 0 && street.lines.every(line => line.length >= 2),
     ),

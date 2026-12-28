@@ -1,68 +1,62 @@
 import { act, renderHook } from '@testing-library/react-native';
 import { scheduleOnRN } from 'react-native-worklets';
-import type { Camera } from '@root/modules/campus-map/domain/geometry';
-import { MAP_BUFFER_DP } from '../MapLayer';
+import {
+  NO_INSETS,
+  type Camera,
+} from '@root/modules/campus-map/domain/geometry';
+import type { Bounds } from '@root/modules/campus-map/domain/types';
 import { useMapCamera } from '../useMapCamera';
 import { gestureCallbacks, panSession } from './mapGestures';
 
 type Options = Parameters<typeof useMapCamera>[0];
-const initial = { x: 10, y: 20, width: 100, height: 200 };
-const options = (): Options => ({
-  initialCamera: initial,
+type Handle = ReturnType<typeof useMapCamera>;
+
+/** 1 m por dp, numa tela de 100 × 200. */
+const START: Camera = { x: 10, y: 20, width: 100, height: 200 };
+const FAR: Camera = { x: 1000, y: 1000, width: 50, height: 100 };
+const ANYWHERE: Bounds = [-9999, -9999, 9999, 9999];
+const options = (rest: Partial<Options> = {}): Options => ({
+  request: { focusKey: '0', sceneKey: 'campus', frame: START },
   width: 100,
   height: 200,
-  resetKey: 'B:6',
+  insets: NO_INSETS,
   minWidth: 12,
   maxWidth: 160,
+  centreWithin: ANYWHERE,
+  still: false,
+  ...rest,
 });
-type CameraHandle = ReturnType<typeof useMapCamera>;
-
-const gpuTransform = (handle: CameraHandle) =>
-  (
-    handle.animatedStyle as unknown as {
-      transform: [
-        { translateX: number },
-        { translateY: number },
-        { scale: number },
-      ];
-    }
-  ).transform;
-
-// The cached drawing starts at -buffer and its SVG includes the same margin.
-// Apply the actual GPU transform to a world point, then return viewport pixels.
-const worldToScreen = (
-  handle: CameraHandle,
-  point: readonly [number, number],
-) => {
-  const [x, y, scale] = gpuTransform(handle);
-  const localX = ((point[0] - handle.camera.x) * 100) / handle.camera.width;
-  const localY = ((point[1] - handle.camera.y) * 200) / handle.camera.height;
-  return [
-    x.translateX + (localX + MAP_BUFFER_DP) * scale.scale - MAP_BUFFER_DP,
-    y.translateY + (localY + MAP_BUFFER_DP) * scale.scale - MAP_BUFFER_DP,
-  ];
+const mount = (rest?: Partial<Options>) => {
+  let renders = 0;
+  return renderHook(
+    (props: Options) => {
+      renders += 1;
+      return Object.assign(useMapCamera(props), { renders });
+    },
+    { initialProps: options(rest) },
+  );
 };
-
-const expectScreenPoint = (
-  handle: CameraHandle,
+/** Onde um ponto do mundo aparece na tela, em dp. */
+const onScreen = ({ live }: Handle, [x, y]: readonly [number, number]) => {
+  const now = live.get();
+  return [((x - now.x) * 100) / now.width, ((y - now.y) * 200) / now.height];
+};
+const expectAt = (
+  handle: Handle,
   point: readonly [number, number],
   pixel: readonly [number, number],
 ) => {
-  const projected = worldToScreen(handle, point);
-  expect(projected[0]).toBeCloseTo(pixel[0]);
-  expect(projected[1]).toBeCloseTo(pixel[1]);
+  const [x, y] = onScreen(handle, point);
+  expect(x).toBeCloseTo(pixel[0]);
+  expect(y).toBeCloseTo(pixel[1]);
 };
-
-const expectViewport = (handle: CameraHandle, expected: Camera) => {
-  const [, , scale] = gpuTransform(handle);
-  const origin = worldToScreen(handle, [handle.camera.x, handle.camera.y]);
-  const width = handle.camera.width / scale.scale;
-  const height = handle.camera.height / scale.scale;
-  expect(handle.camera.x - (origin[0] * width) / 100).toBeCloseTo(expected.x);
-  expect(handle.camera.y - (origin[1] * height) / 200).toBeCloseTo(expected.y);
-  expect(width).toBeCloseTo(expected.width);
-  expect(height).toBeCloseTo(expected.height);
-};
+const drag = (handle: Handle, changeX: number, changeY: number) =>
+  act(() => {
+    const pan = panSession(handle.gesture);
+    pan.start();
+    pan.move({ changeX, changeY, numberOfPointers: 1 });
+    pan.finish();
+  });
 
 afterEach(() => {
   jest
@@ -70,78 +64,52 @@ afterEach(() => {
     .mockImplementation((callback, ...args) => callback(...args));
 });
 
-it('moves on shared values without React renders until the pan finishes', async () => {
-  let renders = 0;
-  const { result } = await renderHook(() => {
-    renders += 1;
-    return useMapCamera(options());
-  });
-  const before = renders;
-  const pan = panSession(result.current.gesture);
-  await act(() => {
-    pan.start();
-    for (let frame = 0; frame < 40; frame += 1) {
-      pan.move({ changeX: 0.25, changeY: 0.5, numberOfPointers: 1 });
-    }
-  });
-  expect(renders).toBe(before);
-  expect(result.current.camera).toEqual(initial);
-  expectViewport(result.current, { ...initial, x: 0, y: 0 });
-
-  await act(() => pan.finish());
-  expect(renders).toBe(before + 1);
-  expect(result.current.camera).toEqual({ ...initial, x: 0, y: 0 });
-});
-
-it('stops the drag with the centre of the screen at the edge of the campus', async () => {
-  const { result } = await renderHook(() =>
-    useMapCamera({ ...options(), centreWithin: [40, 100, 90, 160] }),
-  );
-  const drag = async (changeX: number, changeY: number) => {
+describe('dragging', () => {
+  it('moves on the UI thread, and React hears about it only at the end', async () => {
+    const { result } = await mount();
+    const before = result.current.renders;
     const pan = panSession(result.current.gesture);
     await act(() => {
       pan.start();
-      pan.move({ changeX, changeY, numberOfPointers: 1 });
-      pan.finish();
+      for (let frame = 0; frame < 40; frame += 1)
+        pan.move({ changeX: 0.25, changeY: 0.5, numberOfPointers: 1 });
     });
-  };
-  // o centro da tela vai até a borda, e não a borda da tela
-  await drag(500, 500);
-  expect(result.current.camera).toEqual({ ...initial, x: -10, y: 0 });
-  await drag(-500, -500);
-  expect(result.current.camera).toEqual({ ...initial, x: 40, y: 60 });
-  await drag(10, 10);
-  expect(result.current.camera).toEqual({ ...initial, x: 30, y: 50 });
-});
+    expect(result.current.renders).toBe(before);
+    expect(result.current.live.get()).toEqual({ ...START, x: 0, y: 0 });
+    expect(result.current.view.settled).toEqual(START);
 
-it('retains the floor raster and accurate viewport when pure pan ends without refresh', async () => {
-  let renders = 0;
-  const { result } = await renderHook(() => {
-    renders += 1;
-    return useMapCamera({ ...options(), refreshOnPanEnd: false });
+    await act(() => pan.finish());
+    expect(result.current.renders).toBe(before + 1);
+    expect(result.current.view.settled).toEqual({ ...START, x: 0, y: 0 });
+    // um arraste curto não refaz o desenho
+    expect(result.current.view.rasters[0].camera).toEqual(START);
   });
-  const before = renders;
-  const pan = panSession(result.current.gesture);
-  await act(() => {
-    pan.start();
-    for (let frame = 0; frame < 40; frame += 1) {
-      pan.move({ changeX: 0.25, changeY: 0.5, numberOfPointers: 1 });
-    }
-    pan.finish();
-  });
-  expect(renders).toBe(before);
-  expect(scheduleOnRN).not.toHaveBeenCalled();
-  expect(result.current.camera).toEqual(initial);
-  expectViewport(result.current, { ...initial, x: 0, y: 0 });
-  expectScreenPoint(result.current, [10, 20], [10, 20]);
-});
 
-it.each([true, false])(
-  'balances opposite drags with asymmetric activation and missing final MOVE, refresh=%s',
-  async refreshOnPanEnd => {
-    const { result } = await renderHook(() =>
-      useMapCamera({ ...options(), refreshOnPanEnd }),
-    );
+  it('redraws once on the way when the drawing runs out', async () => {
+    const queued: (() => void)[] = [];
+    jest.mocked(scheduleOnRN).mockImplementation((callback, ...args) => {
+      queued.push(() => callback(...args));
+    });
+    const { result } = await mount();
+    const pan = panSession(result.current.gesture);
+    await act(() => {
+      pan.start();
+      pan.move({ changeX: 130, changeY: 0, numberOfPointers: 1 });
+      for (let frame = 0; frame < 5; frame += 1)
+        pan.move({ changeX: 2, changeY: 0, numberOfPointers: 1 });
+    });
+    expect(queued).toHaveLength(1);
+    expectAt(result.current, [10, 20], [140, 0]);
+    await act(() => queued[0]());
+    // o desenho novo entra no lugar, e o mapa continua debaixo do dedo
+    expect(result.current.view.rasters[0].camera.x).toBe(-120);
+    expectAt(result.current, [10, 20], [140, 0]);
+    await act(() => pan.move({ changeX: 2, changeY: 0, numberOfPointers: 1 }));
+    expectAt(result.current, [10, 20], [142, 0]);
+  });
+
+  it('returns to the same spot after opposite drags, with late activation and no last move', async () => {
+    const { result } = await mount();
     const forward = panSession(result.current.gesture);
     await act(() => {
       forward.begin({ absoluteX: 100, absoluteY: 200 });
@@ -154,7 +122,7 @@ it.each([true, false])(
       forward.move({ changeX: 30, changeY: 12, numberOfPointers: 1 });
       forward.finish({ translationX: 45, translationY: 18 });
     });
-    expectScreenPoint(result.current, [10, 20], [60, 24]);
+    expectAt(result.current, [10, 20], [60, 24]);
     const backward = panSession(result.current.gesture);
     await act(() => {
       backward.begin({ absoluteX: 160, absoluteY: 224 });
@@ -167,109 +135,95 @@ it.each([true, false])(
       backward.move({ changeX: -10, changeY: -4, numberOfPointers: 1 });
       backward.finish({ translationX: -23, translationY: -9 });
     });
-    expectViewport(result.current, initial);
-    expectScreenPoint(result.current, [10, 20], [0, 0]);
-  },
-);
+    expectAt(result.current, [10, 20], [0, 0]);
+  });
 
-it('advances raw cursor for two pointers and consumes only the remaining finger delta', async () => {
-  const { result } = await renderHook(() => useMapCamera(options()));
-  const pan = panSession(result.current.gesture);
-  await act(() => {
-    pan.start();
-    pan.move({ changeX: 10, changeY: 0, numberOfPointers: 1 });
-    pan.move({ changeX: 100, changeY: 0, numberOfPointers: 2 });
-  });
-  expectViewport(result.current, { ...initial, x: 0 });
-  await act(() => {
-    pan.move({ changeX: 2, changeY: 0, numberOfPointers: 1 });
-    pan.finish({ translationX: 115 });
-  });
-  expect(result.current.camera).toEqual({ ...initial, x: -5 });
-});
-
-it('does not consume a cancelled END delta', async () => {
-  const { result } = await renderHook(() => useMapCamera(options()));
-  const pan = panSession(result.current.gesture);
-  await act(() => {
-    pan.start();
-    pan.move({ changeX: 10, changeY: 0, numberOfPointers: 1 });
-    pan.finish({ translationX: 100 }, false);
-  });
-  expect(result.current.camera).toEqual({ ...initial, x: 0 });
-});
-
-it('keeps the pinch focal point fixed with GPU transforms and clamps zoom after rebasing', async () => {
-  let renders = 0;
-  const { result } = await renderHook(() => {
-    renders += 1;
-    return useMapCamera(options());
-  });
-  const before = renders;
-  const pinch = gestureCallbacks(result.current.gesture, 'Pinch');
-  await act(() => {
-    pinch.onStart({ focalX: 20, focalY: 60 });
-    pinch.onChange({ scaleChange: 1.25, focalX: 20, focalY: 60 });
-    pinch.onChange({ scaleChange: 1, focalX: 25, focalY: 80 });
-  });
-  expectViewport(result.current, { x: 10, y: 16, width: 80, height: 160 });
-  expectScreenPoint(result.current, [30, 80], [25, 80]);
-  expect(renders).toBe(before);
-  expect(scheduleOnRN).not.toHaveBeenCalled();
-  await act(() => pinch.onChange({ scaleChange: 100, focalX: 25, focalY: 80 }));
-  expectViewport(result.current, { x: 27, y: 70.4, width: 12, height: 24 });
-  expectScreenPoint(result.current, [30, 80], [25, 80]);
-  await act(() =>
-    pinch.onChange({ scaleChange: 0.01, focalX: 25, focalY: 80 }),
-  );
-  expectViewport(result.current, { x: -10, y: -48, width: 160, height: 320 });
-  expectScreenPoint(result.current, [30, 80], [25, 80]);
-  for (const scaleChange of [0, -1, Number.NaN, Number.POSITIVE_INFINITY]) {
-    await act(() => pinch.onChange({ scaleChange, focalX: 25, focalY: 80 }));
-    expectViewport(result.current, { x: -10, y: -48, width: 160, height: 320 });
-  }
-  await act(() => pinch.onFinalize());
-  expect(result.current.camera.width).toBe(160);
-  expect(renders).toBeGreaterThan(before);
-});
-
-it('hands off one finger to pinch and back without replaying pan translation', async () => {
-  const { result } = await renderHook(() => useMapCamera(options()));
-  const pan = panSession(result.current.gesture);
-  const pinch = gestureCallbacks(result.current.gesture, 'Pinch');
-  await act(() => {
-    pan.start();
-    pan.move({ changeX: 10, changeY: 0, numberOfPointers: 1 });
-    pinch.onStart({ focalX: 20, focalY: 60 });
-    pan.move({ changeX: 100, changeY: 100, numberOfPointers: 2 });
-    pan.finish();
-    pinch.onChange({ scaleChange: 1.25, focalX: 20, focalY: 60 });
-  });
-  expect(result.current.camera).toEqual(initial);
-  expectViewport(result.current, { x: 4, y: 32, width: 80, height: 160 });
-  await act(() => pinch.onFinalize());
-  const resumedPan = panSession(result.current.gesture);
-  await act(() => {
-    resumedPan.start();
-    resumedPan.move({ changeX: 2, changeY: 4, numberOfPointers: 1 });
-  });
-  expectViewport(result.current, { x: 2.4, y: 28.8, width: 80, height: 160 });
-  await act(() => resumedPan.finish());
-  expect(result.current.camera.x).toBeCloseTo(2.4);
-  expect(result.current.camera.y).toBeCloseTo(28.8);
-  expect(result.current.camera.width).toBe(80);
-  expect(result.current.camera.height).toBe(160);
-});
-
-it.each([true, false])(
-  'settles pinch-to-pan width after a continuous gesture with refreshOnPanEnd=%s',
-  async refreshOnPanEnd => {
-    let renders = 0;
-    const { result } = await renderHook(() => {
-      renders += 1;
-      return useMapCamera({ ...options(), refreshOnPanEnd });
+  it('does not consume the end of a cancelled drag', async () => {
+    const { result } = await mount();
+    const pan = panSession(result.current.gesture);
+    await act(() => {
+      pan.start();
+      pan.move({ changeX: 10, changeY: 0, numberOfPointers: 1 });
+      pan.finish({ translationX: 100 }, false);
     });
-    const before = renders;
+    expect(result.current.live.get()).toEqual({ ...START, x: 0 });
+  });
+
+  it('stops with the middle of the screen at the edge of the campus', async () => {
+    const { result } = await mount({ centreWithin: [40, 100, 90, 160] });
+    await drag(result.current, 500, 500);
+    expect(result.current.live.get()).toEqual({ ...START, x: -10, y: 0 });
+    await drag(result.current, -500, -500);
+    expect(result.current.live.get()).toEqual({ ...START, x: 40, y: 60 });
+  });
+
+  it('never shows past the streets that were drawn', async () => {
+    const { result } = await mount({ extent: [0, 0, 130, 150] });
+    await drag(result.current, 500, 0);
+    expect(result.current.live.get().x).toBe(0);
+    await drag(result.current, -500, 0);
+    expect(result.current.live.get().x).toBe(30);
+    // mais baixo que a tela: fica no meio
+    await drag(result.current, 0, 500);
+    expect(result.current.live.get().y).toBe(-25);
+  });
+
+  it('glides a little when let go in motion, unless asked to keep still', async () => {
+    for (const [still, slides] of [
+      [false, true],
+      [true, false],
+    ]) {
+      const { result, unmount } = await mount({ still });
+      const pan = panSession(result.current.gesture);
+      await act(() => {
+        pan.start();
+        pan.move({ changeX: 10, changeY: 0, numberOfPointers: 1 });
+        pan.finish({ velocityX: 800, velocityY: 0 });
+      });
+      expect(result.current.view.settled.x).toBe(slides ? -80 : 0);
+      await unmount();
+    }
+  });
+});
+
+describe('pinching', () => {
+  it('keeps the place under the fingers and stops at the limits', async () => {
+    const { result } = await mount();
+    const pinch = gestureCallbacks(result.current.gesture, 'Pinch');
+    await act(() => {
+      pinch.onStart({ focalX: 20, focalY: 60 });
+      pinch.onChange({ scaleChange: 1.25, focalX: 20, focalY: 60 });
+      pinch.onChange({ scaleChange: 1, focalX: 25, focalY: 80 });
+    });
+    expect(result.current.live.get()).toEqual({
+      x: 10,
+      y: 16,
+      width: 80,
+      height: 160,
+    });
+    expectAt(result.current, [30, 80], [25, 80]);
+    await act(() =>
+      pinch.onChange({ scaleChange: 100, focalX: 25, focalY: 80 }),
+    );
+    expect(result.current.live.get().width).toBe(12);
+    expectAt(result.current, [30, 80], [25, 80]);
+    await act(() =>
+      pinch.onChange({ scaleChange: 0.01, focalX: 25, focalY: 80 }),
+    );
+    expect(result.current.live.get().width).toBe(160);
+    expectAt(result.current, [30, 80], [25, 80]);
+    for (const scaleChange of [0, -1, Number.NaN, Number.POSITIVE_INFINITY]) {
+      await act(() => pinch.onChange({ scaleChange, focalX: 25, focalY: 80 }));
+      expect(result.current.live.get().width).toBe(160);
+    }
+    await act(() => pinch.onFinalize());
+    expect(result.current.view.settled.width).toBe(160);
+    // borrado, o desenho é refeito no lugar
+    expect(result.current.view.rasters[0].camera.width).toBe(160);
+  });
+
+  it('takes over from a finger and gives back, without a jump', async () => {
+    const { result } = await mount();
     const pan = panSession(result.current.gesture);
     const pinch = gestureCallbacks(result.current.gesture, 'Pinch');
     await act(() => {
@@ -279,225 +233,102 @@ it.each([true, false])(
       pan.move({ changeX: 100, changeY: 100, numberOfPointers: 2 });
       pinch.onChange({ scaleChange: 1.25, focalX: 20, focalY: 60 });
       pinch.onFinalize();
-      pan.move({ changeX: 2, changeY: 4, numberOfPointers: 1 });
     });
-    expect(result.current.camera).toEqual(initial);
-    expectViewport(result.current, { x: 2.4, y: 28.8, width: 80, height: 160 });
-    expect(renders).toBe(before);
-    expect(scheduleOnRN).not.toHaveBeenCalled();
-    await act(() => pan.finish({ translationX: 115, translationY: 106 }));
-    expect(scheduleOnRN).toHaveBeenCalledTimes(1);
-    expect(renders).toBe(before + 1);
-    expect(result.current.camera.x).toBeCloseTo(0);
-    expect(result.current.camera.y).toBeCloseTo(27.2);
-    expect(result.current.camera.width).toBe(80);
-    expect(result.current.camera.height).toBe(160);
-  },
-);
-
-it('keeps a world point at the same screen position when the cache is rebased', async () => {
-  const { result } = await renderHook(() => useMapCamera(options()));
-  const pan = panSession(result.current.gesture);
-  await act(() => {
-    pan.start();
-    pan.move({ changeX: 20, changeY: 10, numberOfPointers: 1 });
-  });
-  expectScreenPoint(result.current, [10, 20], [20, 10]);
-  expect(result.current.animatedStyle).toMatchObject({
-    transform: [{ translateX: 20 }, { translateY: 10 }, { scale: 1 }],
-  });
-  await act(() => pan.finish());
-  expectScreenPoint(result.current, [10, 20], [20, 10]);
-  expect(result.current.animatedStyle).toMatchObject({
-    transform: [{ translateX: 0 }, { translateY: 0 }, { scale: 1 }],
-  });
-});
-
-it('cancels active callbacks when the map is reset', async () => {
-  const { result } = await renderHook(() => useMapCamera(options()));
-  const pan = panSession(result.current.gesture);
-  const pinch = gestureCallbacks(result.current.gesture, 'Pinch');
-  await act(() => {
-    pan.start();
-    pan.move({ changeX: 20, changeY: 10, numberOfPointers: 1 });
-    pinch.onStart({ focalX: 30, focalY: 80 });
-    pinch.onChange({ scaleChange: 1.25, focalX: 30, focalY: 80 });
-    result.current.reset();
-    pan.move({ changeX: 200, changeY: 200, numberOfPointers: 1 });
-    pinch.onChange({ scaleChange: 1.25, focalX: 30, focalY: 80 });
-    pan.finish();
-    pinch.onFinalize();
-  });
-  expect(result.current.camera).toEqual(initial);
-  expectViewport(result.current, initial);
-  expect(scheduleOnRN).not.toHaveBeenCalled();
-});
-
-it('ignores callbacks from the previous floor without interrupting the new pan', async () => {
-  const { result, rerender } = await renderHook(
-    (props: Options) => useMapCamera(props),
-    { initialProps: options() },
-  );
-  const oldPan = panSession(result.current.gesture);
-  const oldPinch = gestureCallbacks(result.current.gesture, 'Pinch');
-  await rerender({ ...options(), resetKey: 'B:7' });
-  const newPan = panSession(result.current.gesture);
-  await act(() => {
-    newPan.start();
-    newPan.move({ changeX: 10, changeY: 0, numberOfPointers: 1 });
-    oldPan.start();
-    oldPinch.onStart({ focalX: 20, focalY: 60 });
-    oldPan.move({ changeX: 100, changeY: 100, numberOfPointers: 1 });
-    oldPinch.onChange({ scaleChange: 2, focalX: 20, focalY: 60 });
-    oldPan.finish();
-    oldPinch.onFinalize();
-    newPan.move({ changeX: 5, changeY: 10, numberOfPointers: 1 });
-  });
-  expect(result.current.camera).toEqual(initial);
-  expectViewport(result.current, { ...initial, x: -5, y: 10 });
-  expect(scheduleOnRN).not.toHaveBeenCalled();
-  await act(() => newPan.finish());
-  expect(result.current.camera).toEqual({
-    x: -5,
-    y: 10,
-    width: 100,
-    height: 200,
-  });
-});
-
-it.each(['reset', 'floor', 'button'] as const)(
-  'ignores a queued gesture completion after %s',
-  async change => {
-    let queued: (() => void) | undefined;
-    jest.mocked(scheduleOnRN).mockImplementation((callback, ...args) => {
-      queued = () => callback(...args);
+    expect(result.current.live.get()).toEqual({
+      x: 4,
+      y: 32,
+      width: 80,
+      height: 160,
     });
-    const { result, rerender } = await renderHook(
-      (props: Options) => useMapCamera(props),
-      { initialProps: options() },
-    );
-    const pan = panSession(result.current.gesture);
     await act(() => {
-      pan.start();
-      pan.move({ changeX: 20, changeY: 20, numberOfPointers: 1 });
+      pan.move({ changeX: 2, changeY: 4, numberOfPointers: 1 });
       pan.finish();
     });
-    expect(queued).toBeDefined();
-    const expected =
-      change === 'button' ? { x: 1, y: 2, width: 80, height: 160 } : initial;
-    if (change === 'reset') await act(() => result.current.reset());
-    else if (change === 'button')
-      await act(() => result.current.setCamera(expected));
-    else await rerender({ ...options(), resetKey: 'B:7' });
-    await act(() => queued!());
-    expect(result.current.camera).toEqual(expected);
-    expectViewport(result.current, expected);
-  },
-);
-
-it('coalesces cache boundary requests until React acknowledges the new drawing', async () => {
-  const queued: (() => void)[] = [];
-  jest.mocked(scheduleOnRN).mockImplementation((callback, ...args) => {
-    queued.push(() => callback(...args));
+    expect(result.current.live.get().x).toBeCloseTo(2.4);
+    expect(result.current.live.get().y).toBeCloseTo(28.8);
   });
-  const { result } = await renderHook(() => useMapCamera(options()));
-  const pan = panSession(result.current.gesture);
-  await act(() => {
-    pan.start();
-    pan.move({ changeX: 90, changeY: 0, numberOfPointers: 1 });
-    for (let frame = 0; frame < 5; frame += 1) {
-      pan.move({ changeX: 2, changeY: 0, numberOfPointers: 1 });
-    }
-  });
-  expect(queued).toHaveLength(1);
-  expect(result.current.camera).toEqual(initial);
-  expectScreenPoint(result.current, [10, 20], [100, 0]);
-  await act(() => queued[0]());
-  expect(result.current.camera.x).toBe(-80);
-  expectScreenPoint(result.current, [10, 20], [100, 0]);
-  await act(() => pan.move({ changeX: 90, changeY: 0, numberOfPointers: 1 }));
-  expect(queued).toHaveLength(2);
-  expectScreenPoint(result.current, [10, 20], [190, 0]);
 });
 
-it.each(['reset', 'floor', 'button'] as const)(
-  'rejects a stale queued cache rebase after %s',
-  async change => {
-    let queued: (() => void) | undefined;
-    jest.mocked(scheduleOnRN).mockImplementation((callback, ...args) => {
-      queued = () => callback(...args);
-    });
-    const { result, rerender } = await renderHook(
-      (props: Options) => useMapCamera(props),
-      { initialProps: options() },
+describe('a choice on the screen', () => {
+  it('flies there, and only then drops the drawing it left', async () => {
+    jest.useFakeTimers();
+    const { result, rerender } = await mount();
+    await rerender(
+      options({ request: { focusKey: '1', sceneKey: 'campus', frame: FAR } }),
     );
+    expect(result.current.live.get()).toEqual(FAR);
+    expect(result.current.view.rasters.map(({ camera }) => camera)).toEqual([
+      START,
+      FAR,
+    ]);
+    await act(() => jest.advanceTimersByTime(600));
+    expect(result.current.view.rasters.map(({ camera }) => camera)).toEqual([
+      FAR,
+    ]);
+    jest.useRealTimers();
+  });
+
+  it('wins over the gesture that was in progress', async () => {
+    const { result, rerender } = await mount();
     const pan = panSession(result.current.gesture);
+    const pinch = gestureCallbacks(result.current.gesture, 'Pinch');
     await act(() => {
       pan.start();
-      pan.move({ changeX: 90, changeY: 0, numberOfPointers: 1 });
+      pan.move({ changeX: 20, changeY: 10, numberOfPointers: 1 });
     });
-    expect(queued).toBeDefined();
-    const expected =
-      change === 'button' ? { x: 1, y: 2, width: 80, height: 160 } : initial;
-    if (change === 'reset') await act(() => result.current.reset());
-    else if (change === 'button')
-      await act(() => result.current.setCamera(expected));
-    else await rerender({ ...options(), resetKey: 'B:7' });
-    await act(() => queued!());
-    expect(result.current.camera).toEqual(expected);
-    expectViewport(result.current, expected);
-  },
-);
+    await rerender(
+      options({ request: { focusKey: '1', sceneKey: 'campus', frame: FAR } }),
+    );
+    await act(() => {
+      pan.move({ changeX: 200, changeY: 200, numberOfPointers: 1 });
+      pinch.onChange({ scaleChange: 1.25, focalX: 30, focalY: 80 });
+      pan.finish();
+      pinch.onFinalize();
+    });
+    expect(result.current.live.get()).toEqual(FAR);
+    expect(result.current.view).toMatchObject({ settled: FAR, moved: false });
+  });
 
-it('ignores queued cache work and old native callbacks after unmount', async () => {
-  const queued: (() => void)[] = [];
-  jest.mocked(scheduleOnRN).mockImplementation((callback, ...args) => {
-    queued.push(() => callback(...args));
+  it('ignores the end of a drag that arrives late', async () => {
+    let late: (() => void) | undefined;
+    jest.mocked(scheduleOnRN).mockImplementation((callback, ...args) => {
+      late = () => callback(...args);
+    });
+    const { result, rerender } = await mount();
+    await drag(result.current, 20, 20);
+    expect(late).toBeDefined();
+    await rerender(
+      options({ request: { focusKey: '1', sceneKey: 'campus', frame: FAR } }),
+    );
+    await act(() => late!());
+    expect(result.current.view.settled).toEqual(FAR);
+    expect(result.current.live.get()).toEqual(FAR);
   });
-  const { result, unmount } = await renderHook(() => useMapCamera(options()));
-  const pan = panSession(result.current.gesture);
-  await act(() => {
-    pan.start();
-    pan.move({ changeX: 90, changeY: 0, numberOfPointers: 1 });
-  });
-  expect(queued).toHaveLength(1);
-  await unmount();
-  await act(() => {
-    pan.start();
-    pan.move({ changeX: 90, changeY: 0, numberOfPointers: 1 });
-    pan.finish();
-    queued[0]();
-  });
-  expect(queued).toHaveLength(1);
 });
 
-it('applies burst zoom button updaters to the live camera after a pan', async () => {
-  const { result } = await renderHook(() => useMapCamera(options()));
-  const pan = panSession(result.current.gesture);
-  const widths: number[] = [];
-  await act(() => {
-    pan.start();
-    pan.move({ changeX: 10, changeY: 0, numberOfPointers: 1 });
-    for (let press = 0; press < 3; press += 1) {
-      result.current.setCamera(current => {
-        widths.push(current.width);
-        const width = current.width / 2;
-        const height = current.height / 2;
-        return {
-          x: current.x + (current.width - width) / 2,
-          y: current.y + (current.height - height) / 2,
-          width,
-          height,
-        };
-      });
-    }
+describe('the buttons', () => {
+  it('zoom around the free part of the screen, one press after the other', async () => {
+    const { result } = await mount({
+      insets: { top: 20, right: 0, bottom: 100, left: 0 },
+    });
+    // o meio da parte livre: (50, 60) na tela
+    await act(() => {
+      result.current.zoomBy(1.5);
+      result.current.zoomBy(1.5);
+    });
+    expect(result.current.live.get().width).toBeCloseTo(100 / 2.25);
+    expectAt(result.current, [60, 80], [50, 60]);
+    for (let press = 0; press < 12; press += 1)
+      await act(() => result.current.zoomBy(1.5));
+    expect(result.current.live.get().width).toBe(12);
   });
-  expect(widths).toEqual([100, 50, 25]);
-  expect(result.current.camera).toEqual({
-    x: 43.75,
-    y: 107.5,
-    width: 12.5,
-    height: 25,
+
+  it('go back to the frame of the choice', async () => {
+    const { result } = await mount();
+    await drag(result.current, 90, 40);
+    expect(result.current.view.moved).toBe(true);
+    await act(() => result.current.recentre());
+    expect(result.current.live.get()).toEqual(START);
+    expect(result.current.view.moved).toBe(false);
   });
-  expectViewport(result.current, result.current.camera);
 });

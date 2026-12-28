@@ -16,6 +16,8 @@ import type {
 const HALL: Point = [114.43, 48.72];
 const ENTRY: Point = [114.24, 6.05];
 const PASSAGE_Y = 56.35;
+/** O corredor do F corre ao longo do bloco, nesta altura. */
+const F_CORRIDOR_Y = 18.35;
 const AXES: Partial<Record<Block, number>> = {
   A: 31.65,
   B: 70.73,
@@ -50,7 +52,7 @@ function distance(metres: number) {
 function blockRoute(block: Block, floor?: Floor): Point[] {
   if (!floor || floor === 'T' || floor === 'SE') return [];
   if (block === 'C') return [HALL, [HALL[0], PASSAGE_Y]];
-  if (block === 'F') return [HALL, [114.31, HALL[1]], [114.31, 18.35]];
+  if (block === 'F') return [HALL, [114.31, HALL[1]], [114.31, F_CORRIDOR_Y]];
   const x = AXES[block]!;
   const right = x < HALL[0];
   const turn = right ? 110.9 : 117.95;
@@ -79,6 +81,17 @@ function entranceRoute(atlas: CampusAtlas, entrance: Entrance): Point[] {
     p => Math.hypot(p[0] - gate.point[0], p[1] - gate.point[1]) < 2,
   );
   return passage.slice(0, end + 1).reverse();
+}
+
+/** O primeiro ponto do trajeto já no corredor do bloco. */
+function arrivalIndex(route: readonly Point[], block: Block): number {
+  const axis = AXES[block];
+  const index = route.findIndex(([x, y]) =>
+    axis === undefined
+      ? Math.abs(y - F_CORRIDOR_Y) < 0.01
+      : Math.abs(x - axis) < 0.01,
+  );
+  return index < 0 ? route.length - 1 : index;
 }
 
 function confidence(model?: RoomModel, hasRoom = false, named = false): string {
@@ -164,17 +177,29 @@ export function orient(
     room,
     entranceRoute: entranceRoute(atlas, entrance),
   };
-  const steps = result.steps;
+  const { steps, route } = result;
+  // cada passo dentro do Pavilhão leva o trecho dele: a caminhada continua
+  // de onde o passo anterior parou
+  let walked = 0;
+  const walk = (until: number): Point[] => {
+    const part = route.slice(walked, until + 1);
+    walked = until;
+    return part;
+  };
+  const arrival = block ? arrivalIndex(route, block) : 0;
+  const blockPoint = atlas.blocks.find(({ id }) => id === block)?.point;
   steps.push(
     entrance === 'metro'
       ? {
           title: 'Entre pelo Portão 1, na Av. Rei Pelé.',
           detail:
             'Siga a passarela coberta (110 m) até o hall dos elevadores do Bloco C.',
+          path: result.entranceRoute,
         }
       : {
           title: 'Entre pelo Portão 5, na São Francisco Xavier, 524.',
           detail: 'A porta principal do F fica em frente.',
+          path: result.entranceRoute,
         },
   );
   const upper = floor && floor !== 'T' && floor !== 'SE';
@@ -183,6 +208,8 @@ export function orient(
       title: 'Siga até o hall dos elevadores do Bloco C.',
       detail:
         'O C fica meio andar abaixo do F. Confirme a ligação no térreo na portaria.',
+      floor: 'T',
+      path: [HALL],
     });
   } else if (
     entrance === 'metro' &&
@@ -193,14 +220,22 @@ export function orient(
       title: 'Do hall do C, suba meio andar até o térreo do F.',
       detail:
         'Confirme essa ligação na portaria. Pelo Portão 5, a entrada do F fica em frente.',
+      floor: 'T',
+      path: [HALL],
     });
   }
   if (upper)
     steps.push({
       title: `No hall do C, pegue o elevador até o ${floorLabel(floor).toLowerCase()}.`,
+      floor,
+      path: [route[0] ?? HALL],
     });
   if (!block) {
-    steps.push({ title: 'Confira a letra do bloco no horário da aula.' });
+    steps.push({
+      title: 'Confira a letra do bloco no horário da aula.',
+      floor,
+      path: [HALL],
+    });
     return result;
   }
   if (!floor) {
@@ -212,6 +247,7 @@ export function orient(
             ? 'O Bloco F é a barra voltada para a São Francisco Xavier.'
             : `O Bloco ${block} fica ${block === 'A' || block === 'E' ? 'na ponta' : 'ao lado do C'}, do lado do ${block === 'A' || block === 'B' ? 'Haroldinho' : 'Centro Cultural'}.`,
       detail: 'Escolha o andar para ver a planta e o trajeto.',
+      path: blockPoint ? [blockPoint] : [],
     });
     return result;
   }
@@ -219,6 +255,8 @@ export function orient(
     steps.push({
       title: 'Desça ao semienterrado pela escada do hall do F.',
       detail: 'A escada fica à direita de quem entra pela porta principal.',
+      floor,
+      path: [route[0] ?? ENTRY],
     });
   }
   if (!upper && block !== 'F') {
@@ -228,14 +266,23 @@ export function orient(
         block === 'C'
           ? 'O destino fica no nível do hall dos elevadores.'
           : 'Os braços ficam meio andar abaixo do térreo do F. Confirme o acesso na portaria.',
+      floor,
+      path: blockPoint ? [blockPoint] : [],
     });
-    if (code) steps.push({ title: `Procure ${shown} nas placas do bloco.` });
+    if (code)
+      steps.push({
+        title: `Procure ${shown} nas placas do bloco.`,
+        floor,
+        path: blockPoint ? [blockPoint] : [],
+      });
     return result;
   }
   if (upper && block === 'F') {
     steps.push({
       title: 'Do hall do C, suba meio andar pela ligação com o F.',
       detail: `Use a rampa ou a escada. A rampa que desce leva ao ${Number(floor) === 1 ? 'térreo' : `${Number(floor) - 1}º andar`} do F.`,
+      floor,
+      path: walk(arrival),
     });
   } else if (upper && block === 'C') {
     steps.push(
@@ -244,11 +291,15 @@ export function orient(
             title: 'Atravesse a passarela até o fundo do próprio Bloco C.',
             detail:
               'A biblioteca fica depois da passarela. Siga as placas até a entrada.',
+            floor,
+            path: walk(route.length - 1),
           }
         : {
             title: code
               ? `No próprio Bloco C, procure ${shown} nas placas.`
               : 'O destino fica no próprio Bloco C.',
+            floor,
+            path: walk(route.length - 1),
           },
     );
     return result;
@@ -259,18 +310,24 @@ export function orient(
     steps.push({
       title: `Saia do hall para a passarela, vire à ${right ? 'direita' : 'esquerda'} e siga ${distance(metres)} até o Bloco ${block}.`,
       detail: `${far ? `Passe pelo Bloco ${right ? 'B' : 'D'}: ${block} é o último braço` : 'É o primeiro braço'}, do lado do ${right ? 'Haroldinho' : 'Centro Cultural'}. A passarela é plana; as rampas levam ao F.`,
+      floor,
+      path: walk(arrival),
     });
   }
   if (!model || !code) {
     if (code || name)
       steps.push({
         title: `No corredor do Bloco ${block}, procure ${shown} nas placas.`,
+        floor,
+        path: walk(route.length - 1).slice(-1),
       });
     return result;
   }
   if (model.atJunction) {
     steps.push({
       title: `${name ? `O ${name}` : `A sala ${code}`} fica logo na chegada da passarela, do outro lado do corredor.`,
+      floor,
+      path: walk(route.length - 1),
     });
     return result;
   }
@@ -283,6 +340,9 @@ export function orient(
           : model.towardTip
             ? 'Siga para a ponta do bloco.'
             : 'Siga para o lado do F.',
+      floor,
+      // o último trecho, do corredor até a porta, é do passo seguinte
+      path: walk(route.length - (model.side && model.ordinal ? 2 : 1)),
     });
   }
   if (model.side && model.ordinal) {
@@ -292,6 +352,8 @@ export function orient(
       .join(' e ');
     steps.push({
       title: `${name ? `O ${name}` : `A ${code}`} é a ${model.ordinal}ª sala à ${model.side}${mark ? `, depois ${mark}` : ''}.`,
+      floor,
+      path: walk(route.length - 1),
     });
   }
   return result;

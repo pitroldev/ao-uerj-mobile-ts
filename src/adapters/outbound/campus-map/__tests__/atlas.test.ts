@@ -2,11 +2,12 @@ import source from '../../../../../scripts/campus-map/data/esquema-pavilhao.json
 import rooms from '../../../../../scripts/campus-map/data/salas-pavilhao.json';
 import { CampusMap } from '@root/modules/campus-map/application/CampusMap';
 import {
+  frameCamera,
+  isInside,
   mapPoint,
-  orientPoint,
-  fitCamera,
   zoomCamera,
 } from '@root/modules/campus-map/domain/geometry';
+import type { Point } from '@root/modules/campus-map/domain/types';
 import { bundledCampusMap } from '../index';
 
 const service = new CampusMap(bundledCampusMap);
@@ -117,10 +118,11 @@ it('finds libraries, aliases and categories offline', () => {
 });
 
 it('fits geometry at phone sizes without stretching it, and bounds zoom', () => {
+  const outline = atlas.campus.map(mapPoint);
   for (const width of [320, 360, 390]) {
-    const camera = fitCamera(atlas.campus, width, 300);
+    const camera = frameCamera(outline, { width, height: 300 });
     expect(camera.width / camera.height).toBeCloseTo(width / 300);
-    for (const point of atlas.campus.map(mapPoint)) {
+    for (const point of outline) {
       expect(point[0]).toBeGreaterThanOrEqual(camera.x);
       expect(point[0]).toBeLessThanOrEqual(camera.x + camera.width);
       expect(point[1]).toBeGreaterThanOrEqual(camera.y);
@@ -131,28 +133,66 @@ it('fits geometry at phone sizes without stretching it, and bounds zoom', () => 
   }
 });
 
-it('keeps streets and stations in the north-up campus frame without changing distances', () => {
-  const points = [
-    ...atlas.campus,
-    ...atlas.streets.map(s => s.point),
-    ...atlas.places.filter(p => p.category === 'transporte').map(p => p.point),
-  ];
-  for (const [width, height] of [
-    [320, 300],
-    [390, 360],
-  ]) {
-    const camera = fitCamera(points, width, height, 38, atlas.north);
-    for (const point of points) {
-      const [x, y] = orientPoint(point, atlas.north);
-      expect(x).toBeGreaterThan(camera.x);
-      expect(x).toBeLessThan(camera.x + camera.width);
-      expect(y).toBeGreaterThan(camera.y);
-      expect(y).toBeLessThan(camera.y + camera.height);
+describe('the surroundings, from OpenStreetMap', () => {
+  const lines = atlas.streets.flatMap(street => street.lines);
+  /** Do ponto ao trecho mais perto de uma linha. */
+  const away = ([x, y]: Point, line: readonly Point[]) =>
+    Math.min(
+      ...line.slice(1).map(([bx, by], i) => {
+        const [ax, ay] = line[i];
+        const t =
+          ((x - ax) * (bx - ax) + (y - ay) * (by - ay)) /
+          ((bx - ax) ** 2 + (by - ay) ** 2 || 1);
+        const at = Math.max(0, Math.min(1, t));
+        return Math.hypot(ax + (bx - ax) * at - x, ay + (by - ay) * at - y);
+      }),
+    );
+
+  it('goes well past the campus, the stations and the stops', () => {
+    const [left, bottom, right, top] = atlas.extent;
+    for (const [x, y] of [
+      ...atlas.campus,
+      ...atlas.places.map(place => place.point),
+    ]) {
+      expect(Math.min(x - left, right - x)).toBeGreaterThan(100);
+      expect(Math.min(y - bottom, top - y)).toBeGreaterThan(100);
     }
-  }
-  const origin = orientPoint([0, 0], atlas.north);
-  const east = orientPoint([100, 0], atlas.north);
-  expect(Math.hypot(east[0] - origin[0], east[1] - origin[1])).toBeCloseTo(100);
+  });
+
+  it('draws nothing outside its window, within the 10 cm rounding', () => {
+    const [left, bottom, right, top] = atlas.extent;
+    for (const [x, y] of [...lines, ...atlas.rails].flat()) {
+      expect(x).toBeGreaterThanOrEqual(left - 0.1);
+      expect(x).toBeLessThanOrEqual(right + 0.1);
+      expect(y).toBeGreaterThanOrEqual(bottom - 0.1);
+      expect(y).toBeLessThanOrEqual(top + 0.1);
+    }
+  });
+
+  it('writes each street name on a street', () => {
+    expect(atlas.streetLabels.map(({ text }) => text)).toEqual(
+      expect.arrayContaining([
+        'R. São Francisco Xavier',
+        'Av. Rei Pelé',
+        'Radial Oeste',
+        'Boulevard 28 de Setembro',
+      ]),
+    );
+    for (const { text, point } of atlas.streetLabels)
+      expect([
+        text,
+        Math.min(...lines.map(line => away(point, line))) < 12,
+      ]).toEqual([text, true]);
+  });
+
+  it('has the station over the tracks, with its mark inside', () => {
+    const train = atlas.places.find(({ id }) => id === 'trem')!;
+    expect(isInside(train.point, atlas.station)).toBe(true);
+    expect(
+      atlas.rails.some(line => line.some(at => isInside(at, atlas.station))) ||
+        atlas.rails.some(line => away(train.point, line) < 30),
+    ).toBe(true);
+  });
 });
 
 describe('bus stops near the gates (issue #26)', () => {

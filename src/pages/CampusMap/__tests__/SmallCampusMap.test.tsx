@@ -1,11 +1,15 @@
 import React from 'react';
-import { Linking, StyleSheet, Text } from 'react-native';
+import { Linking, Text } from 'react-native';
 import { act, fireEvent, screen } from '@testing-library/react-native';
 import { renderWithProviders } from '@root/test-utils/render';
 import { CampusMap } from '@root/modules/campus-map/application/CampusMap';
 import { bundledCampusMap } from '@root/adapters/outbound/campus-map';
+import type { Point } from '@root/modules/campus-map/domain/types';
+import { lift } from '@features/CampusMap/relief';
+import { smallCampusGeometry, smallCampusMarks } from '../smallCampusGeometry';
 import { SmallCampusMap } from '../SmallCampusMap';
 import { panSession } from './mapGestures';
+import { measureMap, spotOf, tapMap } from './onScreen';
 
 const mockService = new CampusMap(bundledCampusMap);
 let mockBack: { onBack: () => void; active: boolean };
@@ -21,12 +25,17 @@ jest.mock('@root/hooks/useBackHandler', () => ({
   },
 }));
 
-const DRAWING = 'Campus São Gonçalo, norte para cima, ruas, prédios e portões';
+const atlas = mockService.small('sao-goncalo');
+const MAP = 'small-campus-map';
+const DRAWING = 'Mapa do campus São Gonçalo, com o norte para cima';
 const FFP = 'FFP04-09760';
-type Options = { location?: string; theme?: 'light' | 'dark'; size?: number };
+const SIZE = { width: 390, height: 700 };
 
-/** A tela com a área do desenho já medida. */
-async function open({ location, theme, size = 390 }: Options = {}) {
+/** A tela com a área do mapa já medida. */
+async function open({
+  location,
+  theme,
+}: { location?: string; theme?: 'light' | 'dark' } = {}) {
   const view = await renderWithProviders(
     <SmallCampusMap
       campus="sao-goncalo"
@@ -36,9 +45,7 @@ async function open({ location, theme, size = 390 }: Options = {}) {
     />,
     { theme },
   );
-  await fireEvent(screen.getByTestId('small-campus-plot'), 'layout', {
-    nativeEvent: { layout: { width: size, height: 430 } },
-  });
+  await measureMap(MAP, SIZE.width, SIZE.height);
   return view;
 }
 const PLACES = [
@@ -50,34 +57,35 @@ const PLACES = [
   'NUPEC',
 ];
 const title = (name: string) => screen.getByRole('header', { name });
-/** Onde está o alvo de um lugar na área do desenho, em dp. */
-const boxOf = (label: string) =>
-  StyleSheet.flatten(screen.getByLabelText(label).props.style) as {
-    left: number;
-    top: number;
-    width: number;
-    height: number;
-  };
+/** O campus inteiro, sem nada escolhido. */
+const expectWhole = () => {
+  expect(screen.queryByRole('header')).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Como chegar' })).toBeNull();
+  expect(screen.getByText('chip do campus')).toBeVisible();
+};
 const search = (text: string) =>
   fireEvent.changeText(screen.getByLabelText('Buscar sala ou lugar'), text);
+const drag = (x: number, y: number) =>
+  act(() => {
+    const pan = panSession(
+      screen.getByTestId('mock-gesture-detector').props.gesture,
+    );
+    pan.start();
+    pan.move({ changeX: x, changeY: y, numberOfPointers: 1 });
+    pan.finish();
+  });
 
 it.each(['light', 'dark'] as const)(
   'shows the whole campus first, in %s',
   async theme => {
     await open({ theme });
-    expect(title('Campus São Gonçalo')).toBeVisible();
-    expect(
-      screen.getByText('Rua Doutor Francisco Portela, 1470'),
-    ).toBeVisible();
+    expectWhole();
     expect(screen.getByLabelText(DRAWING)).toBeVisible();
-    expect(screen.getByText('chip do campus')).toBeVisible();
     expect(screen.getByText('© OpenStreetMap')).toBeVisible();
     for (const name of PLACES)
       expect(
         screen.getByRole('button', { name: `No mapa: ${name}` }),
       ).toBeVisible();
-    // nada escolhido, nenhum trajeto
-    expect(screen.queryByRole('button', { name: 'Como chegar' })).toBeNull();
   },
 );
 
@@ -86,12 +94,13 @@ it('opens the block of the class and the way to it', async () => {
   await open({ location: 'Sala 178' });
   expect(title('Sala 178')).toBeVisible();
   expect(screen.getByText('Térreo · Bloco A')).toBeVisible();
+  expect(screen.getByLabelText('No mapa: Bloco A')).toBeSelected();
   await fireEvent.press(screen.getByRole('button', { name: 'Como chegar' }));
   expect(link).toHaveBeenCalledWith(
     'https://www.google.com/maps/dir/?api=1&destination=-22.83247,-43.07262&travelmode=walking',
   );
   await fireEvent.press(screen.getByLabelText('Ver campus inteiro'));
-  expect(title('Campus São Gonçalo')).toBeVisible();
+  expectWhole();
   link.mockRestore();
 });
 
@@ -113,7 +122,7 @@ it('switches between the rooms of a class', async () => {
 
 it('stays on the whole campus for a room with no known block', async () => {
   await open({ location: 'Sala 12' });
-  expect(title('Campus São Gonçalo')).toBeVisible();
+  expectWhole();
 });
 
 describe('searching', () => {
@@ -167,7 +176,7 @@ describe('searching', () => {
     expect(screen.queryByText('Portão')).toBeNull();
     expect(screen.getByText('Ponto da Rua Jaime Figueiredo')).toBeVisible();
     await fireEvent.press(screen.getByLabelText('Voltar ao mapa'));
-    expect(title('Campus São Gonçalo')).toBeVisible();
+    expectWhole();
   });
 });
 
@@ -179,57 +188,45 @@ describe('the drawing', () => {
     // os chips dão espaço ao desenho
     expect(screen.queryByText('chip do campus')).toBeNull();
 
-    // o Bloco A é comprido e sobe para a direita: ainda no telhado, já fora
-    // da letra
-    const { left, top, width, height } = boxOf('No mapa: Bloco A');
-    await fireEvent(screen.getByTestId('small-campus-buildings'), 'press', {
-      nativeEvent: {
-        locationX: left + width / 2 + 30,
-        locationY: top + height / 2 - 9,
-      },
-    });
+    // perto de um canto do telhado, longe da letra
+    const { ring, height } = smallCampusGeometry(atlas).solids.find(
+      ({ id }) => id === 'ffp-bloco-a',
+    )!;
+    const mean = (axis: 0 | 1) =>
+      ring.reduce((sum, corner) => sum + corner[axis], 0) / ring.length;
+    const near: Point = [
+      ring[0][0] * 0.8 + mean(0) * 0.2,
+      ring[0][1] * 0.8 + mean(1) * 0.2,
+    ];
+    await tapMap(MAP, smallCampusMarks(atlas), lift(near, height));
     expect(title('Bloco A')).toBeVisible();
   });
 
   it('keeps the choice when the tap falls on the ground', async () => {
     await open({ location: 'Sala 178' });
-    await fireEvent(screen.getByTestId('small-campus-buildings'), 'press', {
+    await fireEvent(screen.getByTestId(`${MAP}-ground`), 'press', {
       nativeEvent: { locationX: 1, locationY: 1 },
     });
     expect(title('Sala 178')).toBeVisible();
   });
 
-  it('is not remounted by a choice, by the zoom or by dragging', async () => {
+  it('is not remounted by a choice on it or by dragging', async () => {
     await open();
     const drawing = screen.getByLabelText(DRAWING);
     await fireEvent.press(screen.getByLabelText('No mapa: Bloco C'));
-    await fireEvent.press(screen.getByLabelText('Ampliar mapa'));
-    await act(() => {
-      const pan = panSession(
-        screen.getByTestId('mock-gesture-detector').props.gesture,
-      );
-      pan.start();
-      pan.move({ changeX: 30, changeY: 20, numberOfPointers: 1 });
-      pan.finish();
-    });
-    await fireEvent.press(screen.getByLabelText('Reenquadrar mapa'));
+    await drag(30, 20);
+    expect(screen.getByLabelText(DRAWING)).toBe(drawing);
+    await drag(-200, 90);
     expect(screen.getByLabelText(DRAWING)).toBe(drawing);
   });
 
   it('never loses the campus, however far it is dragged', async () => {
     await open();
     for (const step of [2000, -2000]) {
-      await act(() => {
-        const pan = panSession(
-          screen.getByTestId('mock-gesture-detector').props.gesture,
-        );
-        pan.start();
-        pan.move({ changeX: step, changeY: step, numberOfPointers: 1 });
-        pan.finish();
-      });
-      const seen = PLACES.filter(name => {
-        const { left, top } = boxOf(`No mapa: ${name}`);
-        return left > 0 && left < 390 && top > 0 && top < 430;
+      await drag(step, step);
+      const seen = smallCampusMarks(atlas).filter(mark => {
+        const [x, y] = spotOf(mark) ?? [-1, -1];
+        return x > 0 && x < SIZE.width && y > 0 && y < SIZE.height;
       });
       expect(seen).not.toEqual([]);
     }
@@ -243,7 +240,7 @@ it('goes back from the search to the map, and then to the whole campus', async (
   await act(async () => mockBack.onBack());
   expect(title('Sala 178')).toBeVisible();
   await act(async () => mockBack.onBack());
-  expect(title('Campus São Gonçalo')).toBeVisible();
+  expectWhole();
   // sem nada aberto, o Voltar sai do Mapa
   expect(mockBack.active).toBe(false);
 });
@@ -251,7 +248,7 @@ it('goes back from the search to the map, and then to the whole campus', async (
 it('says where the drawing and the rooms came from', async () => {
   const link = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
   await open();
-  await fireEvent.press(screen.getByLabelText('Fontes do mapa'));
+  await fireEvent.press(screen.getByLabelText('Fontes e precisão do mapa'));
   expect(
     screen.getByText(/^Mapa salvo no app · \d\d\/\d\d\/\d{4}$/),
   ).toBeVisible();

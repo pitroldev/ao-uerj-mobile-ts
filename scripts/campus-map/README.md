@@ -11,11 +11,12 @@ O primeiro comando escreve, em `src/adapters/outbound/campus-map/`, o `atlas.jso
 
 | Arquivo                                                          | Função                                                                         |
 | ---------------------------------------------------------------- | ------------------------------------------------------------------------------ |
-| [data/esquema-pavilhao.json](data/esquema-pavilhao.json)         | Medidas em metros, referencial geográfico, contornos, ruas e circulação.       |
+| [data/esquema-pavilhao.json](data/esquema-pavilhao.json)         | Medidas em metros, referencial geográfico, contornos e circulação.             |
 | [data/pavilhao-e-campus.geojson](data/pavilhao-e-campus.geojson) | Geometria WGS84, caminhos e proveniência de cada feição.                       |
 | [data/salas-pavilhao.json](data/salas-pavilhao.json)             | Numeração por andar, exceções, âncoras e medidas oficiais do 9º andar do D.    |
 | [data/places.json](data/places.json)                             | Lugares e unidades exibidos no app, com coordenadas e URLs das fontes.         |
 | [data/pontos-onibus.json](data/pontos-onibus.json)               | Pontos de ônibus perto dos portões: parada da SMTR, rua, posição e linhas.     |
+| [data/entorno-maracana.json](data/entorno-maracana.json)         | O que há em volta: ruas, trilhos, plataformas, estação e passarelas do OSM.    |
 | [room-model.cjs](room-model.cjs)                                 | Divisões de salas, portas, pilares e trajetos gerados a partir dessas medidas. |
 | [data/sao-goncalo.json](data/sao-goncalo.json)                   | O campus de São Gonçalo: a geometria do OpenStreetMap e os nomes à mão.        |
 | [small-campus.cjs](small-campus.cjs)                             | O atlas de um campus pequeno, em metros, a partir de um arquivo como esse.     |
@@ -37,7 +38,17 @@ node scripts/generate-campus-map.cjs
 
 O importador grava o nome oficial, a posição e, para cada linha, os destinos das viagens que passam ali (as que terminam no ponto não contam). Ele falha se uma parada sumir do GTFS ou ficar sem linhas. A tela do mapa mostra as duas datas e pede para conferir no ponto.
 
-Para os pontos aparecerem sobre uma rua, a Av. Prof. Manoel de Abreu e o trecho do Boulevard 28 de Setembro (com a continuação da R. Radialista Waldir Amaral) vão além da janela das outras ruas em `data/esquema-pavilhao.json`, com os eixos do OpenStreetMap.
+## Ruas, trilhos e estações do Maracanã
+
+O que há em volta do campus vem do [OpenStreetMap](https://www.openstreetmap.org/copyright) (ODbL), com os dados de 27/12/2026: os eixos das ruas, os trilhos e as plataformas do trem e do metrô, o prédio da estação e as passarelas. Ficam de fora os túneis e as pontes de até 15 m, que são travessias. Cada item guarda o elemento de onde veio (`osm`). Para atualizar, rode a consulta que o primeiro comando escreve na [Overpass API](https://overpass-turbo.eu/), salve a resposta em JSON e importe:
+
+```sh
+node scripts/campus-map/import-entorno.cjs --consulta
+node scripts/campus-map/import-entorno.cjs --osm <arquivo.json>
+node scripts/generate-campus-map.cjs
+```
+
+O importador corta as linhas na janela do arquivo (`janela`, em metros do referencial do Pavilhão), tira os pontos que mudam o traçado em menos de 40 cm e grava a data dos dados. A largura desenhada (6, 9 ou 12 m) sai do número de faixas ou da importância da rua no OSM: não é uma medida. Os nomes das ruas e o lugar deles (`rotulos`) ficam à mão no mesmo arquivo. Ele falha se a resposta vier sem ruas, trilhos, plataformas, passarelas ou estação.
 
 ## São Gonçalo
 

@@ -101,9 +101,10 @@ export type ChipGroupProps = {
   layout?: 'scroll' | 'wrap';
   /**
    * Cor do fundo atrás da linha rolável, para o esmaecimento das bordas.
-   * Padrão `theme.colors.background`.
+   * Padrão `theme.colors.background`; `null` tira o esmaecimento (por cima de
+   * um mapa, não há uma cor de fundo).
    */
-  fadeColor?: string;
+  fadeColor?: string | null;
   accessibilityLabel?: string;
   style?: StyleProp<ViewStyle>;
 };
@@ -149,8 +150,12 @@ export function ChipGroup({
         >
           {children}
         </Scroller>
-        <EdgeFade side="start" width={FADE_WIDTH} color={fadeColor} />
-        <EdgeFade side="end" width={FADE_WIDTH} color={fadeColor} />
+        {fadeColor === null ? null : (
+          <>
+            <EdgeFade side="start" width={FADE_WIDTH} color={fadeColor} />
+            <EdgeFade side="end" width={FADE_WIDTH} color={fadeColor} />
+          </>
+        )}
       </Bleed>
     );
   }

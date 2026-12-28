@@ -7,6 +7,7 @@ import {
 import { CampusMap } from '@root/modules/campus-map/application/CampusMap';
 import { bundledCampusMap } from '@root/adapters/outbound/campus-map';
 import { CampusMapPage } from '../CampusMapPage';
+import { measureMap } from './onScreen';
 
 type Params = { location?: string; subjectId?: string; place?: string };
 const mockService = new CampusMap(bundledCampusMap);
@@ -27,6 +28,7 @@ jest.mock('@react-navigation/native', () => ({
   useFocusEffect: (effect: () => void) => {
     mockFocus = effect;
   },
+  useNavigation: () => ({ navigate: jest.fn() }),
   useRoute: () => ({ params: mockParams }),
 }));
 jest.mock('react-native-safe-area-context', () => ({
@@ -54,15 +56,22 @@ function open(campus: string, params?: Params) {
   return renderWithProviders(<CampusMapPage />, { queryClient });
 }
 const title = (name: string) => screen.getByRole('header', { name });
+/** O chip diz o campus, e o mapa é o dele. */
+function expectMapOf(name: 'Maracanã' | 'São Gonçalo') {
+  expect(screen.getByRole('button', { name: `Campus: ${name}` })).toBeVisible();
+  expect(
+    screen.getByTestId(name === 'Maracanã' ? 'campus-map' : 'small-campus-map'),
+  ).toBeVisible();
+}
 
 it.each([
-  ['sao-goncalo', 'Campus São Gonçalo'],
-  ['maracana', 'Campus Maracanã'],
+  ['sao-goncalo', 'São Gonçalo'],
+  ['maracana', 'Maracanã'],
   // sem mapa de lá, o do Maracanã
-  ['resende', 'Campus Maracanã'],
-])("opens on the student's campus: %s", async (campus, name) => {
+  ['resende', 'Maracanã'],
+] as const)("opens on the student's campus: %s", async (campus, name) => {
   await open(campus);
-  expect(title(name)).toBeVisible();
+  expectMapOf(name);
 });
 
 it('waits for the saved campus instead of flashing the other map', async () => {
@@ -72,17 +81,17 @@ it('waits for the saved campus instead of flashing the other map', async () => {
   await renderWithProviders(<CampusMapPage />, {
     queryClient: createTestQueryClient(),
   });
-  expect(screen.queryByRole('header')).toBeNull();
+  expect(screen.queryByRole('button', { name: /^Campus: / })).toBeNull();
+  expect(screen.queryByTestId('campus-map')).toBeNull();
   await act(async () => answer({ campus: 'sao-goncalo', declined: [] }));
-  expect(
-    await screen.findByRole('header', { name: 'Campus São Gonçalo' }),
-  ).toBeVisible();
+  await screen.findByRole('button', { name: /^Campus: / });
+  expectMapOf('São Gonçalo');
 });
 
 it('opens at once on Maracanã for who has not signed in', async () => {
   mockAccount = null;
   await open('sao-goncalo');
-  expect(title('Campus Maracanã')).toBeVisible();
+  expectMapOf('Maracanã');
   expect(mockRead).not.toHaveBeenCalled();
 });
 
@@ -106,22 +115,18 @@ describe('a class or a place asked for', () => {
     expect(title('Portão 1')).toBeVisible();
   });
 
-  it('honors new parameters after exploring a library floor', async () => {
+  it('honors new parameters after exploring another floor', async () => {
     const view = await open('maracana', { location: '6019 B' });
-    await fireEvent.changeText(
-      screen.getByLabelText('Buscar sala ou lugar'),
-      'CTC/A',
-    );
-    await fireEvent.press(screen.getByText('Biblioteca CTC/A'));
-    await fireEvent.press(screen.getByRole('tab', { name: 'Andar' }));
-    expect(screen.getByText('6º andar · Bloco C · Sala 6002')).toBeVisible();
+    await measureMap('campus-map');
+    await fireEvent.press(screen.getByRole('button', { name: '8º andar' }));
+    expect(title('Bloco B')).toBeVisible();
 
     mockParams = { location: '9023 D' };
     await view.rerender(<CampusMapPage />);
-    expect(screen.getByText('Sala 9023 D')).toBeVisible();
+    await measureMap('campus-map');
+    expect(title('Sala 9023 D')).toBeVisible();
     expect(screen.getByText('9º andar · Bloco D')).toBeVisible();
-    expect(screen.queryByText('Biblioteca CTC/A')).toBeNull();
-    expect(screen.getByRole('tab', { name: 'Campus' })).toBeSelected();
+    expect(screen.getByRole('button', { name: '9º andar' })).toBeSelected();
   });
 });
 
@@ -134,9 +139,9 @@ describe('the campus chip', () => {
   it('goes to the other campus and back', async () => {
     await open('sao-goncalo');
     await change('Maracanã');
-    expect(title('Campus Maracanã')).toBeVisible();
+    expectMapOf('Maracanã');
     await change('São Gonçalo');
-    expect(title('Campus São Gonçalo')).toBeVisible();
+    expectMapOf('São Gonçalo');
   });
 
   it('forgets the class and, at the next visit, the change', async () => {
@@ -144,7 +149,7 @@ describe('the campus chip', () => {
     // com um lugar aberto, os chips dão espaço ao desenho
     await fireEvent.press(screen.getByLabelText('Ver campus inteiro'));
     await change('Maracanã');
-    expect(title('Campus Maracanã')).toBeVisible();
+    expectMapOf('Maracanã');
 
     await act(async () => mockFocus());
     expect(title('Sala 178')).toBeVisible();

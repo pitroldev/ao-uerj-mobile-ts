@@ -1,106 +1,178 @@
 import { bundledCampusMap } from '@root/adapters/outbound/campus-map';
 import { CampusMap } from '@root/modules/campus-map/application/CampusMap';
+import { isInside } from '@root/modules/campus-map/domain/geometry';
 import type {
   Block,
   Floor,
+  Point,
   RoomLocation,
 } from '@root/modules/campus-map/domain/types';
 import {
-  floorLayout,
+  doorOnTop,
+  flagPoint,
+  floorDrawing,
   floorPoint,
   floorTextWidth,
-  roomFontSize,
+  overlapping,
+  roomAt,
+  roomCorners,
+  roomNumber,
+  roomsNumbered,
+  type RoomShape,
 } from '../floorGeometry';
 
 const map = new CampusMap(bundledCampusMap);
+const { atlas } = map;
 
-function destination(code: string, block: Block, floor: Floor): RoomLocation {
-  return { kind: 'room', building: 'pjlf', code, block, floor };
+function room(code: string, block: Block, floor: Floor) {
+  const location: RoomLocation = {
+    kind: 'room',
+    building: 'pjlf',
+    code,
+    block,
+    floor,
+  };
+  const orientation = map.orientation(location)!;
+  const shape: RoomShape = { block, ...orientation.room! };
+  return { shape, route: orientation.route };
 }
+const ROOMS = [
+  ['6019', 'B', '6'],
+  ['9023', 'D', '9'],
+  ['4044', 'F', '4'],
+  ['6023', 'F', '6'],
+  ['11033', 'E', '11'],
+  ['10006', 'A', '10'],
+] as const;
 
-describe('floor drawing geometry', () => {
-  it.each([
-    ['6019', 'B', '6'],
-    ['9023', 'D', '9'],
-    ['4044', 'F', '4'],
-    ['11033', 'E', '11'],
-    ['10006', 'A', '10'],
-    ['6002', 'C', '6'],
-  ] as const)(
-    'keeps %s%s and its route start in the visible measured sections',
-    (code, block, floor) => {
-      const orientation = map.orientation(destination(code, block, floor))!;
-      const layout = floorLayout(map.atlas, block, orientation.room);
-      for (const point of [
-        orientation.route[0],
-        orientation.route[orientation.route.length - 1],
-      ]) {
-        const segment = layout.segments.find(
-          section => point[0] >= section.x0 && point[0] <= section.x1,
-        );
-        expect(segment).toBeDefined();
-        const projected = floorPoint(point, segment!, layout.top);
-        expect(projected[0]).toBeGreaterThanOrEqual(0);
-        expect(projected[0]).toBeLessThanOrEqual(layout.width);
-        expect(projected[1]).toBeGreaterThanOrEqual(0);
-        expect(projected[1]).toBeLessThanOrEqual(layout.height);
-      }
-      const room = orientation.room!;
-      expect(
-        layout.segments.some(
-          segment =>
-            room.bounds[0] >= segment.x0 && room.bounds[2] <= segment.x1,
-        ),
-      ).toBe(true);
-    },
+it('draws each floor once per atlas', () => {
+  expect(floorDrawing(atlas, '6')).toBe(floorDrawing(atlas, '6'));
+  expect(floorDrawing(atlas, '6')).not.toBe(floorDrawing(atlas, '7'));
+});
+
+it('has every room of the floor, with the number the door shows', () => {
+  const { marks } = floorDrawing(atlas, '6');
+  const planned = atlas.floorPlans
+    .filter(({ floor }) => floor === '6')
+    .flatMap(({ rooms }) => rooms);
+  expect(marks).toHaveLength(planned.length);
+  expect(new Set(marks.map(({ key }) => key)).size).toBe(marks.length);
+  for (const { code } of marks) expect(code).toMatch(/^(6\d{3})?$/);
+  expect(marks.find(({ code }) => code === '6002')).toMatchObject({
+    block: expect.any(String),
+  });
+  // a biblioteca aparece pelo nome
+  expect(floorDrawing(atlas, '6').names.map(({ text }) => text)).toContain(
+    'Biblioteca CTC/A',
   );
+});
 
-  it('preserves distance and orientation within each section; only the marked bridge is shortened', () => {
-    const layout = floorLayout(map.atlas, 'B');
-    const [hall, arm] = layout.segments;
-    expect(hall.x0).toBeGreaterThan(arm.x1);
-    expect(layout.gap!.metres).toBeCloseTo(hall.x0 - arm.x1);
-    const a = floorPoint([70.73, 56.35], arm, layout.top);
-    const b = floorPoint([70.73, 71.6], arm, layout.top);
-    expect(a[1] - b[1]).toBeCloseTo(15.25);
-    const c = floorPoint([72.03, 71.6], arm, layout.top);
-    expect(b[0] - c[0]).toBeCloseTo(1.3);
+it('only knows the rooms of the F on the ground floor, and has no ramps there', () => {
+  const ground = floorDrawing(atlas, 'T');
+  expect(new Set(ground.marks.map(({ block }) => block))).toEqual(
+    new Set(['F']),
+  );
+  expect(ground.ramps).toBe('');
+  expect(floorDrawing(atlas, '1').ramps).not.toBe('');
+});
+
+describe.each(ROOMS)('the room %s %s', (code, block, floor) => {
+  const { shape, route } = room(code, block, floor);
+  const corners = roomCorners(shape, floor);
+
+  it('is found by a tap in the middle of it', () => {
+    const middle: Point = [
+      (corners[0][0] + corners[2][0]) / 2,
+      (corners[0][1] + corners[2][1]) / 2,
+    ];
+    expect(roomAt(atlas, floor, middle)).toMatchObject({ code, block });
   });
 
-  it.each([320, 390])(
-    'fits room labels inside their physical rooms at %s dp',
-    width => {
-      for (const [code, block, floor] of [
-        ['6019', 'B', '6'],
-        ['9023', 'D', '9'],
-        ['4044', 'F', '4'],
-      ] as const) {
-        const orientation = map.orientation(destination(code, block, floor))!;
-        const layout = floorLayout(map.atlas, block, orientation.room);
-        const unit =
-          Math.max(layout.width + 2, ((layout.height + 2) * width) / 330) /
-          width;
-        for (const room of orientation.floorPlan!.rooms.filter(
-          item => item.code,
-        )) {
-          const rotated = block === 'F';
-          const font = roomFontSize(room.code, room.bounds, unit, rotated);
-          const along = rotated
-            ? room.bounds[3] - room.bounds[1]
-            : room.bounds[2] - room.bounds[0];
-          const across = rotated
-            ? room.bounds[2] - room.bounds[0]
-            : room.bounds[3] - room.bounds[1];
-          expect(floorTextWidth(room.code, font)).toBeLessThanOrEqual(
-            along - 2.99 * unit,
-          );
-          expect(font).toBeLessThanOrEqual(across - 1.49 * unit);
-        }
-        expect(
-          roomFontSize(code, orientation.room!.bounds, unit, block === 'F') /
-            unit,
-        ).toBeGreaterThanOrEqual(9);
+  it('is where the route ends, at its door', () => {
+    const [x, y] = floorPoint(route.at(-1)!, floor);
+    const away = Math.min(
+      ...corners.map(([ax, ay], i) => {
+        const [bx, by] = corners[(i + 1) % corners.length];
+        const share =
+          ((x - ax) * (bx - ax) + (y - ay) * (by - ay)) /
+          ((bx - ax) ** 2 + (by - ay) ** 2);
+        const t = Math.max(0, Math.min(1, share));
+        return Math.hypot(ax + (bx - ax) * t - x, ay + (by - ay) * t - y);
+      }),
+    );
+    expect(away).toBeLessThan(1);
+  });
+
+  it('has its flag on the wall away from the door', () => {
+    const [x, y] = flagPoint(shape, floor);
+    expect(isInside([x, y], corners)).toBe(true);
+    const top = Math.min(...corners.map(corner => corner[1])),
+      bottom = Math.max(...corners.map(corner => corner[1]));
+    // a menos de 1 m da parede: a placa fica do lado de fora
+    const fromWall = doorOnTop(shape) ? bottom - y : y - top;
+    expect(fromWall).toBeLessThanOrEqual(1.001);
+  });
+});
+
+it('hangs the flag below only for the rooms of the F that face the street', () => {
+  expect(doorOnTop(room('6029', 'F', '6').shape)).toBe(true);
+  expect(doorOnTop(room('5116', 'F', '5').shape)).toBe(false);
+  expect(doorOnTop(room('6019', 'B', '6').shape)).toBe(false);
+});
+
+it('goes up the ramp from the arms to the F', () => {
+  // as rampas ficam entre o hall do C e o F
+  const [low, middle, high] = [48, 35, 20].map(
+    y => floorPoint([114, y], '6')[1] - floorPoint([114, y], 'SE')[1],
+  );
+  expect(high).toBeLessThan(middle);
+  expect(middle).toBeLessThan(low);
+  expect(high - low).toBeCloseTo(-1.75 * 0.5);
+});
+
+it('finds a number in every block that has it, when the block is missing', () => {
+  const blocks = (code: string, floor: Floor) =>
+    roomsNumbered(atlas, code, floor)
+      .map(({ block }) => block)
+      .sort();
+  expect(blocks('6029', '6')).toEqual(['A', 'B', 'D', 'E', 'F']);
+  expect(blocks('6099', '6')).not.toContain('A');
+  expect(blocks('T029', 'T')).toEqual(['F']);
+});
+
+it('tells two rooms side by side from two in the same place', () => {
+  expect(overlapping([0, 0, 5, 5], [5, 0, 10, 5])).toBe(false);
+  expect(overlapping([0, 0, 5, 5], [4, 1, 10, 5])).toBe(true);
+});
+
+describe('the number of a room', () => {
+  // um corredor de 6 m com 60 dp, um andar inteiro e o campus
+  it.each([0.1, 0.16, 0.25, 0.4, 0.7])(
+    'fits between its walls, or is left out, at %s m per dp',
+    unit => {
+      for (const { code, bounds } of floorDrawing(atlas, '6').marks) {
+        if (!code) continue;
+        const fits = roomNumber(code, bounds, unit);
+        if (!fits) continue;
+        const width = (bounds[2] - bounds[0]) / unit,
+          height = (bounds[3] - bounds[1]) / unit;
+        const [along, across] = fits.turned ? [height, width] : [width, height];
+        expect(fits.size).toBeGreaterThanOrEqual(8);
+        expect(floorTextWidth(code, fits.size)).toBeLessThanOrEqual(
+          along - 3.9,
+        );
+        expect(fits.size).toBeLessThanOrEqual(across - 3.9);
       }
     },
   );
+
+  it('turns in the long rooms of the F before it has to go', () => {
+    const { bounds } = room('6023', 'F', '6').shape;
+    const turned = (unit: number) => roomNumber('6023', bounds, unit)?.turned;
+    expect([turned(0.12), turned(0.25), turned(1)]).toEqual([
+      false,
+      true,
+      undefined,
+    ]);
+  });
 });

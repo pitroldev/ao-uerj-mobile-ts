@@ -1,48 +1,81 @@
 import React, { useState } from 'react';
-import { FlatList, Keyboard, StyleSheet, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useTheme } from 'styled-components/native';
-import {
-  BottomSheet,
-  Button,
-  ChipGroup,
-  FilterChip,
-  IconButton,
-  ListRow,
-  SegmentedControl,
-  Tag,
-  Text,
-  TextField,
-} from '@components/ui';
+import { Keyboard } from 'react-native';
+import { Button, ChipGroup, FilterChip, type IconName } from '@components/ui';
 import { ScreenPanel } from '@templates/ScreenPanel';
 import { useAppServices } from '@root/app/providers/AppServicesProvider';
 import { useBackHandler } from '@root/hooks/useBackHandler';
+import type { NoticeStatus } from '@root/modules/campus-now/domain/campusNow';
+import { KIND_TEXT } from '@root/modules/campus-now/presentation/campusNowText';
+import { mapPoint } from '@root/modules/campus-map/domain/geometry';
 import {
   floorLabel,
   parseClassLocations,
   type ClassLocation,
 } from '@root/modules/campus-map/domain/parseLocation';
 import type {
+  Block,
+  Entrance,
   Floor,
   Place,
+  Point,
   RoomLocation,
   Source,
 } from '@root/modules/campus-map/domain/types';
 import { useCurrentCampus } from '@features/CampusNow/CampusContext';
+import { campusGeometry, roofPoint } from '@features/CampusMap/campusGeometry';
+import type { MapMark } from '@features/CampusMap/placeMarks';
+import { buildingAt } from '@features/CampusMap/scenery';
+import { BusLinesSheet, BusLineTags } from './BusStopLines';
+import {
+  campusExtent,
+  campusOverview,
+  campusReach,
+  floorFrame,
+  pavilionFrame,
+  placeFrame,
+  roomFrame,
+  stepFrame,
+} from './campusAim';
+import { blockPlace, campusMarks, campusStreets, shapeOf } from './campusMarks';
+import { CampusScene, type SceneRoute } from './CampusScene';
+import {
+  doorOnTop,
+  floorDrawing,
+  flagPoint,
+  floorPoint,
+  isInRoom,
+  roomAt,
+  roomCorners,
+  roomsNumbered,
+  type RoomShape,
+} from './floorGeometry';
+import { FloorRail } from './FloorRail';
+import { brDate, MapAbout } from './MapAbout';
+import { MapCardFrame, MapCardHeader } from './MapCard';
+import { openWalkingRoute } from './mapLinks';
+import type { MapAim, MapFrame } from './mapMotion';
 import { MapNotices, noticePlaceId } from './MapNotices';
-import { CampusCanvas } from './CampusCanvas';
-import { openLink, openWalkingRoute } from './mapLinks';
+import {
+  MapResults,
+  MapSearchBar,
+  useMapSearch,
+  type MapResult,
+} from './MapSearch';
+import { MapStage } from './MapStage';
+import { RouteGuide } from './RouteGuide';
 
-const categories = [
-  ['predios', 'Prédios'],
-  ['bibliotecas', 'Bibliotecas'],
-  ['alimentacao', 'RU'],
-  ['portoes', 'Portões'],
-  ['servicos', 'Atendimento'],
-  ['transporte', 'Transporte'],
-  ['cultura', 'Cultura'],
-] as const;
-const sources: Source[] = [
+const FILTERS: Record<string, string> = {
+  Prédios: 'predios',
+  Bibliotecas: 'bibliotecas',
+  RU: 'alimentacao',
+  Portões: 'portoes',
+  Atendimento: 'servicos',
+  Transporte: 'transporte',
+  Cultura: 'cultura',
+};
+const FILTER_NAMES = Object.keys(FILTERS);
+const NO_FILTERS: string[] = [];
+const SOURCES: Source[] = [
   {
     title: 'UERJ · mapa do campus',
     url: 'https://www.prefeitura.uerj.br/campus-maracana',
@@ -65,6 +98,32 @@ const sources: Source[] = [
   },
 ];
 
+/** Boas notícias: o selo delas não é vermelho. */
+const GOOD_NEWS: readonly NoticeStatus[] = ['no_queue', 'short_queue'];
+
+/** O que está escolhido: um lugar, uma sala ou só um andar aberto. */
+type Selection = {
+  place?: Place;
+  room?: RoomLocation;
+  /** O andar aberto no Pavilhão; sem ele, o prédio inteiro. */
+  floor?: Floor;
+  /** De qual local da aula veio. */
+  target?: number;
+};
+/**
+ * Como a câmera responde: vai até a escolha; fica onde está, se ela já
+ * aparece (o toque no desenho); ou não se mexe (a troca de andar).
+ */
+type Focus = 'go' | 'reveal' | 'stay';
+type View = {
+  selection: Selection;
+  focus: Focus;
+  /** Muda a cada escolha: a câmera responde uma vez a cada uma. */
+  visit: number;
+};
+const NOTHING: Selection = {};
+const STAY: Point[] = [];
+
 /** A sala de um lugar do atlas (secretaria, laboratório), quando há. */
 function roomOfPlace(next: Place): RoomLocation | undefined {
   return next.room &&
@@ -79,13 +138,25 @@ function roomOfPlace(next: Place): RoomLocation | undefined {
       }
     : undefined;
 }
+const ofRoom = (room: RoomLocation): Selection => ({
+  room,
+  floor: room.building === 'pjlf' ? room.floor : undefined,
+});
+/** Um lugar do atlas; `room`, a sala dentro dele (o LEE 09 no LEE). */
+const ofPlace = (place: Place, room = roomOfPlace(place)): Selection => ({
+  place,
+  room,
+  floor: place.building === 'pjlf' ? (room?.floor ?? place.floor) : undefined,
+});
 
-/** "2026-06-03" → "03/06/2026". */
-const brDate = (date: string) => date.split('-').reverse().join('/');
-/** Linhas do ponto no painel; as outras ficam na folha. */
-const PANEL_LINES = 10;
+const iconOf = ({ category, busStop }: Place): IconName =>
+  category === 'bibliotecas'
+    ? 'menu_book'
+    : busStop
+      ? 'directions_bus'
+      : 'location_on';
 
-/** O mapa do Maracanã: o campus, os andares do pavilhão e o trajeto. */
+/** O mapa do Maracanã: o campus, os andares do Pavilhão e o caminho. */
 export function MapScreen({
   initialLocation,
   initialPlace,
@@ -99,40 +170,28 @@ export function MapScreen({
 }) {
   const { campusMap } = useAppServices();
   const atlas = campusMap.atlas;
-  const campus = useCurrentCampus();
-  const alertPlaces = campus?.notices
-    .map(noticePlaceId)
-    .filter((id): id is string => id !== null);
-  const theme = useTheme(),
-    c = theme.colors;
-  const insets = useSafeAreaInsets();
+  const notices = useCurrentCampus()?.notices;
   /**
    * O lugar do atlas e a sala de um local da aula. Fica antes do primeiro
    * uso: declarada depois, o React Compiler desiste da tela inteira, e cada
    * mudança de estado (abrir uma folha, digitar) refaz o mapa todo.
    */
-  function resolve({ result }: ClassLocation) {
-    if (result.kind === 'room') return { room: result, place: undefined };
+  function resolve({ result }: ClassLocation): Selection | null {
+    if (result.kind === 'room') return ofRoom(result);
     if (result.kind !== 'place') return null;
     const found = atlas.places.find(p => p.id === result.id)!;
     // a área sem a sala da aula (DIR01): o andar, procurando nas placas
     if (result.area && result.block && result.building === 'pjlf')
-      return {
-        room: {
-          kind: 'room' as const,
-          building: 'pjlf' as const,
-          code: '',
-          floor: result.floor,
-          block: result.block,
-          name: result.label,
-        },
-        place: found,
-      };
+      return ofPlace(found, {
+        kind: 'room',
+        building: 'pjlf',
+        code: '',
+        floor: result.floor,
+        block: result.block,
+        name: result.label,
+      });
     // o LEE 09 é a sala dele; sem número, a sala do lugar
-    return {
-      room: campusMap.labRoom(result) ?? roomOfPlace(found),
-      place: found,
-    };
+    return ofPlace(found, campusMap.labRoom(result) ?? roomOfPlace(found));
   }
   // os locais da aula que o mapa encontra (o portal junta vários num texto:
   // "Sala 5.098/F (…) / LEE 09 (…)"); o primeiro abre selecionado
@@ -143,725 +202,502 @@ export function MapScreen({
         (result.kind === 'place' && atlas.places.some(p => p.id === result.id)),
     ),
   );
-  const [first] = useState(() => (targets[0] ? resolve(targets[0]) : null));
-  const [target, setTarget] = useState<number | undefined>(
-    first ? 0 : undefined,
-  );
-  const [destination, setDestination] = useState<RoomLocation | undefined>(
-    first?.room,
-  );
-  const [place, setPlace] = useState<Place | undefined>(() =>
-    first
-      ? first.place
-      : initialPlace
-        ? atlas.places.find(p => p.id === initialPlace)
-        : undefined,
-  );
-  const [query, setQuery] = useState(first ? '' : (initialLocation ?? ''));
-  const [searching, setSearching] = useState(
-    Boolean(initialLocation && !first),
-  );
-  const [category, setCategory] = useState<string>();
-  const [sheet, setSheet] = useState<
-    'blocks' | 'floors' | 'directions' | 'sources' | 'lines' | null
-  >(null);
-  const [view, setView] = useState<'campus' | 'floor'>('campus');
-  const [entrance, setEntrance] = useState<'metro' | 'sfx'>('metro');
-  const [floor, setFloor] = useState<Floor | undefined>(
-    first?.room?.floor ?? first?.place?.floor,
-  );
+  const [view, setView] = useState<View>(() => {
+    const first = targets[0] ? resolve(targets[0]) : null;
+    const asked = initialPlace
+      ? atlas.places.find(p => p.id === initialPlace)
+      : undefined;
+    return {
+      selection: first
+        ? { ...first, target: 0 }
+        : asked
+          ? ofPlace(asked)
+          : NOTHING,
+      focus: 'go',
+      visit: 0,
+    };
+  });
+  const search = useMapSearch(targets.length ? '' : initialLocation);
+  const [entrance, setEntrance] = useState<Entrance>('metro');
+  /** O passo do caminho na tela, com o caminho aberto. */
+  const [step, setStep] = useState<number>();
+  const [sheet, setSheet] = useState<'sources' | 'lines'>();
+
+  const { place, room, floor, target } = view.selection;
+  const block = room?.block ?? place?.block;
+  const pavilion = (room ?? place)?.building === 'pjlf';
+  const activePlace =
+    place ??
+    (room
+      ? atlas.places.find(
+          p => p.id === (block ? blockPlace(block) : room.building),
+        )
+      : undefined);
+  const orientation =
+    room || place
+      ? campusMap.orientation((room ?? place)!, entrance)
+      : undefined;
+  const steps = orientation?.steps ?? [];
+  const current = step === undefined ? undefined : steps[step];
+
   // a sala com nome ("LEE 09"): a porta não tem fonte, a posição sai da ordem
-  const named = destination?.name;
+  const named = room?.name;
   // um lugar da aula sem a sala exata (Direito, Oceanografia, COART)
-  const current = target === undefined ? undefined : targets[target];
+  const chosenTarget = target === undefined ? undefined : targets[target];
   const inexact =
-    current?.result.kind === 'place' && current.result.id !== 'lee';
-  const parsed = campusMap.locate(query);
+    chosenTarget?.result.kind === 'place' && chosenTarget.result.id !== 'lee';
+  const needsBlock = Boolean(room && pavilion && !room.block);
+  const title =
+    named ??
+    (place?.id === 'pjlf' && floor ? floorLabel(floor) : place?.name) ??
+    (room ? `Sala ${room.code}${block ? ` ${block}` : ''}` : '');
+  const detail = room
+    ? [
+        floorLabel(room.floor),
+        block
+          ? `Bloco ${block}`
+          : room.building === 'haroldinho'
+            ? 'Haroldinho'
+            : 'Escolha o bloco',
+        ...(place && !named && !inexact && room.code
+          ? [`Sala ${room.code}`]
+          : []),
+      ].join(' · ')
+    : place?.id === 'pjlf' && floor
+      ? place.name
+      : floor
+        ? floorLabel(floor)
+        : place?.subtitle;
+  const note = inexact
+    ? 'A sala exata não vem no portal: confira no andar.'
+    : named
+      ? 'Pela ordem dos LEE (o 1 é a 5116) · confira a porta.'
+      : room
+        ? block && orientation?.confidence
+        : floor
+          ? // no térreo e no semienterrado, a planta só tem as salas do F
+            `Toque numa sala${/^\d/.test(floor) ? '' : ' do Bloco F'} para ver o caminho até ela.`
+          : pavilion
+            ? 'Escolha um andar para ver as salas.'
+            : undefined;
+
+  const shownFloor = current ? current.floor : floor;
+  const chosen: RoomShape | undefined =
+    orientation?.room && block ? { block, ...orientation.room } : undefined;
+  const candidates =
+    needsBlock && room && floor ? roomsNumbered(atlas, room.code, floor) : [];
+  function choose(selection: Selection, focus: Focus = 'go') {
+    search.close();
+    setStep(undefined);
+    setView(({ visit }) => ({ selection, focus, visit: visit + 1 }));
+  }
+  function reset() {
+    choose(NOTHING);
+  }
+  /** Outro local da mesma aula. */
+  function chooseTarget(index: number) {
+    const next = resolve(targets[index]);
+    if (next) choose({ ...next, target: index });
+  }
+  function chooseBlock(next: Block, focus: Focus) {
+    // faltava só o bloco da sala, ou é o dela mesmo
+    if (room && pavilion && (!room.block || room.block === next)) {
+      choose(ofRoom({ ...room, block: next }), room.block ? focus : 'go');
+      return;
+    }
+    const found = atlas.places.find(p => p.id === blockPlace(next))!;
+    choose(ofPlace({ ...found, floor }), focus);
+  }
+  function openFloor(next: Floor) {
+    const known = atlas.blocks.some(
+      ({ id, floors }) => id === block && floors.includes(next),
+    );
+    const found = atlas.places.find(
+      p => p.id === (block && known ? blockPlace(block) : 'pjlf'),
+    )!;
+    // com um andar já aberto, só o desenho troca
+    choose(ofPlace({ ...found, floor: next }), floor ? 'stay' : 'go');
+  }
+  function chooseMark(id: string) {
+    if (current) return;
+    const letter = atlas.blocks.find(item => blockPlace(item.id) === id);
+    const found = atlas.places.find(p => p.id === id);
+    if (letter) chooseBlock(letter.id, 'reveal');
+    else if (found) choose(ofPlace(found), 'reveal');
+    // a placa de uma das salas possíveis, quando falta o bloco
+    else if (room && !room.block) {
+      const option = atlas.blocks.find(item => `sala-${item.id}` === id);
+      if (option) chooseBlock(option.id, 'go');
+    }
+  }
+  /** O toque no desenho: uma sala do andar aberto ou um prédio. */
+  function choosePoint(point: Point) {
+    if (current) return;
+    if (floor) {
+      // a escolhida pode estar por cima de outra: a posição dela é deduzida
+      if (chosen && isInRoom(chosen, floor, point)) return;
+      const option = candidates.find(item => isInRoom(item, floor, point));
+      if (option) {
+        chooseBlock(option.block, 'go');
+        return;
+      }
+      const found = roomAt(atlas, floor, point);
+      if (found) {
+        choose(
+          found.place
+            ? ofPlace(found.place)
+            : ofRoom({
+                kind: 'room',
+                building: 'pjlf',
+                code: found.code,
+                floor,
+                block: found.block,
+              }),
+          'reveal',
+        );
+        return;
+      }
+    }
+    const { solids, flats, parts } = campusGeometry(atlas);
+    // com um andar aberto, o resto do Pavilhão não está ali
+    const standing = floor
+      ? solids.filter(item => !parts.includes(item))
+      : solids;
+    const id = buildingAt({ solids: standing, flats }, point);
+    const letter = atlas.blocks.find(item => id === `bloco-${item.id}`);
+    const found = atlas.places.find(p => p.id === id);
+    if (letter) chooseBlock(letter.id, 'reveal');
+    else if (found) choose(ofPlace(found), 'reveal');
+  }
+
+  /* o desenho */
+  const rooms =
+    shownFloor && shownFloor === room?.floor
+      ? { chosen, candidates }
+      : undefined;
+  const badges = new Map<string, MapMark['badge']>();
+  for (const notice of notices ?? []) {
+    const id = noticePlaceId(notice);
+    const good = GOOD_NEWS.includes(notice.status);
+    // um problema no lugar vem antes de uma notícia boa
+    if (id && (!badges.has(id) || (badges.get(id)?.good && !good)))
+      badges.set(id, { icon: KIND_TEXT[notice.kind].icon, good });
+  }
+  const flags: MapMark[] = !rooms
+    ? []
+    : chosen
+      ? [
+          {
+            id: 'sala',
+            kind: 'flag',
+            point: flagPoint(chosen, room!.floor),
+            label: named ?? room!.code,
+            name: title,
+            selected: true,
+            below: doorOnTop(chosen),
+          },
+        ]
+      : candidates.map(option => ({
+          id: `sala-${option.block}`,
+          kind: 'flag',
+          point: flagPoint(option, room!.floor),
+          label: option.block,
+          name: `Sala ${room!.code} do Bloco ${option.block}`,
+          below: doorOnTop(option),
+        }));
+  // no primeiro passo, o portão por onde se entra
+  const gate =
+    current && !current.floor
+      ? atlas.places.find(
+          p => p.id === (entrance === 'metro' ? 'portao-metro' : 'portao-sfx'),
+        )
+      : undefined;
+  const marks = campusMarks(atlas, {
+    floor: shownFloor,
+    selected: gate ?? activePlace,
+    badges,
+    flags,
+  });
+  const raised = (path: readonly Point[]) =>
+    shownFloor ? path.map(point => floorPoint(point, shownFloor)) : undefined;
+  const wholeRoute =
+    shownFloor && shownFloor === room?.floor
+      ? raised(orientation?.route ?? [])
+      : undefined;
+  const route: SceneRoute = !current
+    ? { inside: wholeRoute }
+    : current.floor
+      ? { inside: wholeRoute, stretch: raised(current.path) }
+      : { outside: current.path.map(mapPoint) };
+
+  /* a câmera */
+  const overview = campusOverview(atlas);
+  const frame: MapFrame = current
+    ? stepFrame(atlas, current)
+    : floor
+      ? chosen
+        ? roomFrame(chosen, orientation?.route ?? [], floor)
+        : floorFrame(atlas, `${floor}/${block ?? ''}`)
+      : !activePlace
+        ? { points: overview }
+        : pavilion
+          ? pavilionFrame(atlas)
+          : placeFrame(atlas, activePlace);
+  const seen = !activePlace
+    ? STAY
+    : floor && chosen
+      ? roomCorners(chosen, floor)
+      : floor && block
+        ? floorDrawing(atlas, floor)
+            .letters.filter(letter => letter.block === block)
+            .map(({ at }) => at)
+        : [roofPoint(atlas, activePlace.point)];
+  const aim: MapAim = {
+    ...frame,
+    key: current ? `${view.visit}/${entrance}/${step}` : String(view.visit),
+    reveal:
+      current || view.focus === 'go'
+        ? undefined
+        : view.focus === 'stay'
+          ? STAY
+          : seen,
+  };
+
+  /* a busca */
+  const parsed = campusMap.locate(search.query);
   const parsedPlace =
     parsed.kind === 'place'
       ? atlas.places.find(p => p.id === parsed.id)
       : undefined;
   // "LEE 13" na busca: a sala do LEE 13, não a do LEE
-  const parsedRoom =
-    parsed.kind === 'place' && parsedPlace
-      ? (campusMap.labRoom(parsed) ?? roomOfPlace(parsedPlace))
-      : undefined;
-  const block = destination?.block ?? place?.block;
-  const pavilion =
-    destination?.building === 'pjlf' || place?.building === 'pjlf';
-  const activePlace =
-    place ??
-    (destination
-      ? atlas.places.find(
-          p =>
-            p.id ===
-            (block ? `bloco-${block.toLowerCase()}` : destination.building),
-        )
-      : undefined);
-  const roomPlan = destination ? campusMap.roomPlan(destination) : undefined;
-  const matches = campusMap.search(query, category);
-  const selected = Boolean(destination || place);
-  const label =
-    named ??
-    place?.name ??
-    (destination
-      ? `Sala ${destination.code}${block ? ` ${block}` : ''}`
-      : 'Campus Maracanã');
-  const detail = destination
-    ? [
-        floorLabel(destination.floor),
-        block
-          ? `Bloco ${block}`
-          : destination.building === 'haroldinho'
-            ? 'Haroldinho'
-            : 'Escolha o bloco',
-        ...(place && !named && !inexact && destination.code
-          ? [`Sala ${destination.code}`]
-          : []),
-      ].join(' · ')
-    : place?.subtitle && place.building !== 'pjlf'
-      ? // fora do pavilhão (Centro Cultural, Haroldinho): o andar e o prédio
-        place.subtitle
-      : floor
-        ? floorLabel(floor)
-        : place?.subtitle;
-  const busStop = place?.busStop;
-  const floors = atlas.blocks.find(b => b.id === (block ?? 'F'))?.floors ?? [];
-  const orientation =
-    destination || place
-      ? campusMap.orientation((destination ?? place)!, entrance)
-      : undefined;
-
-  function reset() {
-    Keyboard.dismiss();
-    setTarget(undefined);
-    setDestination(undefined);
-    setPlace(undefined);
-    setFloor(undefined);
-    setQuery('');
-    setCategory(undefined);
-    setSearching(false);
-    setView('campus');
-  }
-  /** Um lugar do atlas; `room`, a sala dentro dele (o LEE 09 no LEE). */
-  function selectPlace(next: Place, room = roomOfPlace(next)) {
-    Keyboard.dismiss();
-    setTarget(undefined);
-    setSearching(false);
-    setCategory(undefined);
-    setQuery('');
-    setView('campus');
-    setPlace(next);
-    setFloor(room?.floor ?? next.floor);
-    setDestination(room);
-  }
-  function selectRoom(next: RoomLocation) {
-    Keyboard.dismiss();
-    setTarget(undefined);
-    setSearching(false);
-    setCategory(undefined);
-    setQuery('');
-    setPlace(undefined);
-    setDestination(next);
-    setFloor(next.floor);
-    setView('campus');
-  }
-  /** Outro local da mesma aula, na mesma vista (campus ou andar). */
-  function selectTarget(index: number) {
-    const next = resolve(targets[index]);
-    if (!next) return;
-    if (next.place) selectPlace(next.place, next.room);
-    else if (next.room) selectRoom(next.room);
-    setTarget(index);
-    setView(view);
-  }
-  function selectBlock(letter: string, nextView = view) {
-    const next = atlas.places.find(
-      p => p.id === `bloco-${letter.toLowerCase()}`,
-    )!;
-    if (destination && (!destination.block || destination.block === letter)) {
-      selectRoom({ ...destination, block: next.block });
-    } else {
-      selectPlace({ ...next, floor });
-    }
-    setView(nextView);
-    setSheet(null);
-  }
-  /**
-   * O toque num lugar do desenho. Com nome próprio, o React Compiler guarda
-   * a função enquanto a seleção não muda; escrita direto na prop, ela era
-   * outra a cada render, e abrir uma folha refazia o desenho.
-   */
-  function selectOnMap(next: Place) {
-    if (next.block && !next.floor) selectBlock(next.block);
-    else if (next.id !== 'pjlf' || !destination) selectPlace(next);
-  }
-  function openDirections() {
-    if (!pavilion && !orientation && activePlace) {
-      openWalkingRoute(activePlace.coordinate);
-    } else {
-      setSheet(pavilion && !block && destination ? 'blocks' : 'directions');
-    }
-  }
-  useBackHandler(() => {
-    if (searching) {
-      Keyboard.dismiss();
-      setSearching(false);
-      setQuery('');
-      setCategory(undefined);
-    } else reset();
-  }, searching || selected);
-
-  const message =
+  const parsedSelection =
+    parsed.kind === 'room'
+      ? ofRoom(parsed)
+      : parsed.kind === 'place' && parsedPlace
+        ? ofPlace(
+            parsedPlace,
+            campusMap.labRoom(parsed) ?? roomOfPlace(parsedPlace),
+          )
+        : undefined;
+  const matches = search.searching
+    ? campusMap.search(
+        search.query,
+        search.filter ? FILTERS[search.filter] : undefined,
+      )
+    : [];
+  const results: MapResult[] = matches.map(item => ({
+    key: item.id,
+    title: item.name,
+    detail: item.subtitle || undefined,
+    icon: iconOf(item),
+    choose: () => choose(ofPlace(item)),
+  }));
+  if (parsedSelection && !search.filter)
+    results.unshift({
+      key: 'sala',
+      title:
+        parsed.kind === 'room'
+          ? `Sala ${parsed.code}${parsed.block ? ` ${parsed.block}` : ''}`
+          : parsed.kind === 'place'
+            ? parsed.label
+            : '',
+      detail:
+        parsed.kind === 'room'
+          ? `${floorLabel(parsed.floor)} · ${parsed.building === 'haroldinho' ? 'Haroldinho' : parsed.block ? `Bloco ${parsed.block}` : 'Selecione o bloco'}`
+          : `${parsedPlace?.name} · ${parsedPlace?.subtitle}`,
+      icon: 'location_on',
+      testID: 'room-result',
+      choose: () => choose(parsedSelection),
+    });
+  const empty =
     parsed.kind === 'invalid'
       ? parsed.message
       : parsed.kind === 'virtual'
         ? 'Aula virtual · não há local físico.'
-        : parsed.kind === 'empty' && query
+        : parsed.kind === 'empty' && search.query
           ? 'O local da aula não foi informado.'
           : 'Nenhum lugar encontrado. Tente o nome ou a sala com o bloco.';
+  function submit() {
+    if (parsedSelection) choose(parsedSelection);
+    else if (matches.length === 1) choose(ofPlace(matches[0]));
+    else Keyboard.dismiss();
+  }
+
+  const selected = Boolean(activePlace);
+  useBackHandler(
+    () => {
+      if (current) setStep(undefined);
+      else if (search.searching) search.close();
+      else reset();
+    },
+    Boolean(current) || search.searching || selected,
+  );
 
   return (
     <ScreenPanel scroll={false} padded={false} testID="campus-map-screen">
-      <View
-        style={[
-          styles.search,
-          {
-            paddingTop: theme.layout.panelPaddingTop,
-            paddingHorizontal: theme.layout.gutter,
-          },
-        ]}
-      >
-        {view !== 'floor' || searching ? (
-          <View style={styles.row}>
-            {searching ? (
-              <IconButton
-                icon="arrow_back"
-                accessibilityLabel="Voltar ao mapa"
-                onPress={() => {
-                  Keyboard.dismiss();
-                  setSearching(false);
-                  setQuery('');
-                  setCategory(undefined);
-                }}
-              />
-            ) : null}
-            <TextField
-              containerStyle={styles.grow}
-              leadingIcon="search"
-              placeholder="Sala ou lugar"
-              accessibilityLabel="Buscar sala ou lugar"
-              value={query}
-              clearable
-              autoCorrect={false}
-              returnKeyType="search"
-              onFocus={() => setSearching(true)}
-              onChangeText={text => {
-                setQuery(text);
-                setSearching(true);
-                setCategory(undefined);
-              }}
-              onSubmitEditing={() => {
-                if (parsed.kind === 'room') selectRoom(parsed);
-                else if (parsedPlace) selectPlace(parsedPlace, parsedRoom);
-                else if (matches.length === 1) selectPlace(matches[0]);
-                else Keyboard.dismiss();
-              }}
-            />
-          </View>
-        ) : null}
-        {!selected || searching ? (
-          <ChipGroup layout="scroll">
-            {campusChip}
-            {categories.map(([id, name]) => (
-              <FilterChip
-                key={id}
-                label={name}
-                selected={category === id}
-                onPress={() => {
-                  setQuery('');
-                  setCategory(category === id ? undefined : id);
-                  setSearching(true);
-                  Keyboard.dismiss();
-                }}
-              />
-            ))}
-          </ChipGroup>
-        ) : null}
-        {pavilion && !searching ? (
-          <>
-            <SegmentedControl
-              accessibilityLabel="Vista do mapa"
-              options={[
-                { value: 'campus', label: 'Campus' },
-                { value: 'floor', label: 'Andar' },
-              ]}
-              value={view}
-              onChange={setView}
-            />
-            {view === 'floor' ? (
-              <View style={styles.row}>
-                <Button
-                  label={block ? `Bloco ${block}` : 'Bloco'}
-                  accessibilityLabel="Escolher bloco"
-                  icon="expand_more"
-                  iconPosition="end"
-                  variant="outline"
-                  size="sm"
-                  style={styles.floorControl}
-                  onPress={() => setSheet('blocks')}
-                />
-                <Button
-                  label={floor ? floorLabel(floor) : 'Andar'}
-                  accessibilityLabel="Escolher andar"
-                  icon="expand_more"
-                  iconPosition="end"
-                  variant="outline"
-                  size="sm"
-                  style={styles.floorControl}
-                  onPress={() => setSheet('floors')}
-                />
-              </View>
-            ) : null}
-          </>
-        ) : null}
-      </View>
-      {searching ? (
-        <FlatList
-          data={matches}
-          keyExtractor={p => p.id}
-          keyboardShouldPersistTaps="handled"
-          contentContainerStyle={{ paddingBottom: insets.bottom + 20 }}
-          ListHeaderComponent={
-            parsed.kind === 'room' && !category ? (
-              <ListRow
-                title={`Sala ${parsed.code}${parsed.block ? ` ${parsed.block}` : ''}`}
-                subtitle={`${floorLabel(parsed.floor)} · ${parsed.building === 'haroldinho' ? 'Haroldinho' : parsed.block ? `Bloco ${parsed.block}` : 'Selecione o bloco'}`}
-                leadingIcon="location_on"
-                chevron
-                onPress={() => selectRoom(parsed)}
-                testID="room-result"
-              />
-            ) : parsed.kind === 'place' && !category && parsedPlace ? (
-              <ListRow
-                title={parsed.label}
-                subtitle={`${parsedPlace.name} · ${parsedPlace.subtitle}`}
-                leadingIcon="location_on"
-                chevron
-                onPress={() => selectPlace(parsedPlace, parsedRoom)}
-                testID="room-result"
-              />
-            ) : undefined
-          }
-          ListEmptyComponent={
-            parsed.kind !== 'room' && !parsedPlace ? (
-              <View style={styles.empty}>
-                <Text
-                  variant="body"
-                  tone="muted"
-                  accessibilityLiveRegion="polite"
-                >
-                  {message}
-                </Text>
-              </View>
-            ) : undefined
-          }
-          renderItem={({ item }) => (
-            <ListRow
-              title={item.name}
-              subtitle={item.subtitle || undefined}
-              leadingIcon={
-                item.category === 'bibliotecas'
-                  ? 'menu_book'
-                  : item.busStop
-                    ? 'directions_bus'
-                    : 'location_on'
-              }
-              chevron
-              onPress={() => selectPlace(item)}
-            />
-          )}
-        />
-      ) : (
-        <>
-          <CampusCanvas
-            resetKey={`${view}-${activePlace?.id ?? 'campus'}-${block ?? ''}-${floor ?? ''}-${destination?.code ?? ''}-${entrance}`}
+      <MapStage
+        testID="campus-map"
+        accessibilityLabel={
+          shownFloor
+            ? `Planta do Pavilhão João Lyra Filho, ${floorLabel(shownFloor)}`
+            : 'Mapa do campus Maracanã, com os prédios, os portões e as ruas'
+        }
+        north={-atlas.north}
+        credit="IPP / Data.Rio · © OpenStreetMap"
+        onCredit={() => setSheet('sources')}
+        aim={aim}
+        whole={overview}
+        within={campusReach(atlas)}
+        extent={campusExtent(atlas)}
+        scene={
+          <CampusScene
             atlas={atlas}
-            place={activePlace}
-            block={block}
-            floor={floor}
-            room={roomPlan}
-            pavilion={pavilion}
-            view={view}
-            destination={destination}
-            orientation={orientation}
-            onSelect={selectOnMap}
-            alertPlaces={alertPlaces}
+            floor={shownFloor}
+            building={activePlace && shapeOf(activePlace)}
+            rooms={rooms}
+            route={route}
+            marks={marks}
           />
-          <View
-            style={[
-              styles.details,
-              {
-                paddingBottom: Math.max(12, insets.bottom + 8),
-                borderTopColor: c.rule,
-                backgroundColor: c.surface,
-              },
-            ]}
-          >
-            {campus?.notices.length ? (
-              <MapNotices
-                placeId={activePlace?.id}
-                floor={floor}
-                onSelect={id => {
-                  const pin = atlas.places.find(item => item.id === id);
-                  if (pin) selectPlace(pin);
-                }}
-              />
-            ) : null}
-            {targets.length > 1 ? (
-              <ChipGroup layout="scroll" accessibilityLabel="Locais da aula">
-                {targets.map((item, index) => (
-                  <FilterChip
-                    key={`${item.label}-${index}`}
-                    label={item.label}
-                    selected={target === index}
-                    onPress={() => selectTarget(index)}
-                  />
-                ))}
-              </ChipGroup>
-            ) : null}
-            <View style={styles.row}>
-              <View style={styles.grow}>
-                <Text
-                  variant="titleS"
-                  accessibilityRole="header"
-                  numberOfLines={2}
-                >
-                  {label}
-                </Text>
-                {detail ? (
-                  <Text variant="meta" tone="muted">
-                    {detail}
-                  </Text>
-                ) : (
-                  <Text variant="meta" tone="muted">
-                    Rua São Francisco Xavier, 524
-                  </Text>
-                )}
-                {inexact ? (
-                  <Text variant="meta" tone="muted">
-                    A sala exata não vem no portal: confira no andar.
-                  </Text>
-                ) : named ? (
-                  <Text variant="meta" tone="muted">
-                    {`Pela ordem dos LEE (o 1 é a 5116) · confira a porta.`}
-                  </Text>
-                ) : null}
-              </View>
-              {selected && view === 'floor' ? (
-                <Button
-                  label="Trajeto"
-                  accessibilityLabel="Como chegar"
-                  size="sm"
-                  style={styles.routeAction}
-                  onPress={openDirections}
-                />
-              ) : selected ? (
-                <IconButton
-                  icon="close"
-                  accessibilityLabel="Ver campus inteiro"
-                  onPress={reset}
-                />
-              ) : (
-                <IconButton
-                  icon="info"
-                  accessibilityLabel="Fontes e precisão do mapa"
-                  onPress={() => setSheet('sources')}
-                />
-              )}
-            </View>
-            {busStop && view !== 'floor' ? (
-              <View
-                style={styles.lines}
-                accessible
-                accessibilityLabel={`Linhas: ${busStop.lines.map(l => l.code).join(', ')}`}
-              >
-                {busStop.lines.slice(0, PANEL_LINES).map(line => (
-                  <Tag key={line.code} label={line.code} />
-                ))}
-                {busStop.lines.length > PANEL_LINES ? (
-                  <Tag
-                    label={`+${busStop.lines.length - PANEL_LINES}`}
-                    tone="info"
-                  />
-                ) : null}
-              </View>
-            ) : null}
-            {selected && view !== 'floor' ? (
-              <View style={styles.row}>
-                <Button
-                  label={
-                    busStop
-                      ? 'Linhas e destinos'
-                      : pavilion && !block && destination
-                        ? 'Escolher bloco'
-                        : 'Como chegar'
-                  }
-                  icon={
-                    busStop || pavilion || orientation
-                      ? 'arrow_forward'
-                      : 'open_in_new'
-                  }
-                  iconPosition="end"
-                  style={styles.grow}
-                  onPress={busStop ? () => setSheet('lines') : openDirections}
-                />
-                <IconButton
-                  icon="info"
-                  accessibilityLabel="Fontes e precisão do mapa"
-                  onPress={() => setSheet('sources')}
-                />
-              </View>
-            ) : null}
-            <Text variant="caption" tone="muted">
-              {view === 'floor'
-                ? orientation?.room?.certainty === 'official'
-                  ? 'Planta DAENG · 2024'
-                  : orientation?.room?.certainty === 'zone'
-                    ? 'Área da biblioteca'
-                    : 'Posição pela numeração'
-                : 'IPP / Data.Rio · © OpenStreetMap'}
-            </Text>
-          </View>
-        </>
-      )}
-      <BottomSheet
-        visible={sheet === 'blocks'}
-        title="Escolher bloco"
-        onClose={() => setSheet(null)}
-      >
-        {atlas.blocks
-          .slice()
-          .sort((a, b) => a.id.localeCompare(b.id))
-          .filter(b => floor !== 'SE' || b.id === 'F')
-          .map(b => (
-            <ListRow
-              key={b.id}
-              title={`Bloco ${b.id}`}
-              accessibilityLabel={`Selecionar Bloco ${b.id}`}
-              subtitle={
-                b.id === 'C'
-                  ? 'Hall dos elevadores'
-                  : b.id === 'F'
-                    ? 'Ao longo da Rua São Francisco Xavier'
-                    : undefined
+        }
+        sceneKey={shownFloor ?? 'campus'}
+        marks={marks}
+        streets={campusStreets(atlas)}
+        onMark={chooseMark}
+        onPoint={choosePoint}
+        top={
+          current ? undefined : (
+            <MapSearchBar
+              search={search}
+              filters={
+                selected && !search.searching ? NO_FILTERS : FILTER_NAMES
               }
-              highlighted={block === b.id}
-              onPress={() => selectBlock(b.id)}
+              campusChip={campusChip}
+              onSubmit={submit}
             />
-          ))}
-      </BottomSheet>
-      <BottomSheet
-        visible={sheet === 'directions'}
-        title="Como chegar"
-        onClose={() => setSheet(null)}
-        footer={
-          pavilion ? (
+          )
+        }
+        results={
+          search.searching ? (
+            <MapResults results={results} empty={empty} />
+          ) : undefined
+        }
+        side={
+          current || (selected && !pavilion) ? undefined : selected ? (
+            <FloorRail
+              floors={atlas.blocks.find(({ id }) => id === 'F')!.floors}
+              current={floor}
+              onSelect={openFloor}
+            />
+          ) : (
             <Button
-              label="Ver andar"
-              onPress={() => {
-                setSheet(null);
-                setView('floor');
-              }}
+              label="Andares"
+              icon="layers"
+              variant="outline"
+              size="sm"
+              onPress={() => openFloor('T')}
+            />
+          )
+        }
+        tallSide={!current && pavilion}
+        card={
+          current ? (
+            <RouteGuide
+              destination={title}
+              steps={steps}
+              current={step!}
+              entrance={entrance}
+              onEntrance={setEntrance}
+              onStep={setStep}
+              onClose={() => setStep(undefined)}
             />
           ) : activePlace ? (
-            <Button
-              label="Abrir trajeto externo"
-              icon="open_in_new"
-              onPress={() => openWalkingRoute(activePlace.coordinate)}
-            />
+            <MapCardFrame>
+              {targets.length > 1 ? (
+                <ChipGroup layout="scroll" accessibilityLabel="Locais da aula">
+                  {targets.map((item, index) => (
+                    <FilterChip
+                      key={`${item.label}-${index}`}
+                      label={item.label}
+                      selected={target === index}
+                      onPress={() => chooseTarget(index)}
+                    />
+                  ))}
+                </ChipGroup>
+              ) : null}
+              <MapCardHeader
+                title={title}
+                detail={detail}
+                note={note}
+                onClose={reset}
+              />
+              {needsBlock ? (
+                <ChipGroup accessibilityLabel="Bloco da sala">
+                  {atlas.blocks
+                    .filter(item => item.floors.includes(room!.floor))
+                    .map(({ id }) => id)
+                    .sort()
+                    .map(id => (
+                      <FilterChip
+                        key={id}
+                        label={id}
+                        accessibilityLabel={`Selecionar Bloco ${id}`}
+                        onPress={() => chooseBlock(id, 'go')}
+                      />
+                    ))}
+                </ChipGroup>
+              ) : null}
+              <MapNotices placeId={activePlace.id} floor={floor} />
+              {place?.busStop ? (
+                <>
+                  <BusLineTags lines={place.busStop.lines} />
+                  <Button
+                    label="Linhas e destinos"
+                    icon="arrow_forward"
+                    iconPosition="end"
+                    onPress={() => setSheet('lines')}
+                  />
+                </>
+              ) : orientation ? (
+                // sem bloco nem sala, ainda não há um destino
+                needsBlock || (floor && !block) ? null : (
+                  <Button
+                    label="Como chegar"
+                    icon="directions_walk"
+                    onPress={() => setStep(0)}
+                  />
+                )
+              ) : (
+                <Button
+                  label="Como chegar"
+                  icon="open_in_new"
+                  iconPosition="end"
+                  onPress={() => openWalkingRoute(activePlace.coordinate)}
+                />
+              )}
+            </MapCardFrame>
           ) : undefined
         }
-      >
-        <View style={styles.directions}>
-          <View style={styles.destination}>
-            <Text variant="headline">{label}</Text>
-            {detail ? (
-              <Text variant="meta" tone="muted">
-                {detail}
-              </Text>
-            ) : null}
-          </View>
-          {pavilion ? (
-            <SegmentedControl
-              accessibilityLabel="Entrada no campus"
-              options={[
-                { value: 'metro', label: 'Portão 1' },
-                { value: 'sfx', label: 'Portão 5' },
-              ]}
-              value={entrance}
-              onChange={setEntrance}
-            />
-          ) : null}
-          {orientation?.steps.map((step, index) => (
-            <View key={`${entrance}-${index}`} style={styles.step}>
-              <Text
-                variant="headline"
-                color={c.accent}
-                style={styles.stepNumber}
-                accessibilityLabel={`Passo ${index + 1}`}
-              >
-                {index + 1}
-              </Text>
-              <View style={[styles.grow, styles.destination]}>
-                <Text weight="semibold">{step.title}</Text>
-                {step.detail ? (
-                  <Text variant="callout" tone="muted">
-                    {step.detail}
-                  </Text>
-                ) : null}
-              </View>
-            </View>
-          ))}
-          {!orientation && activePlace ? (
-            <Text>
-              {activePlace.subtitle ||
-                'Veja o trajeto a pé até este lugar no mapa externo.'}
-            </Text>
-          ) : null}
-          {orientation?.confidence ? (
-            <Text variant="caption" tone="muted">
-              {orientation.confidence}
-            </Text>
-          ) : null}
-        </View>
-      </BottomSheet>
-      <BottomSheet
-        visible={sheet === 'lines' && Boolean(busStop)}
-        title={label}
-        onClose={() => setSheet(null)}
-        footer={
-          activePlace ? (
-            <Button
-              label="Como chegar a pé"
-              icon="open_in_new"
-              variant="outline"
-              onPress={() => openWalkingRoute(activePlace.coordinate)}
-            />
-          ) : undefined
-        }
-      >
-        <View style={styles.stopHeader}>
-          {detail ? (
-            <Text variant="meta" tone="muted">
-              {detail}
-            </Text>
-          ) : null}
-        </View>
-        {busStop?.lines.map(line => (
-          <ListRow
-            key={line.code}
-            dense
-            leading={<Tag label={line.code} style={styles.lineTag} />}
-            title={line.to.join(' · ')}
-            titleWeight="regular"
-            accessibilityLabel={`Linha ${line.code}, para ${line.to.join(' e ')}`}
-          />
-        ))}
-        <Text variant="caption" tone="muted" style={styles.stopNote}>
-          {`Linhas da Prefeitura do Rio (SMTR) de ${brDate(atlas.transit.lines)}, pontos de ${brDate(atlas.transit.stops)}. Podem ter mudado: confira no ponto.`}
-        </Text>
-      </BottomSheet>
-      <BottomSheet
-        visible={sheet === 'floors'}
-        title="Escolher andar"
-        onClose={() => setSheet(null)}
-      >
-        {floors.map(f => (
-          <ListRow
-            key={f}
-            title={floorLabel(f)}
-            highlighted={floor === f}
-            trailing={
-              floor === f ? <Text color={c.accent}>Atual</Text> : undefined
-            }
-            onPress={() => {
-              setFloor(f);
-              setDestination(undefined);
-              setPlace({
-                ...atlas.places.find(
-                  p =>
-                    p.id === (block ? `bloco-${block.toLowerCase()}` : 'pjlf'),
-                )!,
-                floor: f,
-              });
-              setSheet(null);
-            }}
-          />
-        ))}
-      </BottomSheet>
-      <BottomSheet
+      />
+      {place?.busStop ? (
+        <BusLinesSheet
+          visible={sheet === 'lines'}
+          place={place}
+          transit={atlas.transit}
+          onClose={() => setSheet(undefined)}
+        />
+      ) : null}
+      <MapAbout
         visible={sheet === 'sources'}
-        title="Sobre este mapa"
-        onClose={() => setSheet(null)}
-      >
-        <View style={styles.about}>
-          <Text>
-            Mapa salvo no app · {atlas.version.split('-').reverse().join('/')}
-          </Text>
-          <Text tone="muted">
-            Os contornos dos prédios seguem as medidas do IPP. O trecho do 9º
-            andar do Bloco D segue a planta DAENG de 2024. O lago é um símbolo
-            esquemático no pátio A–B, sem contorno ou posição exatos.
-          </Text>
-          <Text tone="muted">
-            Nos demais andares, a posição das salas é calculada pela numeração.
-            Essas divisões aparecem tracejadas; a sinalização local prevalece.
-          </Text>
-          <Text tone="muted">
-            {`Os pontos de ônibus e as linhas são da Prefeitura do Rio (SMTR): pontos de ${brDate(atlas.transit.stops)}, linhas de ${brDate(atlas.transit.lines)}.`}
-          </Text>
-          <Text variant="caption" tone="muted">
-            Geometrias do IPP adaptadas; dados do OpenStreetMap transformados
-            para a vista do campus. Fontes históricas não confirmam alterações
-            posteriores.
-          </Text>
-        </View>
-        {[
-          ...new Map(
-            [...(activePlace?.sources ?? []).slice(0, 3), ...sources].map(s => [
-              s.url,
-              s,
-            ]),
-          ).values(),
-        ].map(s => (
-          <ListRow
-            key={s.url}
-            title={s.title}
-            external
-            onPress={() => openLink(s.url)}
-          />
-        ))}
-      </BottomSheet>
+        version={atlas.version}
+        notes={[
+          'Os contornos e as alturas dos prédios seguem as medidas do IPP. O trecho do 9º andar do Bloco D segue a planta DAENG de 2024. O lago é um símbolo no pátio A–B, sem contorno ou posição exatos.',
+          'Nos demais andares, a posição das salas é calculada pela numeração. O número em cinza é de uma sala sem registro: na dúvida, valem as placas do prédio.',
+          `Os pontos de ônibus e as linhas são da Prefeitura do Rio (SMTR): pontos de ${brDate(atlas.transit.stops)}, linhas de ${brDate(atlas.transit.lines)}.`,
+          'Geometrias do IPP adaptadas; dados do OpenStreetMap transformados para a vista do campus. Fontes antigas não confirmam obras feitas depois.',
+        ]}
+        sources={[...(activePlace?.sources ?? []).slice(0, 3), ...SOURCES]}
+        onClose={() => setSheet(undefined)}
+      />
     </ScreenPanel>
   );
 }
-
-const styles = StyleSheet.create({
-  search: { gap: 8, paddingBottom: 12 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  grow: { flex: 1, minWidth: 0 },
-  floorControl: { flex: 1, minWidth: 0, paddingHorizontal: 8 },
-  routeAction: { minWidth: 88, paddingHorizontal: 8 },
-  details: { paddingHorizontal: 16, paddingTop: 12, gap: 8, borderTopWidth: 1 },
-  directions: { paddingTop: 8, gap: 20 },
-  destination: { gap: 4 },
-  step: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
-  stepNumber: { minWidth: 24 },
-  empty: { padding: 24 },
-  about: { padding: 20, gap: 12 },
-  lines: { flexDirection: 'row', flexWrap: 'wrap', gap: 4 },
-  lineTag: { minWidth: 64, justifyContent: 'center' },
-  stopHeader: { paddingHorizontal: 20, paddingBottom: 4 },
-  stopNote: { paddingHorizontal: 20, paddingTop: 12 },
-});

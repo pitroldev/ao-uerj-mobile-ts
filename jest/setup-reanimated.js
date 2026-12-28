@@ -33,9 +33,26 @@ jest.mock('react-native-reanimated', () => {
       }
       return ref.current;
     },
+    // o valor derivado é o mesmo objeto entre renders, com a conta de agora
+    useDerivedValue: updater => {
+      const latest = React.useRef(updater);
+      latest.current = updater;
+      const ref = React.useRef(null);
+      ref.current ??= { get: () => latest.current() };
+      return ref.current;
+    },
+    // sem relógio: a animação já chegou, e o fim dela é avisado na hora
+    withTiming: (value, _config, callback) => {
+      callback?.(true);
+      return value;
+    },
+    withDelay: (_ms, value) => value,
+    cancelAnimation: () => {},
+    Easing: { bezier: () => ({}), out: () => ({}), cubic: () => ({}) },
   };
 });
 
 jest.mock('react-native-worklets', () => ({
   scheduleOnRN: jest.fn((callback, ...args) => callback(...args)),
+  scheduleOnUI: jest.fn((callback, ...args) => callback(...args)),
 }));

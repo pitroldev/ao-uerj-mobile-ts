@@ -149,15 +149,51 @@ type ShadowStyle = {
 
 export type ColorSchemeName = 'light' | 'dark';
 
-/** O desenho do campus (Mapa e o ponto de encontro da Companhia agora). */
+/**
+ * O desenho dos campi (Mapa, Agora no campus e Companhia): o chão, os prédios
+ * em relevo e a planta de um andar.
+ */
 type CampusMapColors = {
-  land: string;
-  building: string;
-  outline: string;
+  ground: string;
   street: string;
   streetEdge: string;
-  ground: string;
+  land: string;
+  landEdge: string;
+  patio: string;
+  path: string;
+  /** A beira das passarelas, que cruzam as ruas por cima. */
+  pathEdge: string;
+  /** O leito dos trilhos e os trilhos. */
+  railbed: string;
+  rail: string;
   water: string;
+  /** A sombra dos prédios no chão, translúcida. */
+  shadow: string;
+  roof: string;
+  roofEdge: string;
+  /** A parede de frente, a de lado e as janelas de cada uma. */
+  front: string;
+  side: string;
+  frontWindow: string;
+  sideWindow: string;
+  floor: {
+    base: string;
+    /** O contorno do andar e o que foi medido na planta oficial. */
+    edge: string;
+    room: string;
+    /** A sala que saiu da numeração, sem registro. */
+    guessed: string;
+    wall: string;
+    wallSide: string;
+    pillar: string;
+    library: string;
+    office: string;
+    auditorium: string;
+    toilet: string;
+    /** Escadas, rampas e o núcleo dos elevadores. */
+    service: string;
+    lift: string;
+  };
 };
 
 export type AppTheme = {

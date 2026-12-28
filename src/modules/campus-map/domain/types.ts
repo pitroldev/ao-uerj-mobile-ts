@@ -25,7 +25,7 @@ export type Place = {
   sources: Source[];
   busStop?: BusStop;
 };
-export type OfficialRoom = {
+type OfficialRoom = {
   code: string;
   block: Block;
   floor: Floor;
@@ -78,8 +78,17 @@ type FloorPlanData = {
   positions: Record<string, number>;
   structures: FloorStructure[];
 };
+/** Um passo do trajeto: o texto e o trecho dele no mapa. */
+export type RouteStep = {
+  title: string;
+  detail?: string;
+  /** O andar do Pavilhão em que o passo acontece; sem ele, é do lado de fora. */
+  floor?: Floor;
+  /** Um ponto só: o passo é um lugar (o elevador), e não uma caminhada. */
+  path: Point[];
+};
 export type MapOrientation = {
-  steps: { title: string; detail?: string }[];
+  steps: RouteStep[];
   route: Point[];
   routeStart: 'elevators' | 'entrance' | 'stairs';
   endpoint: 'door' | 'modeled-door' | 'zone' | 'block';
@@ -92,9 +101,18 @@ export type CampusAtlas = {
   version: string;
   north: number;
   campus: Point[];
-  shapes: { id: string; kind: string; rings: Point[][] }[];
+  /** `height`: do chão ao topo, em metros (IPP), quando há a medida. */
+  shapes: { id: string; kind: string; height?: number; rings: Point[][] }[];
   blocks: { id: Block; point: Point; bounds: Bounds; floors: Floor[] }[];
-  streets: { name: string; point: Point; angle: number; lines: Point[][] }[];
+  /** As ruas em volta, por largura, em metros. */
+  streets: { width: number; lines: Point[][] }[];
+  streetLabels: { text: string; point: Point; angle: number }[];
+  /** Os trilhos do trem e do metrô, as plataformas e a estação. */
+  rails: Point[][];
+  platforms: Point[][];
+  station: Point[];
+  /** Até onde vão as ruas e os trilhos: fora disso não há o que mostrar. */
+  extent: Bounds;
   paths: Point[][];
   places: Place[];
   /** Datas (AAAA-MM-DD) da camada de paradas e do GTFS das linhas. */
@@ -114,8 +132,6 @@ export type CampusAtlas = {
 export type SmallCampusPlace = Place & {
   /** Os blocos levam só a letra. */
   letter?: string;
-  /** Para onde o nome vai quando não cabe em cima do lugar, em dp. */
-  labelOffset?: Point;
 };
 /**
  * O mapa de um campus pequeno: as ruas, os prédios e os lugares, em metros,
@@ -134,8 +150,11 @@ export type SmallCampusAtlas = {
   paths: Point[][];
   parking: Point[];
   court: Point[];
-  /** O `id` é o do lugar; a estufa só aparece no desenho. */
-  buildings: { id: string; ring: Point[] }[];
+  /**
+   * O `id` é o do lugar; a estufa só aparece no desenho. `floors`: quantos
+   * andares, quando a fonte diz.
+   */
+  buildings: { id: string; ring: Point[]; floors?: number }[];
   places: SmallCampusPlace[];
   sources: Source[];
 };

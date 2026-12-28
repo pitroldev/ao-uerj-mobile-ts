@@ -40,6 +40,12 @@ function centre(ring) {
 /** Um metro: o bastante para abrir o trajeto num mapa de fora. */
 const degrees = value => Math.round(value * 1e5) / 1e5;
 
+/** Quantos andares o prédio tem ("2 andares"): é a altura dele no desenho. */
+function floorsOf(place) {
+  const floors = Number(place?.detalhe.match(/^(\d+) andar/)?.[1]);
+  return floors ? { floors } : {};
+}
+
 function smallCampusAtlas(data) {
   const local = projection(data.origem);
   const line = points => points.map(local);
@@ -66,7 +72,11 @@ function smallCampusAtlas(data) {
     paths: data.caminhos.map(({ ll }) => line(ll)),
     parking: line(data.estacionamento.ll),
     court: line(data.quadra.ll),
-    buildings: data.predios.map(({ id, ll }) => ({ id, ring: line(ll) })),
+    buildings: data.predios.map(({ id, ll }) => ({
+      id,
+      ring: line(ll),
+      ...floorsOf(data.lugares.find(place => place.id === id)),
+    })),
     places: data.lugares.map(place => {
       const ring = rings.get(place.id);
       const position = ring ? centre(ring) : place.ll;
@@ -77,7 +87,6 @@ function smallCampusAtlas(data) {
         subtitle: place.detalhe,
         aliases: place.aka ?? '',
         ...(place.letra ? { letter: place.letra } : {}),
-        ...(place.rotulo ? { labelOffset: place.rotulo } : {}),
         point: local(position),
         coordinate: position.map(degrees),
         sources,

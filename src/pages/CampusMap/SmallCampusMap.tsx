@@ -1,18 +1,6 @@
 import React, { useState } from 'react';
-import { FlatList, Keyboard, StyleSheet, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useTheme } from 'styled-components/native';
-import {
-  BottomSheet,
-  Button,
-  ChipGroup,
-  FilterChip,
-  IconButton,
-  ListRow,
-  Text,
-  TextField,
-  type IconName,
-} from '@components/ui';
+import { Keyboard } from 'react-native';
+import { Button, ChipGroup, FilterChip, type IconName } from '@components/ui';
 import { ScreenPanel } from '@templates/ScreenPanel';
 import { useAppServices } from '@root/app/providers/AppServicesProvider';
 import { useBackHandler } from '@root/hooks/useBackHandler';
@@ -30,22 +18,40 @@ import {
 } from '@root/modules/campus-map/domain/saoGoncalo';
 import { searchPlaces } from '@root/modules/campus-map/domain/searchPlaces';
 import type {
+  Point,
   SmallCampusAtlas,
   SmallCampusPlace,
 } from '@root/modules/campus-map/domain/types';
-import { openLink, openWalkingRoute } from './mapLinks';
-import { SmallCampusCanvas } from './SmallCampusCanvas';
+import { Scene } from '@features/CampusMap/Scene';
+import { buildingAt } from '@features/CampusMap/scenery';
+import { MapAbout } from './MapAbout';
+import { MapCardFrame, MapCardHeader } from './MapCard';
+import { openWalkingRoute } from './mapLinks';
+import {
+  MapResults,
+  MapSearchBar,
+  useMapSearch,
+  type MapResult,
+} from './MapSearch';
+import { MapStage } from './MapStage';
+import {
+  smallCampusGeometry,
+  smallCampusMarks,
+  smallCampusOverview,
+  smallCampusReach,
+  smallPlaceFrame,
+} from './smallCampusGeometry';
 
-const FILTERS = [
-  { label: 'Prédios', categories: ['predios', 'bibliotecas'] },
-  { label: 'Portões', categories: ['portoes'] },
-  { label: 'Transporte', categories: ['transporte'] },
-];
-const NO_FILTER: string[] = [];
+const FILTERS: Record<string, string[]> = {
+  Prédios: ['predios', 'bibliotecas'],
+  Portões: ['portoes'],
+  Transporte: ['transporte'],
+};
+const FILTER_NAMES = Object.keys(FILTERS);
+const NO_FILTERS: string[] = [];
 
 /** O que está aberto: um lugar ou uma sala dentro dele. */
 type Choice = { place: SmallCampusPlace; name: string; detail: string };
-type Result = Choice & { key: string; icon: IconName };
 
 const iconOf = ({ category }: SmallCampusPlace): IconName =>
   category === 'bibliotecas'
@@ -77,12 +83,12 @@ function ofLocation(
 }
 
 /** As salas primeiro, como no mapa do Maracanã; depois, os lugares. */
-function resultsFor(
+function choicesFor(
   atlas: SmallCampusAtlas,
   query: string,
-  categories: readonly string[],
-): Result[] {
-  const room = ({ code, place: id, label }: KnownRoom): Result[] => {
+  filter?: string,
+): (Choice & { key: string; icon: IconName })[] {
+  const inRoom = ({ code, place: id, label }: KnownRoom) => {
     const place = atlas.places.find(item => item.id === id);
     return place
       ? [
@@ -91,14 +97,18 @@ function resultsFor(
             place,
             name: `Sala ${code}`,
             detail: label,
-            icon: 'location_on',
+            icon: 'location_on' as const,
           },
         ]
       : [];
   };
   return [
-    ...(categories.length ? [] : searchRooms(query).flatMap(room)),
-    ...searchPlaces(atlas.places, query, categories).map(place => ({
+    ...(filter ? [] : searchRooms(query).flatMap(inRoom)),
+    ...searchPlaces(
+      atlas.places,
+      query,
+      filter ? FILTERS[filter] : NO_FILTERS,
+    ).map(place => ({
       ...ofPlace(place),
       key: place.id,
       icon: iconOf(place),
@@ -115,6 +125,13 @@ type Props = {
   campusChip: React.ReactNode;
 };
 
+type View = {
+  choice?: Choice;
+  /** Muda a cada escolha; o toque no desenho não tira a câmera do lugar. */
+  visit: number;
+  onMap: boolean;
+};
+
 /**
  * O mapa de um campus com poucos prédios: achar o bloco da sala, um prédio, o
  * portão ou o ponto de ônibus, e o caminho até lá num mapa de fora.
@@ -126,9 +143,6 @@ export function SmallCampusMap({
   campusChip,
 }: Props) {
   const { campusMap } = useAppServices();
-  const theme = useTheme(),
-    c = theme.colors;
-  const insets = useSafeAreaInsets();
   const atlas = campusMap.small(campus);
   // os locais da aula que o mapa mostra; o primeiro abre escolhido
   const [targets] = useState(() =>
@@ -136,233 +150,154 @@ export function SmallCampusMap({
       ofLocation(atlas, part),
     ),
   );
-  const [choice, setChoice] = useState<Choice | undefined>(targets[0]);
-  const [query, setQuery] = useState('');
-  const [searching, setSearching] = useState(false);
-  const [filter, setFilter] = useState<string>();
+  const [view, setView] = useState<View>({
+    choice: targets.at(0),
+    visit: 0,
+    onMap: false,
+  });
+  const { choice, visit, onMap } = view;
+  const search = useMapSearch();
   const [aboutOpen, setAboutOpen] = useState(false);
-  const categories =
-    FILTERS.find(({ label }) => label === filter)?.categories ?? NO_FILTER;
-  const results = resultsFor(atlas, query, categories);
 
-  function closeSearch() {
-    Keyboard.dismiss();
-    setSearching(false);
-    setQuery('');
-    setFilter(undefined);
+  function choose(next?: Choice, fromMap = false) {
+    search.close();
+    setView(({ visit: last }) => ({
+      choice: next,
+      visit: last + 1,
+      onMap: fromMap,
+    }));
   }
-  function choose(next: Choice | undefined) {
-    closeSearch();
-    setChoice(next);
+  function choosePlace(id?: string) {
+    const place = atlas.places.find(item => item.id === id);
+    if (place) choose(ofPlace(place), true);
   }
-  function selectOnMap(place: SmallCampusPlace) {
-    choose(ofPlace(place));
+  function choosePoint(point: Point) {
+    choosePlace(buildingAt(smallCampusGeometry(atlas), point));
+  }
+
+  const choices = search.searching
+    ? choicesFor(atlas, search.query, search.filter)
+    : [];
+  const results: MapResult[] = choices.map(item => ({
+    key: item.key,
+    title: item.name,
+    detail: item.detail,
+    icon: item.icon,
+    choose: () => choose(item),
+  }));
+  function submit() {
+    if (choices.length === 1) choose(choices[0]);
+    else Keyboard.dismiss();
   }
   useBackHandler(
     () => {
-      if (searching) closeSearch();
-      else setChoice(undefined);
+      if (search.searching) search.close();
+      else choose();
     },
-    searching || Boolean(choice),
+    search.searching || Boolean(choice),
   );
+
+  const selected = choice?.place.id;
+  const marks = smallCampusMarks(atlas, selected);
+  const overview = smallCampusOverview(atlas);
+  const mark = marks.find(({ id }) => id === selected);
+  const frame = selected
+    ? smallPlaceFrame(atlas, selected)
+    : { points: overview };
 
   return (
     <ScreenPanel scroll={false} padded={false} testID="small-campus-map-screen">
-      <View
-        style={[
-          styles.search,
-          {
-            paddingTop: theme.layout.panelPaddingTop,
-            paddingHorizontal: theme.layout.gutter,
-          },
-        ]}
-      >
-        <View style={styles.row}>
-          {searching ? (
-            <IconButton
-              icon="arrow_back"
-              accessibilityLabel="Voltar ao mapa"
-              onPress={closeSearch}
-            />
-          ) : null}
-          <TextField
-            containerStyle={styles.grow}
-            leadingIcon="search"
-            placeholder="Sala ou lugar"
-            accessibilityLabel="Buscar sala ou lugar"
-            value={query}
-            clearable
-            autoCorrect={false}
-            returnKeyType="search"
-            onFocus={() => setSearching(true)}
-            onChangeText={text => {
-              setQuery(text);
-              setSearching(true);
-              setFilter(undefined);
-            }}
-            onSubmitEditing={() => {
-              if (results.length === 1) choose(results[0]);
-              else Keyboard.dismiss();
-            }}
+      <MapStage
+        testID="small-campus-map"
+        accessibilityLabel={`Mapa do campus ${campusOf(campus).name}, com o norte para cima`}
+        north={0}
+        credit="© OpenStreetMap"
+        onCredit={() => setAboutOpen(true)}
+        aim={{
+          ...frame,
+          key: String(visit),
+          reveal: onMap && mark ? [mark.point] : undefined,
+        }}
+        whole={overview}
+        within={smallCampusReach(atlas)}
+        nearest={0.25}
+        scene={
+          <Scene
+            scenery={smallCampusGeometry(atlas)}
+            building={selected}
+            streets={atlas.streetLabels}
+            marks={marks}
           />
-        </View>
-        {!choice || searching ? (
-          <ChipGroup layout="scroll">
-            {campusChip}
-            {FILTERS.map(({ label }) => (
-              <FilterChip
-                key={label}
-                label={label}
-                selected={filter === label}
-                onPress={() => {
-                  setQuery('');
-                  setFilter(filter === label ? undefined : label);
-                  setSearching(true);
-                  Keyboard.dismiss();
-                }}
-              />
-            ))}
-          </ChipGroup>
-        ) : null}
-      </View>
-      {searching ? (
-        <FlatList
-          data={results}
-          keyExtractor={({ key }) => key}
-          keyboardShouldPersistTaps="handled"
-          contentContainerStyle={{ paddingBottom: insets.bottom + 20 }}
-          ListEmptyComponent={
-            <View style={styles.empty}>
-              <Text tone="muted" accessibilityLiveRegion="polite">
-                {/\d/.test(query)
+        }
+        sceneKey="campus"
+        marks={marks}
+        streets={atlas.streetLabels}
+        onMark={choosePlace}
+        onPoint={choosePoint}
+        top={
+          <MapSearchBar
+            search={search}
+            filters={choice && !search.searching ? NO_FILTERS : FILTER_NAMES}
+            campusChip={campusChip}
+            onSubmit={submit}
+          />
+        }
+        results={
+          search.searching ? (
+            <MapResults
+              results={results}
+              empty={
+                /\d/.test(search.query)
                   ? 'O mapa ainda não tem esta sala. Procure pelo bloco.'
-                  : 'Nenhum lugar encontrado. Tente o nome ou a sala.'}
-              </Text>
-            </View>
-          }
-          renderItem={({ item }) => (
-            <ListRow
-              title={item.name}
-              subtitle={item.detail}
-              leadingIcon={item.icon}
-              chevron
-              onPress={() => choose(item)}
+                  : 'Nenhum lugar encontrado. Tente o nome ou a sala.'
+              }
             />
-          )}
-        />
-      ) : (
-        <>
-          <SmallCampusCanvas
-            atlas={atlas}
-            place={choice?.place}
-            onSelect={selectOnMap}
-          />
-          <View
-            style={[
-              styles.details,
-              {
-                paddingBottom: Math.max(12, insets.bottom + 8),
-                borderTopColor: c.rule,
-                backgroundColor: c.surface,
-              },
-            ]}
-          >
-            {targets.length > 1 ? (
-              <ChipGroup layout="scroll" accessibilityLabel="Locais da aula">
-                {targets.map(target => (
-                  <FilterChip
-                    key={target.name}
-                    label={target.name}
-                    selected={choice?.name === target.name}
-                    onPress={() => setChoice(target)}
-                  />
-                ))}
-              </ChipGroup>
-            ) : null}
-            <View style={styles.row}>
-              <View style={styles.grow}>
-                <Text
-                  variant="titleS"
-                  accessibilityRole="header"
-                  numberOfLines={2}
-                >
-                  {choice?.name ?? `Campus ${campusOf(campus).name}`}
-                </Text>
-                <Text variant="meta" tone="muted">
-                  {choice?.detail ?? atlas.address}
-                </Text>
-              </View>
-              {choice ? (
-                <IconButton
-                  icon="close"
-                  accessibilityLabel="Ver campus inteiro"
-                  onPress={() => choose(undefined)}
-                />
-              ) : (
-                <IconButton
-                  icon="info"
-                  accessibilityLabel="Fontes do mapa"
-                  onPress={() => setAboutOpen(true)}
-                />
-              )}
-            </View>
-            {choice ? (
+          ) : undefined
+        }
+        card={
+          choice ? (
+            <MapCardFrame>
+              {targets.length > 1 ? (
+                <ChipGroup layout="scroll" accessibilityLabel="Locais da aula">
+                  {targets.map(target => (
+                    <FilterChip
+                      key={target.name}
+                      label={target.name}
+                      selected={choice.name === target.name}
+                      onPress={() => choose(target)}
+                    />
+                  ))}
+                </ChipGroup>
+              ) : null}
+              <MapCardHeader
+                title={choice.name}
+                detail={choice.detail}
+                onClose={() => choose()}
+              />
               <Button
                 label="Como chegar"
                 icon="open_in_new"
                 iconPosition="end"
                 onPress={() => openWalkingRoute(choice.place.coordinate)}
               />
-            ) : null}
-            <Text variant="caption" tone="muted">
-              © OpenStreetMap
-            </Text>
-          </View>
-        </>
-      )}
-      <BottomSheet
+            </MapCardFrame>
+          ) : undefined
+        }
+      />
+      <MapAbout
         visible={aboutOpen}
-        title="Sobre este mapa"
+        version={atlas.version}
+        notes={[
+          'Os prédios, as ruas, os portões e os pontos de ônibus são do OpenStreetMap, feito por voluntários. O que não estiver certo pode ser corrigido lá.',
+          'A altura de cada prédio segue o número de andares.',
+          'A busca só tem as salas que uma página da UERJ cita com o bloco.',
+        ]}
+        sources={[
+          ...atlas.sources,
+          ...SAO_GONCALO_ROOMS.map(({ source }) => source),
+        ]}
         onClose={() => setAboutOpen(false)}
-      >
-        <View style={styles.about}>
-          <Text>
-            Mapa salvo no app · {atlas.version.split('-').reverse().join('/')}
-          </Text>
-          <Text tone="muted">
-            Os prédios, as ruas, os portões e os pontos de ônibus são do
-            OpenStreetMap, feito por voluntários. O que não estiver certo pode
-            ser corrigido lá.
-          </Text>
-          <Text tone="muted">
-            A busca só tem as salas que uma página da UERJ cita com o bloco.
-          </Text>
-        </View>
-        {[
-          ...new Map(
-            [
-              ...atlas.sources,
-              ...SAO_GONCALO_ROOMS.map(({ source }) => source),
-            ].map(source => [source.url, source]),
-          ).values(),
-        ].map(({ url, title }) => (
-          <ListRow
-            key={url}
-            title={title}
-            external
-            onPress={() => openLink(url)}
-          />
-        ))}
-      </BottomSheet>
+      />
     </ScreenPanel>
   );
 }
-
-const styles = StyleSheet.create({
-  search: { gap: 8, paddingBottom: 12 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  grow: { flex: 1, minWidth: 0 },
-  empty: { padding: 24 },
-  details: { paddingHorizontal: 16, paddingTop: 12, gap: 8, borderTopWidth: 1 },
-  about: { padding: 20, gap: 12 },
-});

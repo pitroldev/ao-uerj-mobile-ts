@@ -166,6 +166,14 @@ const OUTLINED = [
   'restaurant',
   'subway',
   'train',
+  // Mapa (lugares do campus, andares e enquadramento)
+  'center_focus_weak',
+  'church',
+  'layers',
+  'sports_basketball',
+  'stairs',
+  'theater_comedy',
+  'wc',
   // Agora no campus (tipos de aviso, respostas, nível e conquistas)
   'bolt',
   'door_front',

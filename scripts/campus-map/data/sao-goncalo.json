@@ -198,8 +198,7 @@
       "id": "ffp-nupec",
       "nome": "NUPEC",
       "categoria": "predios",
-      "detalhe": "1 andar",
-      "rotulo": [0,17]
+      "detalhe": "1 andar"
     },
     {
       "id": "ffp-onibus-jaime",
@@ -224,7 +223,6 @@
       "nome": "Portão",
       "categoria": "portoes",
       "detalhe": "Rua Doutor Francisco Portela · perto do Auditório",
-      "rotulo": [34,14],
       "osm": "node/8818134381",
       "ll": [-22.8319295,-43.072188]
     },
@@ -233,7 +231,6 @@
       "nome": "Portão",
       "categoria": "portoes",
       "detalhe": "Rua Doutor Francisco Portela · perto do estacionamento",
-      "rotulo": [-8,25],
       "osm": "node/8818245406",
       "ll": [-22.8321055,-43.0734826]
     }

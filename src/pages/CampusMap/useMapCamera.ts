@@ -1,179 +1,274 @@
-import { useCallback, useLayoutEffect, useRef, useState } from 'react';
-import type { ViewStyle } from 'react-native';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 import { Gesture } from 'react-native-gesture-handler';
-import { useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
-import { scheduleOnRN } from 'react-native-worklets';
-import type { Camera } from '@root/modules/campus-map/domain/geometry';
+import {
+  cancelAnimation,
+  Easing,
+  useDerivedValue,
+  useSharedValue,
+  withDelay,
+  withTiming,
+} from 'react-native-reanimated';
+import { scheduleOnRN, scheduleOnUI } from 'react-native-worklets';
+import {
+  zoomCamera,
+  type Camera,
+  type Insets,
+} from '@root/modules/campus-map/domain/geometry';
 import type { Bounds } from '@root/modules/campus-map/domain/types';
-import { MAP_BUFFER_DP } from './MapLayer';
+import {
+  aim,
+  between,
+  covers,
+  land,
+  openView,
+  sameCamera,
+  settle,
+  travel,
+  type MapRequest,
+} from './mapMotion';
+
+/** Do campus até a sala: o bastante para o olho acompanhar. */
+export const FLIGHT_MS = 460;
+/** Os botões de zoom. */
+const STEP_MS = 200;
+/** O desenho de chegada é feito na partida: o voo espera esse quadro. */
+const TAKEOFF_MS = 40;
+/** Quanto o mapa ainda corre depois de solto, no máximo, em dp. */
+const GLIDE_REACH = 110;
+const GLIDE_MS = 340;
+const GLIDE_SPEED = 260;
 
 type Options = {
-  initialCamera: Camera;
+  request: MapRequest;
   width: number;
   height: number;
-  resetKey: string;
+  insets: Insets;
+  /** A largura do recorte no zoom mais perto e no mais longe, em metros. */
   minWidth: number;
   maxWidth: number;
-  positionLimit?: number;
-  /** Até onde o centro da tela vai: num campus pequeno, ele não some. */
-  centreWithin?: Bounds;
-  refreshOnPanEnd?: boolean;
+  /** Até onde o centro da tela vai: o campus não some. */
+  centreWithin: Bounds;
+  /** Até onde há desenho: a tela não passa disso, se couber. */
+  extent?: Bounds;
+  /** Sem animação, para quem pede menos movimento. */
+  still: boolean;
 };
 
-/** Move the cached drawing on the UI thread; rebase only at its bounds or gesture end. */
+const EVERYWHERE: Bounds = [-Infinity, -Infinity, Infinity, Infinity];
+
+/**
+ * A posição num eixo: o meio da tela fica entre `from` e `to`, e as beiras,
+ * entre `low` e `high`.
+ */
+function keep(
+  value: number,
+  size: number,
+  from: number,
+  to: number,
+  low: number,
+  high: number,
+): number {
+  'worklet';
+  const least = Math.max(from - size / 2, low);
+  const most = Math.min(to - size / 2, high - size);
+  return least > most
+    ? (least + most) / 2
+    : Math.max(least, Math.min(most, value));
+}
+
+/** A câmera ao vivo: muda a cada quadro, na thread de UI. */
+export type LiveCamera = { get: () => Camera };
+
+/**
+ * A câmera do mapa: os gestos movem o desenho pronto na thread de UI, e o
+ * React só sabe onde ela parou. A tela pede um enquadramento, e a câmera voa
+ * até lá.
+ */
 export function useMapCamera({
-  initialCamera,
+  request,
   width,
   height,
-  resetKey,
+  insets,
   minWidth,
   maxWidth,
-  positionLimit,
   centreWithin,
-  refreshOnPanEnd = true,
+  extent = EVERYWHERE,
+  still,
 }: Options) {
-  const {
-    x: initialX,
-    y: initialY,
-    width: initialWidth,
-    height: initialHeight,
-  } = initialCamera;
-  const key = `${resetKey}|${initialX}:${initialY}:${initialWidth}:${initialHeight}`;
-  const [manual, setManual] = useState<{ key: string; camera: Camera } | null>(
-    null,
+  const [stored, setView] = useState(() => openView(request));
+  let view = stored;
+  if (
+    request.focusKey !== stored.request.focusKey ||
+    request.sceneKey !== stored.request.sceneKey ||
+    !sameCamera(request.frame, stored.request.frame)
+  ) {
+    view = aim(stored, request, { width, height }, insets);
+    setView(view);
+  }
+  const { settled, flight: epoch, quick, rasters } = view;
+  const drawn = rasters[rasters.length - 1].camera;
+
+  /** Onde a câmera está, sem contar o voo. */
+  const rest = useSharedValue(settled);
+  const origin = useSharedValue(settled);
+  /** 0, na partida; 1, parada (ou na mão de quem arrasta). */
+  const flight = useSharedValue(1);
+  const live = useDerivedValue(() =>
+    between(origin.get(), rest.get(), flight.get()),
   );
-  const camera = manual?.key === key ? manual.camera : initialCamera;
-  const activeKey = useRef(key);
-  const activeRevision = useRef(0);
-  const revision = useSharedValue(0);
-  const currentKey = useSharedValue(key);
-  const live = useSharedValue(initialCamera);
-  const rendered = useSharedValue(initialCamera);
-  const rebasePending = useSharedValue(false);
+  const currentEpoch = useSharedValue(epoch);
+  const latestEpoch = useRef(epoch);
+  const raster = useSharedValue(drawn);
+  const redrawing = useSharedValue(false);
   const panning = useSharedValue(false);
   const pinching = useSharedValue(false);
   const focal = useSharedValue({ x: 0, y: 0 });
   const panDown = useSharedValue<{ x: number; y: number } | null>(null);
   const panTranslation = useSharedValue({ x: 0, y: 0, pointers: 0 });
 
-  useLayoutEffect(() => {
-    activeKey.current = key;
-    currentKey.set(key);
-    activeRevision.current += 1;
-    revision.set(activeRevision.current);
-    live.set({
-      x: initialX,
-      y: initialY,
-      width: initialWidth,
-      height: initialHeight,
-    });
-    panning.set(false);
-    pinching.set(false);
-    rebasePending.set(false);
-    panDown.set(null);
-    return () => {
-      activeKey.current = '';
-      currentKey.set('');
-      activeRevision.current += 1;
-      revision.set(activeRevision.current);
+  const fly = useCallback(
+    (to: Camera, number: number, duration: number) => {
+      'worklet';
+      const from = live.get();
+      currentEpoch.set(number);
+      // o gesto que estava no meio perde a vez
       panning.set(false);
       pinching.set(false);
-      rebasePending.set(false);
-      panDown.set(null);
-    };
-  }, [
-    key,
-    initialX,
-    initialY,
-    initialWidth,
-    initialHeight,
-    live,
-    panning,
-    pinching,
-    revision,
-    currentKey,
-    rebasePending,
-    panDown,
-  ]);
-
+      redrawing.set(false);
+      cancelAnimation(flight);
+      origin.set(from);
+      rest.set(to);
+      if (!duration) {
+        flight.set(1);
+        return;
+      }
+      flight.set(0);
+      flight.set(
+        withDelay(
+          TAKEOFF_MS,
+          withTiming(1, {
+            duration,
+            easing: Easing.bezier(0.3, 0, 0.1, 1),
+          }),
+        ),
+      );
+    },
+    [currentEpoch, flight, live, origin, panning, pinching, redrawing, rest],
+  );
   useLayoutEffect(() => {
-    rendered.set(camera);
-    rebasePending.set(false);
-  }, [camera, rendered, rebasePending]);
+    if (latestEpoch.current === epoch) return;
+    latestEpoch.current = epoch;
+    scheduleOnUI(fly, settled, epoch, still ? 0 : quick ? STEP_MS : FLIGHT_MS);
+  }, [epoch, fly, quick, settled, still]);
+  useLayoutEffect(() => {
+    raster.set(drawn);
+    redrawing.set(false);
+  }, [drawn, raster, redrawing]);
+  // o desenho de onde a câmera saiu fica até ela chegar
+  const crowded = rasters.length > 1;
+  useEffect(() => {
+    if (!crowded) return;
+    const timer = setTimeout(() => setView(land), TAKEOFF_MS + FLIGHT_MS + 60);
+    return () => clearTimeout(timer);
+  }, [crowded, epoch]);
 
   const commit = useCallback(
-    (next: Camera, gestureKey: string, epoch: number) => {
-      if (activeKey.current === gestureKey && activeRevision.current === epoch)
-        setManual({ key: gestureKey, camera: next });
+    (next: Camera, number: number) => {
+      if (latestEpoch.current === number)
+        setView(current => settle(current, next, width));
     },
-    [],
+    [width],
   );
 
-  const rebaseIfNeeded = (next: Camera) => {
+  /** Segura a câmera no meio do voo, onde o dedo a pegou. */
+  const grab = () => {
     'worklet';
-    if (rebasePending.get()) return;
-    const base = rendered.get();
-    const scale = base.width / next.width;
-    const unit = next.width / width;
-    const tx = (base.x - next.x) / unit;
-    const ty = (base.y - next.y) / unit;
-    const reserve = MAP_BUFFER_DP / 2;
-    if (
-      tx - MAP_BUFFER_DP * scale > -reserve ||
-      tx + (width + MAP_BUFFER_DP) * scale < width + reserve ||
-      ty - MAP_BUFFER_DP * scale > -reserve ||
-      ty + (height + MAP_BUFFER_DP) * scale < height + reserve ||
-      scale > 1.5 ||
-      scale < 1 / 1.5
-    ) {
-      rebasePending.set(true);
-      scheduleOnRN(commit, next, key, revision.get());
-    }
+    if (flight.get() >= 1) return;
+    const now = live.get();
+    cancelAnimation(flight);
+    rest.set(now);
+    flight.set(1);
   };
-
   /** A câmera dentro dos limites de posição. */
   const held = (next: Camera): Camera => {
     'worklet';
-    let { x, y } = next;
-    if (positionLimit !== undefined) {
-      x = Math.max(-positionLimit, Math.min(positionLimit, x));
-      y = Math.max(-positionLimit, Math.min(positionLimit, y));
-    }
-    if (centreWithin) {
-      const [left, top, right, bottom] = centreWithin;
-      const halfWidth = next.width / 2;
-      const halfHeight = next.height / 2;
-      x = Math.max(left - halfWidth, Math.min(right - halfWidth, x));
-      y = Math.max(top - halfHeight, Math.min(bottom - halfHeight, y));
-    }
-    return { ...next, x, y };
+    const [left, top, right, bottom] = centreWithin;
+    return {
+      ...next,
+      x: keep(next.x, next.width, left, right, extent[0], extent[2]),
+      y: keep(next.y, next.height, top, bottom, extent[1], extent[3]),
+    };
   };
-
+  /** No meio do gesto, só refaz o desenho que acabou ou ficou muito borrado. */
+  const refresh = (now: Camera) => {
+    'worklet';
+    if (redrawing.get()) return;
+    const base = raster.get();
+    const scale = base.width / now.width;
+    if (scale < 2.2 && scale > 0.45 && covers(base, now, width)) return;
+    redrawing.set(true);
+    scheduleOnRN(commit, now, currentEpoch.get());
+  };
   const movePan = (dx: number, dy: number) => {
     'worklet';
     if (!Number.isFinite(dx) || !Number.isFinite(dy) || (!dx && !dy)) return;
-    const current = live.get();
+    const current = rest.get();
     const unit = current.width / width;
     const next = held({
       ...current,
       x: current.x - dx * unit,
       y: current.y - dy * unit,
     });
-    live.set(next);
-    rebaseIfNeeded(next);
+    rest.set(next);
+    refresh(next);
+  };
+  /** Solto em movimento, o mapa ainda corre um pouco. */
+  const release = (velocityX = 0, velocityY = 0) => {
+    'worklet';
+    const now = rest.get();
+    const speed = Math.hypot(velocityX, velocityY);
+    if (still || !(speed > GLIDE_SPEED)) {
+      scheduleOnRN(commit, now, currentEpoch.get());
+      return;
+    }
+    const reach = Math.min(GLIDE_REACH, speed * 0.1) * (now.width / width);
+    const to = held({
+      ...now,
+      x: now.x - (velocityX / speed) * reach,
+      y: now.y - (velocityY / speed) * reach,
+    });
+    origin.set(now);
+    rest.set(to);
+    flight.set(0);
+    flight.set(
+      withTiming(
+        1,
+        { duration: GLIDE_MS, easing: Easing.out(Easing.cubic) },
+        finished => {
+          'worklet';
+          if (finished) scheduleOnRN(commit, to, currentEpoch.get());
+        },
+      ),
+    );
   };
 
   const pan = Gesture.Pan()
     .minDistance(6)
     .onBegin(event => {
       'worklet';
-      if (currentKey.get() !== key) return;
       panDown.set({ x: event.absoluteX, y: event.absoluteY });
     })
+    // Os callbacks dos gestos rodam depois do render, na thread de UI.
     // oxlint-disable-next-line react/refs
     .onStart(event => {
       'worklet';
-      if (currentKey.get() !== key) return;
+      grab();
       panning.set(true);
       panTranslation.set({
         x: event.translationX,
@@ -181,8 +276,8 @@ export function useMapCamera({
         pointers: event.numberOfPointers,
       });
       if (event.numberOfPointers !== 1 || pinching.get()) return;
-      // Android resets native translation at activation. Recover the distance
-      // already travelled from DOWN, which varies when drawing blocks input.
+      // o Android zera a translação na ativação: o caminho já andado sai da
+      // posição do toque, e varia quando o desenho segura a entrada
       const down = panDown.get();
       movePan(
         down ? event.absoluteX - down.x : event.translationX,
@@ -192,7 +287,6 @@ export function useMapCamera({
     // oxlint-disable-next-line react/refs
     .onUpdate(event => {
       'worklet';
-      if (currentKey.get() !== key) return;
       if (!panning.get()) return;
       const previous = panTranslation.get();
       panTranslation.set({
@@ -200,22 +294,20 @@ export function useMapCamera({
         y: event.translationY,
         pointers: event.numberOfPointers,
       });
-      // Advance the cursor during pinch too: native translation compensates
-      // for pointer changes, so the remaining finger resumes continuously.
+      // o cursor anda também durante a pinça: a translação nativa compensa a
+      // troca de dedos, e o que fica continua de onde estava
       if (event.numberOfPointers === 1 && !pinching.get())
         movePan(
           event.translationX - previous.x,
           event.translationY - previous.y,
         );
     })
-    // Gesture callbacks execute after render, on the UI thread.
     // oxlint-disable-next-line react/refs
     .onFinalize((event, success) => {
       'worklet';
-      if (currentKey.get() !== key) return;
       if (!panning.get()) return;
       const previous = panTranslation.get();
-      // END can carry a final movement with no preceding UPDATE.
+      // o fim pode trazer um último movimento, sem um `onUpdate` antes
       if (success && !pinching.get() && previous.pointers === 1)
         movePan(
           event.translationX - previous.x,
@@ -223,31 +315,29 @@ export function useMapCamera({
         );
       panning.set(false);
       panDown.set(null);
-      if (
-        !pinching.get() &&
-        (refreshOnPanEnd || live.get().width !== rendered.get().width)
-      )
-        scheduleOnRN(commit, live.get(), key, revision.get());
+      if (pinching.get()) return;
+      if (success && previous.pointers === 1)
+        release(event.velocityX, event.velocityY);
+      else release();
     });
 
   const pinch = Gesture.Pinch()
     .onStart(event => {
       'worklet';
-      if (currentKey.get() !== key) return;
+      grab();
       pinching.set(true);
       focal.set({ x: event.focalX, y: event.focalY });
     })
     // oxlint-disable-next-line react/refs
     .onChange(event => {
       'worklet';
-      if (currentKey.get() !== key) return;
       if (
         !pinching.get() ||
         !Number.isFinite(event.scaleChange) ||
         event.scaleChange <= 0
       )
         return;
-      const current = live.get();
+      const current = rest.get();
       const previous = focal.get();
       const nextWidth = Math.max(
         minWidth,
@@ -262,59 +352,45 @@ export function useMapCamera({
         (previous.y * current.height - event.focalY * nextHeight) / height;
       focal.set({ x: event.focalX, y: event.focalY });
       const next = held({ x, y, width: nextWidth, height: nextHeight });
-      live.set(next);
-      rebaseIfNeeded(next);
+      rest.set(next);
+      refresh(next);
     })
-    // Gesture callbacks execute after render, on the UI thread.
     // oxlint-disable-next-line react/refs
     .onFinalize(() => {
       'worklet';
-      if (currentKey.get() !== key) return;
       if (!pinching.get()) return;
       pinching.set(false);
-      if (!panning.get()) scheduleOnRN(commit, live.get(), key, revision.get());
+      if (!panning.get()) release();
     });
 
-  const gesture = Gesture.Simultaneous(pan, pinch);
-  const animatedStyle = useAnimatedStyle<ViewStyle>(() => {
-    const current = live.get();
-    const base = rendered.get();
-    const unit = current.width / width;
-    const scale = base.width / current.width;
-    return {
-      transformOrigin: '0% 0%',
-      transform: [
-        {
-          translateX: (base.x - current.x) / unit + MAP_BUFFER_DP * (1 - scale),
-        },
-        {
-          translateY: (base.y - current.y) / unit + MAP_BUFFER_DP * (1 - scale),
-        },
-        { scale },
-      ],
-    };
-  });
+  /** Os botões de zoom: em volta do meio da parte livre da tela. */
+  const zoomBy = (factor: number) => {
+    const centre = [
+      (insets.left + (width - insets.left - insets.right) / 2) / width,
+      (insets.top + (height - insets.top - insets.bottom) / 2) / height,
+    ] as const;
+    setView(current => ({
+      ...travel(
+        current,
+        held(zoomCamera(current.settled, factor, minWidth, maxWidth, centre)),
+        width,
+      ),
+      moved: true,
+      quick: true,
+    }));
+  };
+  /** Volta ao enquadramento da escolha. */
+  const recentre = () =>
+    setView(current => ({
+      ...travel(current, current.request.frame, width),
+      moved: false,
+    }));
 
-  const setCamera = (update: Camera | ((current: Camera) => Camera)) => {
-    const next = typeof update === 'function' ? update(live.get()) : update;
-    activeRevision.current += 1;
-    revision.set(activeRevision.current);
-    panning.set(false);
-    pinching.set(false);
-    rebasePending.set(false);
-    panDown.set(null);
-    live.set(next);
-    setManual({ key, camera: next });
+  return {
+    view,
+    live: live as LiveCamera,
+    gesture: Gesture.Simultaneous(pan, pinch),
+    zoomBy,
+    recentre,
   };
-  const reset = () => {
-    activeRevision.current += 1;
-    revision.set(activeRevision.current);
-    panning.set(false);
-    pinching.set(false);
-    rebasePending.set(false);
-    panDown.set(null);
-    live.set(initialCamera);
-    setManual(null);
-  };
-  return { camera, gesture, animatedStyle, setCamera, reset };
 }

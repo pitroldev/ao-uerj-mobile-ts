@@ -20,6 +20,7 @@ const geo = JSON.parse(
 const catalogue = require('./campus-map/data/places.json');
 const busStops = require('./campus-map/data/pontos-onibus.json');
 const saoGoncalo = require('./campus-map/data/sao-goncalo.json');
+const surroundings = require('./campus-map/data/entorno-maracana.json');
 const root = path.resolve(__dirname, '..');
 const official = rawRooms.oficial_D9;
 const [a, b, c] = scheme.referencial.para_wgs84.lon;
@@ -32,6 +33,13 @@ function local([lon, lat]) {
     round(((lat - d) * b - (lon - a) * e) / (b * f - e * c)),
   ];
 }
+/** As linhas em volta do campus, em decímetros. */
+const linesOf = items =>
+  items.map(({ ll }) =>
+    ll.map(([lat, lon]) =>
+      local([lon, lat]).map(value => Math.round(value * 10) / 10),
+    ),
+  );
 const shortNames = {
   pjlf: 'Pavilhão João Lyra Filho',
   haroldinho: 'Haroldinho',
@@ -316,6 +324,9 @@ const atlas = {
   shapes: catalogue.shapes.map(p => ({
     id: p.id,
     kind: p.kind,
+    // a altura do prédio no IPP; sem a medida, o app desenha só o contorno
+    height: geo.features.find(item => item.properties.id === p.sourceId)
+      ?.properties.dimensoes?.altura_m,
     rings: (() => {
       const measured = measuredShapes.find(s => s.id === p.id)?.poligono;
       return measured
@@ -346,17 +357,32 @@ const atlas = {
     ].map(round2),
     floors: block.pavimentos,
   })),
-  streets: scheme.ruas.map(street => ({
-    name: street.nome.replace(' (antiga Turf Club)', ''),
-    point: [street.rotulo.x, street.rotulo.y],
-    angle: street.rotulo.angulo_graus_svg,
-    lines: street.linhas,
+  extent: surroundings.janela,
+  streets: [...new Set(surroundings.ruas.map(({ largura }) => largura))]
+    .sort((one, other) => one - other)
+    .map(width => ({
+      width,
+      lines: linesOf(
+        surroundings.ruas.filter(({ largura }) => largura === width),
+      ),
+    })),
+  streetLabels: surroundings.rotulos.map(({ texto, ponto, angulo }) => ({
+    text: texto,
+    point: ponto,
+    angle: angulo,
   })),
-  paths: geo.features
-    .filter(
-      p => p.properties.tipo === 'caminho' && p.geometry.type === 'LineString',
-    )
-    .map(p => p.geometry.coordinates.map(local)),
+  rails: linesOf(surroundings.trilhos),
+  platforms: linesOf(surroundings.plataformas),
+  station: linesOf(surroundings.estacao)[0],
+  paths: [
+    ...geo.features
+      .filter(
+        p =>
+          p.properties.tipo === 'caminho' && p.geometry.type === 'LineString',
+      )
+      .map(p => p.geometry.coordinates.map(local)),
+    ...linesOf(surroundings.passarelas),
+  ],
   places,
   transit: {
     stops: busStops.fontes.paradas.data,
