@@ -75,7 +75,10 @@ type NavItem = {
   icon: IconName;
   /** O nome no menu, quando é mais curto que o da tela. */
   label?: string;
-  /** As rotas que acendem o item (Disciplinas: as três abas). */
+  /**
+   * As rotas que acendem o item (Disciplinas: as três abas; Início: a tela da
+   * disciplina, que abre por ele).
+   */
   routes?: readonly string[];
 };
 
@@ -122,7 +125,12 @@ function campusGroups(campus: CampusId | null): NavGroup[] {
  * entrada aqui vão para o fim, junto de Notificações e Sobre.
  */
 const navFor = (campus: CampusId | null): NavGroup[] => [
-  { label: null, items: [{ route: 'Início', icon: 'home' }] },
+  {
+    label: null,
+    items: [
+      { route: 'Início', icon: 'home', routes: ['Início', 'Disciplina'] },
+    ],
+  },
   ...campusGroups(campus),
   {
     label: 'Meu curso',

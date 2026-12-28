@@ -1,16 +1,13 @@
 import React from 'react';
-import { useWindowDimensions, View } from 'react-native';
 import { ClassNotice } from '@features/CampusNow/CampusContext';
 import { asksOne, ClassAnswer } from '@features/Rooms/ClassAnswer';
 import { RoomNews } from '@features/Rooms/RoomNews';
 import { useNavigation } from '@react-navigation/native';
 import { hasMapLocation } from '@root/modules/campus-map/domain/parseLocation';
-import { useTheme } from 'styled-components/native';
 
 import {
   Card,
   Button,
-  Icon,
   Section,
   SHIFT_LABEL,
   StatusLabel,
@@ -18,55 +15,40 @@ import {
   type IconName,
 } from '@components/ui';
 import type { AttendedClassesSchedule } from '@root/modules/academics/domain/models';
-import { subjectKey } from '@root/modules/academics/domain/rules/subjectId';
-import { toIsoDate } from '@root/modules/attendance/domain/attendance';
-import {
-  classEvaluation,
-  type Evaluation,
-} from '@root/modules/evaluations/domain/evaluations';
-import { TYPE_LABEL } from '@root/modules/evaluations/presentation/evaluationText';
-import type { ClassRooms } from '@root/modules/rooms/domain/rooms';
+import type { Evaluation } from '@root/modules/evaluations/domain/evaluations';
 import { roomButton } from '@root/modules/rooms/presentation/roomText';
 import type { RoomControls } from '@root/modules/rooms/presentation/useRooms';
 
 import {
-  classProgress,
   classRooms,
   duration,
   findNextClass,
   findNextClassToday,
-  leftVerb,
   mapLocation,
-  minutesLabel,
   minutesOfDay,
   roomIndexAt,
   roomLine,
   shiftOf,
   slotRange,
-  slotsBetween,
-  WEEKDAY_NAMES,
-  weekdayOf,
-  type ClassRoom,
   type NextClass,
 } from '../scheduleFormat';
 import {
-  Actions,
-  Chevron,
-  ElapsedBar,
-  Main,
-  MetaRow,
-  News,
-  Row,
-  RowTag,
-  TimeColumn,
-  Until,
-} from './NextClassCard.styles';
+  CardRow,
+  Elapsed,
+  examText,
+  Later,
+  RoomRow,
+  roomTag,
+  unbroken,
+  When,
+} from './ClassRows';
+import { Actions, MetaRow, News, RowTag } from './NextClassCard.styles';
 
 type Props = {
   /** A grade com as salas que valem (as do aluno, da turma e do portal). */
   data: AttendedClassesSchedule[];
   now: Date;
-  /** Toque na aula: abre "Disciplinas em Curso" com a disciplina em foco. */
+  /** Toque na aula: abre a tela da disciplina. */
   onPress: (item: AttendedClassesSchedule) => void;
   /** Provas e trabalhos anotados: a aula avisa quando tem prova nela. */
   evaluations?: readonly Evaluation[];
@@ -77,121 +59,6 @@ type Props = {
 };
 
 const NO_EVALUATIONS: readonly Evaluation[] = [];
-
-/** "Faltam 35 min", "Hoje · em 22 min" ou o dia da semana (informação neutra). */
-function When({ next, now }: { next: NextClass; now: Date }) {
-  if (next.ongoing) {
-    const { minutesLeft } = classProgress(next.item, now);
-    return (
-      <Text tone="muted" numberOfLines={1}>
-        {`${leftVerb(minutesLeft)} `}
-        <Text weight="semibold">{duration(minutesLeft)}</Text>
-      </Text>
-    );
-  }
-  if (next.dayOffset === 0 && next.inMinutes != null) {
-    return (
-      <Text tone="muted" numberOfLines={1}>
-        {'Hoje · '}
-        <Text weight="semibold">em {duration(next.inMinutes)}</Text>
-      </Text>
-    );
-  }
-  return (
-    <Text weight="semibold" numberOfLines={1}>
-      {WEEKDAY_NAMES[weekdayOf(next.item)]}
-    </Text>
-  );
-}
-
-/** "Sala 5098 F" não quebra no meio; um nome comprido, sim. */
-const unbroken = (room: string) =>
-  room.length < 17 ? room.replace(/ /g, '\u00a0') : room;
-
-/** De quem é a sala, quando não é do Aluno Online nem uma resposta da turma. */
-function roomTag(
-  rooms: ClassRooms | null,
-): { icon: IconName; label: string } | null {
-  if (rooms?.from !== 'mine') return null;
-  switch (rooms.note?.origin) {
-    case 'wrote':
-      return { icon: 'edit', label: 'Você anotou' };
-    case 'switched':
-      return { icon: 'group', label: 'Da turma' };
-    default:
-      return null;
-  }
-}
-
-type CardRowProps = {
-  /** "14:20". */
-  time: string;
-  /** "até 17:50" ou "em 2h05". */
-  until: string;
-  /** Linha menor, com um fio em cima: o que vem depois. */
-  after?: boolean;
-  accessibilityLabel: string;
-  onPress: () => void;
-  children: React.ReactNode;
-};
-
-/** As colunas do card: horário, fio vertical e o resto. */
-function CardRow({
-  time,
-  until,
-  after = false,
-  accessibilityLabel,
-  onPress,
-  children,
-}: CardRowProps) {
-  const theme = useTheme();
-  const { fontScale } = useWindowDimensions();
-  return (
-    <Row
-      $after={after}
-      accessibilityRole="button"
-      accessibilityLabel={accessibilityLabel}
-      onPress={onPress}
-      style={({ pressed }) =>
-        pressed && { backgroundColor: theme.colors.surfacePressed }
-      }
-    >
-      <TimeColumn $fontScale={fontScale}>
-        <Text
-          variant={after ? 'body' : 'titleL'}
-          weight="semibold"
-          tabular
-          maxFontSizeMultiplier={1.6}
-        >
-          {time}
-        </Text>
-        <Until variant="meta" tone="muted">
-          {until}
-        </Until>
-      </TimeColumn>
-      <Main>{children}</Main>
-      <Chevron>
-        <Icon
-          name="chevron_right"
-          size={theme.sizes.icon.lg}
-          color={theme.colors.inkMuted}
-        />
-      </Chevron>
-    </Row>
-  );
-}
-
-/** "Depois: LEE 09": a aula seguinte ou a outra sala da mesma aula. */
-function Later({ children }: { children: string }) {
-  return (
-    <Text variant="body" weight="semibold">
-      <Text variant="body" tone="muted">
-        {'Depois: '}
-      </Text>
-      {children}
-    </Text>
-  );
-}
 
 type ClassRowProps = {
   next: NextClass;
@@ -219,18 +86,7 @@ function ClassRow({
   const { room, place } =
     rooms[next.ongoing ? roomIndexAt(rooms, minutesOfDay(now)) : 0];
   const shownRoom = after ? roomLine(item) : room;
-  const classDate = new Date(
-    now.getFullYear(),
-    now.getMonth(),
-    now.getDate() + next.dayOffset,
-  );
-  const exam = classEvaluation(
-    evaluations,
-    subjectKey(item.class?.id ?? item.subject_id),
-    toIsoDate(classDate),
-    { start: item.start_time_in_minutes, end: item.end_time_in_minutes },
-  );
-  const examText = exam ? `${TYPE_LABEL[exam.type]} nesta aula` : null;
+  const exam = examText(next, now, evaluations);
   const startsIn =
     after && next.inMinutes != null ? `em ${duration(next.inMinutes)}` : null;
   const label = `${[
@@ -239,10 +95,10 @@ function ClassRow({
     startsIn,
     shownRoom,
     tag?.label.toLowerCase(),
-    examText,
+    exam,
   ]
     .filter(Boolean)
-    .join(', ')}. Ver disciplinas em curso`;
+    .join(', ')}. Ver a disciplina`;
 
   return (
     <CardRow
@@ -267,53 +123,11 @@ function ClassRow({
       </MetaRow>
       {place && !after ? (
         <Text variant="meta" tone="muted">
-          {place}
+          {unbroken(place)}
         </Text>
       ) : null}
       {tag ? <RowTag icon={tag.icon} label={tag.label} /> : null}
-      {examText ? <RowTag tone="info" icon="event" label={examText} /> : null}
-    </CardRow>
-  );
-}
-
-/** A aula muda de sala no meio: a hora, quanto falta e para onde. */
-function RoomRow({
-  next: { item, dayOffset },
-  now,
-  room: { from, until, room, place },
-  building,
-  onPress,
-}: {
-  next: NextClass;
-  now: Date;
-  room: ClassRoom;
-  /** O prédio da sala de antes: só aparece de novo se mudar. */
-  building: string;
-  onPress: (item: AttendedClassesSchedule) => void;
-}) {
-  const time = minutesLabel(from);
-  const when =
-    dayOffset === 0
-      ? `em ${duration(from - minutesOfDay(now))}`
-      : `até ${minutesLabel(until)}`;
-  const where = place
-    .split(' · ')
-    .filter(part => part !== building)
-    .join(' · ');
-  return (
-    <CardRow
-      after
-      time={time}
-      until={when}
-      accessibilityLabel={`Depois, às ${time}, ${when}: ${[room, where]
-        .filter(Boolean)
-        .join(', ')}. Ver disciplinas em curso`}
-      onPress={() => onPress(item)}
-    >
-      <Later>{unbroken(room)}</Later>
-      <Text variant="meta" tone="muted">
-        {[slotsBetween(from, until), where].filter(Boolean).join(' · ')}
-      </Text>
+      {exam ? <RowTag tone="info" icon="event" label={exam} /> : null}
     </CardRow>
   );
 }
@@ -356,19 +170,7 @@ export const NextClassCard = React.memo(function NextClassCard({
       note={<When next={next} now={now} />}
     >
       <Card padding={0}>
-        {next.ongoing ? (
-          // o título já diz quanto falta: a barra é só para os olhos
-          <View
-            accessibilityElementsHidden
-            importantForAccessibility="no-hide-descendants"
-          >
-            <ElapsedBar
-              thin
-              value={classProgress(item, now).elapsed}
-              accessibilityLabel="Quanto da aula já passou"
-            />
-          </View>
-        ) : null}
+        {next.ongoing ? <Elapsed item={item} now={now} /> : null}
         <ClassRow
           next={next}
           now={now}

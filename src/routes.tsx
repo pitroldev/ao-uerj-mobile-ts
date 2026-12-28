@@ -18,6 +18,7 @@ import { CurriculumSubjects } from '@root/pages/CurriculumSubjects';
 import { UniversalSubjects } from '@root/pages/UniversalSubjects';
 import { SubjectsTakenScreen } from '@root/pages/SubjectsTaken';
 import { SubjectDetailPage } from '@root/pages/SubjectDetails';
+import { AttendedSubjectPage } from '@root/pages/AttendedSubject';
 import { HomePage } from '@root/pages/Home';
 import { LoginPage } from '@root/pages/Login';
 import { MessageBoard } from '@root/pages/MessageBoard';
@@ -42,11 +43,24 @@ export type RootDrawerParamList = {
   /** `focus`: o atalho "Notas" abre o Início no quadro de notas. */
   Início: { focus?: 'grades' } | undefined;
   /**
+   * Uma disciplina em curso, aberta pela aula no Início. Quem volta para ela
+   * navega sem nada e com `merge`: continua na mesma.
+   */
+  Disciplina: { subjectId: string } | undefined;
+  /**
    * `location`: o local de uma aula, e `subjectId`, a disciplina, que diz o
    * campus quando o local não diz. `place`: um lugar do atlas do Maracanã (o
    * ponto de encontro da Companhia agora). Sem nada, o campus do aluno.
+   * `sourceRoute`: aberto pela tela da disciplina, com a seta de voltar.
    */
-  Mapa: { location?: string; subjectId?: string; place?: string } | undefined;
+  Mapa:
+    | {
+        location?: string;
+        subjectId?: string;
+        place?: string;
+        sourceRoute?: keyof RootDrawerParamList;
+      }
+    | undefined;
   /** `callId` abre uma participação de volta guardada pela versão anterior. */
   'Companhia agora': { callId?: string } | undefined;
   /**
@@ -61,7 +75,9 @@ export type RootDrawerParamList = {
         campus?: NoticeCampus;
       }
     | undefined;
-  'Mural de Mensagens': undefined;
+  /** `subjectId`: a tela da disciplina abre direto na conversa da turma. */
+  'Mural de Mensagens':
+    { subjectId?: string; sourceRoute?: keyof RootDrawerParamList } | undefined;
   'Disciplinas Realizadas': undefined;
   'Disciplinas do Currículo': undefined;
   'Disciplinas Universais': undefined;
@@ -149,6 +165,7 @@ export const MainRoutes = () => {
         {!showLoading && isSignedIn && (
           <Drawer.Group navigationKey={account!.scope}>
             <Drawer.Screen name="Início" component={HomePage} />
+            <Drawer.Screen name="Disciplina" component={AttendedSubjectPage} />
             <Drawer.Screen
               name="Mapa"
               component={CampusMapPage}

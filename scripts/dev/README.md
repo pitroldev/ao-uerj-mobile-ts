@@ -50,6 +50,7 @@ configuração do React Navigation em `src/app/dev/devLinking.ts`.
 | Link                                | Abre                                   |
 | ----------------------------------- | -------------------------------------- |
 | `aouerj-dev://inicio`               | Início                                 |
+| `aouerj-dev://disciplina/<código>`  | Uma disciplina da grade do período     |
 | `aouerj-dev://mapa`                 | Mapa do campus                         |
 | `aouerj-dev://progresso`            | Meu Progresso                          |
 | `aouerj-dev://plano`                | Plano até a formatura                  |

@@ -4,7 +4,9 @@ import {
   dateTimeText,
   dayMonth,
   evaluationTitle,
+  onDay,
   reminderBody,
+  remindersText,
   reminderTitle,
   shortDate,
   whenText,
@@ -50,6 +52,14 @@ it('counts the days and writes the dates', () => {
   expect(shortDate('2026-11-24')).toBe('Ter, 24/11');
   expect(dayMonth('2026-12-02')).toBe('02/12');
   expect(dateTimeText(new Date(2026, 10, 23, 20, 0))).toBe('Seg, 23/11, 20:00');
+});
+
+it('says the day after the name, and the reminders to come', () => {
+  expect(onDay('2026-11-24')).toBe('na terça, 24/11');
+  expect(onDay('2026-11-28')).toBe('no sábado, 28/11');
+  expect(remindersText([])).toBe('');
+  expect(remindersText(['eve'])).toBe('lembrete na véspera');
+  expect(remindersText(['week', 'eve'])).toBe('2 lembretes');
 });
 
 it('writes the notification of each reminder', () => {

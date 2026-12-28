@@ -9,6 +9,7 @@ Como cada funcionalidade se comporta, com as regras que o código segue. Serve p
 | Provas e trabalhos                             | [Abaixo](#provas-e-trabalhos)                                                                             |
 | Próxima aula e aula atual                      | [Abaixo](#próxima-aula-e-aula-atual)                                                                      |
 | Sala da aula: anotar e confirmar com a turma   | [Abaixo](#sala-da-aula)                                                                                   |
+| A tela de cada disciplina em curso             | [Abaixo](#a-tela-da-disciplina)                                                                           |
 | Pesquisa de Disciplinas: nome e vagas          | [Abaixo](#pesquisa-de-disciplinas)                                                                        |
 | Mural da turma: onde tem mensagem              | [Abaixo](#mural-da-turma)                                                                                 |
 | Início do seu jeito                            | [Abaixo](#início-do-seu-jeito)                                                                            |
@@ -60,10 +61,10 @@ As contas seguem o art. 95 da Deliberação nº 33/CSEPE/1995, que o Aluno Onlin
   - O histórico já lista as disciplinas do período em curso, sem nota, e depois que o período termina, com a nota. A simulação troca essa linha pela do quadro de notas, e o período não conta duas vezes.
   - O CR segue a mesma regra aproximada do Meu Progresso. Atividades sem crédito ficam de fora, e sem nenhuma nota no histórico não há CR atual.
   - Também ficam de fora as disciplinas sem as duas provas e sem média lançada.
-- **Controle de faltas:** o aluno marca "Faltei" de dois jeitos: tocando numa aula já terminada da agenda da semana, ou em "Faltas", em Disciplinas em Curso, que lista as aulas das últimas 4 semanas e as faltas mais antigas.
+- **Controle de faltas:** o aluno marca "Faltei" de dois jeitos: tocando numa aula já terminada da agenda da semana, ou na [tela da disciplina](#a-tela-da-disciplina), que lista as aulas das últimas 4 semanas e as faltas mais antigas.
   - O limite é de 25% da carga horária (a frequência mínima é de 75% das horas-aula), contado em tempos de aula de 50 minutos.
   - A carga horária vem das mesmas fontes dos créditos. Sem ela, não há limite nem barra.
-  - Disciplinas em Curso mostra a barra de cada disciplina: neutra sem faltas, verde abaixo da metade do limite, amarela da metade até o limite e vermelha além dele.
+  - A folha das faltas mostra a barra: neutra sem faltas, verde abaixo da metade do limite, amarela da metade até o limite e vermelha além dele.
   - A lista sai da grade e não conhece feriados nem o começo das aulas; nesses dias, basta não marcar.
   - O portal não mostra a frequência do período em curso, só a do histórico.
 
@@ -76,7 +77,8 @@ O aluno anota as datas de P1, P2, PF, trabalhos, seminários e outras avaliaçõ
   - A próxima aula ganha "P2 nesta aula" (ou "Seminário nesta aula") quando há prova, seminário ou outra avaliação nela; trabalhos não entram.
   - Na semana, o dia com avaliação ganha a marca de calendário ao lado do ponto das aulas. No dia, as avaliações aparecem no topo, com "Editar", e a aula da prova troca o turno pelo tipo da prova.
   - No quadro de notas, enquanto a nota não sai, a célula da P1, da P2 ou da PF mostra a data anotada, tracejada. A célula vazia (e a PF necessária, quando há PF) anota a data daquela prova direto.
-- **A folha** (`features/Evaluations/EvaluationSheet`) abre por "Adicionar", por "Avaliação" num dia da semana, pela célula de nota ou por uma avaliação:
+  - Na tela da disciplina, uma linha para cada avaliação dela que vem pela frente.
+- **A folha** (`features/Evaluations/EvaluationSheet`) abre por "Adicionar", por "Avaliação" num dia da semana, por "Anotar prova ou trabalho" na tela da disciplina, pela célula de nota ou por uma avaliação:
   - A data parte da grade: as opções são até 4 dias de aula da disciplina nos próximos 28 dias (duas aulas no mesmo dia contam como uma), e o horário vem da aula daquele dia. Trabalhos começam com prazo às 23:59. "Outra data" abre um calendário na própria folha.
   - Uma P1 (P2, PF) por disciplina: anotar de novo troca a data, com o aviso antes de salvar. Prova com nota lançada não se anota ("P1 · saiu 6,5").
   - A observação tem até 500 caracteres.
@@ -95,7 +97,7 @@ O cartão do topo do Início sai da grade salva. Ele se atualiza na virada de ca
 - **Antes da aula:** "Próxima aula", com quanto falta para começar ("Hoje · em 22 min") ou o dia da semana.
 - **Durante a aula:** "Aula atual", com quanto falta para acabar ("Faltam 35 min"). A barra no topo do cartão mostra quanto da aula já passou.
 - **Depois dela:** se outra aula ainda começa no mesmo dia, uma segunda linha diz qual é, a hora, em quanto tempo e a sala. Na última do dia, essa linha não aparece.
-- **Toques:** cada aula abre "Disciplinas em Curso" com a própria disciplina realçada. Com duas aulas no cartão, o botão do mapa vira "Ver sala atual no mapa".
+- **Toques:** cada aula abre a [tela da disciplina](#a-tela-da-disciplina). Com duas aulas no cartão, o botão do mapa vira "Ver sala atual no mapa".
 - Tempos seguidos da mesma disciplina contam como uma aula só. Aulas canceladas ou sem horário conhecido ficam de fora.
 - **Troca de sala no meio:** com mais de uma sala anotada na mesma aula, o cartão mostra a de agora e, numa linha menor, a hora e a sala seguinte. O botão do mapa leva à de agora.
 
@@ -104,7 +106,7 @@ O cartão do topo do Início sai da grade salva. Ele se atualiza na virada de ca
 O Aluno Online nem sempre informa a sala, e às vezes manda duas sem dizer de que dia é cada uma. O aluno anota a sala de cada aula, e quem é da mesma turma confirma com um toque. O código fica em `src/modules/rooms`, `src/features/Rooms` e `server/src/modules/rooms`.
 
 - **Qual sala vale:** a do Aluno Online, quando ele informa uma só. Sem ela, a do aluno. Sem a do aluno, a da turma.
-- **A folha** abre por "Anotar sala" ou "Trocar sala", na próxima aula e em "Disciplinas em Curso". Tem uma linha por aula da semana:
+- **A folha** abre por "Anotar sala" ou "Trocar sala", na próxima aula e na tela da disciplina. Tem uma linha por aula da semana:
   - A sala de um dia vale para os outros até o aluno escrever neles ("Igual à terça").
   - Uma aula pode ter até 3 salas: com a hora em que muda, entre os tempos dela, ou com "Varia", quando não há hora certa.
   - O app lê a sala com a regra do mapa. Se falta o bloco do pavilhão, pergunta qual é ("5º andar. Qual é o bloco?"). Se a sala não existe ("5098 G"), diz o que há de errado e não salva. O que ele não conhece fica como foi escrito.
@@ -117,13 +119,27 @@ O Aluno Online nem sempre informa a sala, e às vezes manda duas sem dizer de qu
   - O Aluno Online informou outra: ela passa a valer na hora, e o aviso oferece "Certo" e "Manter a minha".
   - Dois colegas ou mais dizem outra, e são mais que os que concordam com o aluno: a dele continua valendo, e o aviso oferece "Usar 6029 F" e "Manter a minha".
   - O Aluno Online mandou duas salas sem o dia: "Dizer a sala de cada dia" abre a folha sem copiar a sala de um dia para o outro.
-- **Onde a sala aparece:** no Início, na semana, em "Disciplinas em Curso", no mapa, nos lembretes, no widget e nas aulas do calendário. A grade guardada continua como o portal a mandou.
+- **Onde a sala aparece:** no Início, na semana, na tela da disciplina, no mapa, nos lembretes, no widget e nas aulas do calendário. A grade guardada continua como o portal a mandou.
 - **Sem internet,** a sala vale na hora e vai para a turma quando a conexão volta. O app relê as da turma no máximo a cada 30 minutos, com o Início aberto, e só quando alguma aula está sem sala certa ou o aluno anotou alguma.
 - **Sem a sessão de aluno** (Android sem a Play, iPhone sem o App Attest), a folha só tem "Salvar", e a sala fica no celular.
 - **Até quando:** o último dia de aula do período, pelo [aviso remoto](aviso-remoto.md#terms). Depois dele, as salas se apagam no celular e no servidor. No celular, também quando o portal muda de período.
 - Para desligar a parte da turma sem nova versão, inclua `class-rooms` em `disabledFeatures` do [aviso remoto](aviso-remoto.md#disabledfeatures).
 
 As regras do servidor estão em [server/README.md](../server/README.md#salas-da-turma).
+
+## A tela da disciplina
+
+Cada disciplina em curso tem a própria tela, com tudo o que o app sabe dela. Ela abre pelo toque na aula: na próxima aula, na semana e em "Sem horário fixo". O código fica em `src/pages/AttendedSubject`.
+
+- **A aula:** a de agora, com quanto falta para acabar, ou a próxima, com a sala em destaque, "Ver no mapa" e anotar ou trocar a sala. Os dias em outra sala ganham uma linha cada, e o que ainda está sem sala tem "Anotar sala" na linha dele.
+- **As notas:** as que saíram e a que falta, tracejada, com a mesma conta do [quadro de notas](#notas-pf-e-faltas). A régua mostra onde a nota que falta precisa cair e a média que as duas precisam dar. Sem nenhuma nota, a seção não aparece.
+- **As faltas:** um quadradinho para cada tempo que cabe faltar, cheio nas faltas marcadas.
+  - No dia da aula, a partir do começo dela, "Faltei hoje" marca a falta num toque, e "Desfazer" a tira.
+  - Nos outros dias, "Marcar falta" abre as aulas recentes. Tocar nos quadradinhos também.
+- **As linhas do fim:** as avaliações que vêm pela frente, "Anotar prova ou trabalho" (já com a disciplina escolhida), o [mural da turma](#mural-da-turma), com a última mensagem e quantas são novas, e "Ementa e requisitos", que abre a disciplina na Pesquisa.
+- **O professor** vem da página da disciplina no portal, que o app guarda. Sem ela, aparece só a turma.
+- **Sem horário na grade** (estágio, TCC, EAD), a aula e as faltas ficam de fora. A disciplina cancelada diz isso e só abre a ementa.
+- **Voltar** do mapa, do mural ou da ementa traz à mesma disciplina, e dela, ao Início. Na semana, a aula que já terminou continua abrindo as faltas daquele dia.
 
 ## Pesquisa de Disciplinas
 

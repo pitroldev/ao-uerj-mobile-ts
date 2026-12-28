@@ -161,12 +161,15 @@ export function MapScreen({
   initialLocation,
   initialPlace,
   campusChip,
+  onBack,
 }: {
   initialLocation?: string;
   /** O id de um lugar do atlas, já escolhido (o ponto de encontro). */
   initialPlace?: string;
   /** Troca o campus do mapa. */
   campusChip?: React.ReactNode;
+  /** O voltar do Android leva à tela de onde o mapa foi aberto. */
+  onBack?: () => void;
 }) {
   const { campusMap } = useAppServices();
   const atlas = campusMap.atlas;
@@ -528,9 +531,10 @@ export function MapScreen({
     () => {
       if (current) setStep(undefined);
       else if (search.searching) search.close();
+      else if (onBack) onBack();
       else reset();
     },
-    Boolean(current) || search.searching || selected,
+    Boolean(current) || search.searching || selected || Boolean(onBack),
   );
 
   return (

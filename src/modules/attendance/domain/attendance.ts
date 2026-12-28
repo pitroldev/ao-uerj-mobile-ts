@@ -155,6 +155,25 @@ export function pastMeetings(
   return meetings.sort(byNewest);
 }
 
+/** As aulas de hoje que já começaram: quem faltou marca antes de acabar. */
+export function startedToday(
+  classes: readonly WeeklyClass[],
+  now: Date,
+): ClassMeeting[] {
+  const minutes = now.getHours() * 60 + now.getMinutes();
+  return classes
+    .filter(
+      ({ weekday, start }) => weekday === now.getDay() && start <= minutes,
+    )
+    .map(({ subjectId, start, end }) => ({
+      subjectId,
+      date: toIsoDate(now),
+      start,
+      end,
+      slots: slotCount(start, end),
+    }));
+}
+
 function byNewest(a: ClassMeeting, b: ClassMeeting): number {
   if (a.date !== b.date) return a.date < b.date ? 1 : -1;
   return b.start - a.start;

@@ -6,7 +6,7 @@ import { hasClassTime, isCanceled } from '../scheduleFormat';
 
 type Props = {
   data: AttendedClassesSchedule[];
-  /** Toque numa disciplina: abre "Disciplinas em Curso" nela. */
+  /** Toque numa disciplina: abre a tela dela. */
   onSubjectPress: (item: AttendedClassesSchedule) => void;
 };
 
@@ -42,7 +42,7 @@ export function UntimedClasses({ data, onSubjectPress }: Props) {
             }
             chevron
             onPress={() => onSubjectPress(item)}
-            accessibilityHint="Abre Disciplinas em Curso"
+            accessibilityHint="Abre a disciplina"
           />
         ))}
       </List>

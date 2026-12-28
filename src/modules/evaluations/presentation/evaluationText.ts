@@ -1,6 +1,7 @@
 import { fromIsoDate } from '@root/modules/attendance/domain/attendance';
 import {
   dateLabel,
+  WEEKDAY_NAMES,
   WEEKDAY_SHORT,
 } from '@features/AttendedClassesSchedule/scheduleFormat';
 import {
@@ -95,6 +96,14 @@ export function shortDate(date: string): string {
   return `${WEEKDAY_SHORT[day.getDay()]}, ${day.getDate()}/${day.getMonth() + 1}`;
 }
 
+/** "na terça, 22/12", "no sábado, 26/12", depois do nome da avaliação. */
+export function onDay(date: string): string {
+  const weekday = fromIsoDate(date).getDay();
+  // sábado e domingo são os dois masculinos da semana
+  const lead = weekday === 0 || weekday === 6 ? 'no' : 'na';
+  return `${lead} ${WEEKDAY_NAMES[weekday].toLowerCase()}, ${dayMonth(date)}`;
+}
+
 /** "24/11", na célula do quadro de notas. */
 export function dayMonth(date: string): string {
   const day = fromIsoDate(date);
@@ -118,6 +127,13 @@ export function dateTimeText(date: Date): string {
 /** "1 lembrete", "3 lembretes". */
 export function reminderCount(count: number): string {
   return `${count} ${count === 1 ? 'lembrete' : 'lembretes'}`;
+}
+
+/** "lembrete na véspera", "2 lembretes"; vazio sem nenhum por vir. */
+export function remindersText(coming: readonly ReminderKey[]): string {
+  if (coming.length === 1)
+    return `lembrete ${REMINDER_LABEL[coming[0]].toLowerCase()}`;
+  return coming.length ? reminderCount(coming.length) : '';
 }
 
 /** Título do aviso: "Amanhã: P1 de Física III", "Hoje, 8:00: …". */

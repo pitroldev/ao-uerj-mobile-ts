@@ -1,5 +1,10 @@
 import { finalExamOutlook } from '@root/modules/academics/domain/rules/finalExam';
-import { outlookText, stepGrade } from '../finalExamText';
+import {
+  gradeLabel,
+  gradeSummary,
+  outlookText,
+  stepGrade,
+} from '../finalExamText';
 
 const text = (grades: Parameters<typeof finalExamOutlook>[0]) =>
   outlookText(finalExamOutlook(grades));
@@ -60,6 +65,31 @@ it('says whether the published average passes, like the computed one', () => {
 it('leaves empty rows and a final exam without both exams to the health label', () => {
   expect(text({})).toBeNull();
   expect(text({ p1: 7.5, pf: 6 })).toBeNull();
+});
+
+it('always has a summary: what is needed, or the health of the last grade', () => {
+  const summary = (grades: Parameters<typeof gradeSummary>[0]) =>
+    gradeSummary(grades, finalExamOutlook(grades));
+  const none = { p1: null, p2: null, pf: null, result: null };
+  expect(summary({ ...none, p1: 6 })).toEqual({
+    label: '8,0 na P2 dispensa a PF',
+    tone: 'info',
+  });
+  expect(summary(none)).toEqual({
+    label: 'Sem notas lançadas',
+    tone: 'neutral',
+  });
+  // a PF saiu sem uma das provas: não há conta a fazer
+  expect(summary({ ...none, p1: 7.5, pf: 4 })).toEqual({
+    label: 'Crítico na PF',
+    tone: 'bad',
+  });
+});
+
+it('names a grade read by itself, with its health', () => {
+  expect(gradeLabel('P1', 8.5)).toBe('P1: nota 8,5, Bom');
+  expect(gradeLabel('PF', 4)).toBe('PF: nota 4,0, Crítico');
+  expect(gradeLabel('P2', null)).toBe('P2 sem nota');
 });
 
 it('steps simulated grades by halves, snapping to round values', () => {

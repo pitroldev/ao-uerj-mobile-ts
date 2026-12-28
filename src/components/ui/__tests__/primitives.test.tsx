@@ -292,6 +292,17 @@ it('labels grade cells by health so status is never color only', async () => {
   expect(screen.getByLabelText('sem nota')).toBeOnTheScreen();
 });
 
+it('names a grade in the info tone without a health word', async () => {
+  await renderWithProviders(
+    <>
+      <GradeCell value={8} tone="info" />
+      <GradeCell value={6.5} tone="info" target />
+    </>,
+  );
+  expect(screen.getByLabelText('Nota 8,0')).toBeOnTheScreen();
+  expect(screen.getByLabelText('Nota necessária 6,5')).toBeOnTheScreen();
+});
+
 it('draws the grade still needed as a dashed cell, in both themes', async () => {
   for (const theme of ['light', 'dark'] as const) {
     const { unmount } = await renderWithProviders(

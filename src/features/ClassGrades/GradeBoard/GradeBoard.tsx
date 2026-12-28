@@ -10,8 +10,6 @@ import {
   Button,
   formatGrade,
   GradeCell,
-  HEALTH_LABEL,
-  healthTone,
   Section,
   StatusLabel,
   Table,
@@ -19,12 +17,11 @@ import {
   Text,
   type TableColumn,
 } from '@components/ui';
-import { ClassGrade, Grade } from '@root/modules/academics/domain/models';
+import type { ClassGrade } from '@root/modules/academics/domain/models';
 import {
   finalExamOutlook,
   type FinalExamOutlook,
 } from '@root/modules/academics/domain/rules/finalExam';
-import { numberToColor } from '@utils/numberToColor';
 import { subjectKey } from '@root/modules/academics/domain/rules/subjectId';
 import type {
   Evaluation,
@@ -37,7 +34,12 @@ import {
 
 import { FinalExamSheet } from '../FinalExamSheet';
 import { AnnotateCell, DateCell, DateSwatch } from './DateCell';
-import { formatTenth, outlookText } from '../finalExamText';
+import {
+  formatTenth,
+  gradeLabel,
+  gradeSummary,
+  isGrade,
+} from '../finalExamText';
 import {
   GradeSlot,
   GradeStrip,
@@ -109,26 +111,6 @@ function gradeColumnWidth(theme: DefaultTheme, fontScale: number): number {
  */
 function minNameWidth(theme: DefaultTheme, fontScale: number): number {
   return 7 * theme.typography.callout.fontSize * fontScale;
-}
-
-function isGrade(value: unknown): value is number {
-  return typeof value === 'number' && Number.isFinite(value);
-}
-
-/** "P1: nota 8,5, Bom", com a coluna, para a célula lida sozinha. */
-function gradeLabel(column: string, value: number | null): string {
-  if (value === null) return `${column} sem nota`;
-  const health = healthTone(numberToColor(value));
-  return `${column}: nota ${formatGrade(value)}, ${HEALTH_LABEL[health]}`;
-}
-
-/** Nota mais recente: média, PF, P2 ou P1 (nessa ordem). */
-function latestGrade(grades: Grade): { value: number; name: string } | null {
-  if (isGrade(grades.result)) return { value: grades.result, name: 'média' };
-  if (isGrade(grades.pf)) return { value: grades.pf, name: 'PF' };
-  if (isGrade(grades.p2)) return { value: grades.p2, name: 'P2' };
-  if (isGrade(grades.p1)) return { value: grades.p1, name: 'P1' };
-  return null;
 }
 
 /** Situações em que a folha de simulação tem uma média para mostrar. */
@@ -237,16 +219,7 @@ export const GradeBoard = React.memo(function GradeBoard({
           {rows.map((item, index) => {
             const { grades, id, name } = item;
             const outlook = outlooks[index];
-            const latest = latestGrade(grades);
-            const health = latest
-              ? healthTone(numberToColor(latest.value))
-              : 'neutral';
-            const said = outlookText(outlook);
-            const tone = said?.tone ?? health;
-            let summary = 'Sem notas lançadas';
-            if (said) summary = said.label;
-            else if (latest)
-              summary = `${HEALTH_LABEL[health]} na ${latest.name}`;
+            const { label: summary, tone } = gradeSummary(grades, outlook);
             const needed =
               outlook.kind === 'final-exam' ? outlook.needed : null;
             const values = GRADE_KEYS.map(([key, label]) => {

@@ -380,7 +380,7 @@ it('greets the student and answers the next class first', async () => {
   expect(screen.getAllByText('Terça, 13 de outubro')).toHaveLength(2);
   expect(screen.getByText('Hoje · em 22 min')).toBeOnTheScreen();
   const next = screen.getByRole('button', {
-    name: 'Otimização Combinatória, 12:20 às 14:10, Sala 6019 B. Ver disciplinas em curso',
+    name: 'Otimização Combinatória, 12:20 às 14:10, Sala 6019 B. Ver a disciplina',
   });
   expect(within(next).getByText('T1–T2 · Sala 6019 B')).toBeOnTheScreen();
   expect(
@@ -451,44 +451,27 @@ it('switches days and marks canceled classes with a label', async () => {
   expect(screen.getByText('Sem aulas neste dia.')).toBeOnTheScreen();
 });
 
-it('opens the classes sheet focused on the tapped class and navigates from it', async () => {
+it('opens the subject of the class tapped, on the card and in the week', async () => {
   const user = userEvent.setup();
   await renderHome();
-  const classes = () => sheet('Disciplinas em Curso');
-  expect(classes()).not.toBeOnTheScreen();
   await user.press(
     screen.getByRole('button', {
-      name: 'Otimização Combinatória, 12:20 às 14:10, T1–T2, Sala 6019 B, Tarde',
+      name: 'Otimização Combinatória, 12:20 às 14:10, Sala 6019 B. Ver a disciplina',
     }),
   );
-  const open = classes();
-  expect(open).toBeOnTheScreen();
-  expect(within(open!).getByText('3 ativas')).toBeOnTheScreen();
-  const rows = within(open!).getAllByHintText('Abre a Pesquisa de Disciplinas');
-  const titles = [
-    'Sistemas Distribuídos',
-    'Compiladores',
-    'Otimização Combinatória',
-    'Computação Gráfica',
-  ];
-  expect(rows).toHaveLength(titles.length);
-  rows.forEach((row, i) => {
-    expect(within(row).getByText(titles[i])).toBeOnTheScreen();
-    // só a aula tocada fica destacada, com o fundo de acento suave
-    expect(row).toHaveStyle({
-      backgroundColor: i === 2 ? LIGHT.colors.accentSoft : 'transparent',
-    });
-  });
-  expect(
-    within(rows[2]).getByText('Ter e Qui · T1–T2 · 12:20–14:10'),
-  ).toBeOnTheScreen();
-  expect(within(rows[2]).getByText(LOC_B)).toBeOnTheScreen();
-  await user.press(rows[2]);
-  await waitFor(() => expect(classes()).not.toBeOnTheScreen());
-  expect(mockNavigate).toHaveBeenCalledWith('Pesquisa de Disciplinas', {
+  expect(mockNavigate).toHaveBeenLastCalledWith('Disciplina', {
     subjectId: 'IME04-10933',
-    sourceRoute: 'Início',
   });
+  await user.press(screen.getByRole('tab', { name: 'Quinta, 15 de outubro' }));
+  await user.press(
+    screen.getByRole('button', {
+      name: 'Compiladores, 8:50 às 10:30, M3–M4, Sala 6113 D, Manhã',
+    }),
+  );
+  expect(mockNavigate).toHaveBeenLastCalledWith('Disciplina', {
+    subjectId: 'IME02-10871',
+  });
+  expect(mockNavigate).toHaveBeenCalledTimes(2);
 });
 
 describe('controle de faltas', () => {
@@ -507,8 +490,8 @@ describe('controle de faltas', () => {
     await user.press(pastClass());
     const open = sheet('Sistemas Distribuídos');
     expect(open).toBeOnTheScreen();
-    // a folha de faltas, não a de disciplinas em curso
-    expect(sheet('Disciplinas em Curso')).toBeNull();
+    // a folha de faltas, não a tela da disciplina
+    expect(mockNavigate).not.toHaveBeenCalled();
     expect(
       within(open!).getByRole('header', { name: 'Você foi a esta aula?' }),
     ).toBeOnTheScreen();
@@ -540,51 +523,6 @@ describe('controle de faltas', () => {
       'Sistemas Distribuídos, 14:20 às 16:00, T3–T4, Sala 6019 B, falta marcada',
     );
     expect(within(pastClass()).getByText('Falta')).toBeOnTheScreen();
-  });
-
-  it('keeps upcoming classes on the classes sheet', async () => {
-    const user = userEvent.setup();
-    await renderHome();
-    await user.press(
-      screen.getByRole('tab', { name: 'Quinta, 15 de outubro' }),
-    );
-    await user.press(
-      screen.getByRole('button', {
-        name: 'Compiladores, 8:50 às 10:30, M3–M4, Sala 6113 D, Manhã',
-      }),
-    );
-    expect(sheet('Disciplinas em Curso')).toBeOnTheScreen();
-  });
-
-  it('opens the absences of a subject from the classes sheet', async () => {
-    const user = userEvent.setup();
-    await renderHome();
-    await user.press(
-      screen.getByRole('button', {
-        name: 'Otimização Combinatória, 12:20 às 14:10, T1–T2, Sala 6019 B, Tarde',
-      }),
-    );
-    const classes = sheet('Disciplinas em Curso')!;
-    expect(
-      within(classes).getAllByText('Nenhuma falta marcada').length,
-    ).toBeGreaterThan(0);
-    await user.press(
-      within(classes).getByRole('button', {
-        name: 'Marcar faltas em Otimização Combinatória',
-      }),
-    );
-    await waitFor(() => expect(sheet('Disciplinas em Curso')).toBeNull());
-    const open = sheet('Otimização Combinatória')!;
-    expect(
-      within(open).getByRole('header', { name: 'Aulas recentes' }),
-    ).toBeOnTheScreen();
-    // a de hoje (12:20) ainda não terminou; a de quinta, 8/10, sim
-    expect(
-      within(open).getByRole('checkbox', { name: /Quinta, 8 de outubro/ }),
-    ).toBeOnTheScreen();
-    expect(
-      within(open).queryByText(/Terça, 13 de outubro/),
-    ).not.toBeOnTheScreen();
   });
 });
 
@@ -953,7 +891,12 @@ it('lists the subjects without a time in the grid instead of an empty week', asy
   expect(
     screen.getByRole('header', { name: 'Sem horário fixo' }),
   ).toBeOnTheScreen();
-  expect(screen.getByText('Estágio Supervisionado III')).toBeOnTheScreen();
+  await userEvent
+    .setup()
+    .press(screen.getByRole('button', { name: /^Estágio Supervisionado III/ }));
+  expect(mockNavigate).toHaveBeenCalledWith('Disciplina', {
+    subjectId: 'IME02-10999',
+  });
   // nem semana vazia, nem próxima aula, nem RID antigo, nem "não se iniciou"
   expect(
     screen.queryByRole('header', { name: 'Semana' }),
@@ -1160,7 +1103,7 @@ describe('provas e trabalhos', () => {
     await renderHome();
     expect(
       screen.getByRole('button', {
-        name: 'Otimização Combinatória, 12:20 às 14:10, Sala 6019 B, P1 nesta aula. Ver disciplinas em curso',
+        name: 'Otimização Combinatória, 12:20 às 14:10, Sala 6019 B, P1 nesta aula. Ver a disciplina',
       }),
     ).toBeOnTheScreen();
     expect(screen.getByText('P1 nesta aula')).toBeOnTheScreen();
@@ -1196,7 +1139,7 @@ describe('salas anotadas', () => {
   );
   const next = (place: string) =>
     screen.getByRole('button', {
-      name: `Otimização Combinatória, 12:20 às 14:10, ${place}. Ver disciplinas em curso`,
+      name: `Otimização Combinatória, 12:20 às 14:10, ${place}. Ver a disciplina`,
     });
   /** O servidor da turma, com as respostas de terça (12:20). */
   const classServer = (...options: ReturnType<typeof option>[]) => ({
@@ -1242,26 +1185,6 @@ describe('salas anotadas', () => {
       screen.getByRole('button', {
         name: 'Otimização Combinatória, 12:20 às 14:10, T1–T2, Sala 5098 F, Tarde',
       }),
-    ).toBeOnTheScreen();
-  });
-
-  it('notes the room of any subject from the classes sheet', async () => {
-    const user = userEvent.setup();
-    await renderHome();
-    await user.press(next('Sala não informada'));
-    const classes = sheet('Disciplinas em Curso')!;
-    // só a disciplina sem sala no Aluno Online tem o botão
-    expect(
-      within(classes).getAllByRole('button', { name: /^Anotar sala/ }),
-    ).toHaveLength(1);
-    await user.press(
-      within(classes).getByRole('button', {
-        name: 'Anotar sala de Otimização Combinatória',
-      }),
-    );
-    await waitFor(() => expect(sheet('Disciplinas em Curso')).toBeNull());
-    expect(
-      within(sheet('Anotar salas')!).getByLabelText('Sala de terça, 12:20'),
     ).toBeOnTheScreen();
   });
 

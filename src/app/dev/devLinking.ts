@@ -6,14 +6,16 @@ import type { RootDrawerParamList } from '@root/routes';
 /**
  * Deep links de DEBUG (scheme registrado só em android/app/src/debug).
  *
- *   aouerj-dev://inicio | progresso | plano | gerador | mural | realizadas |
- *                curriculo | universais | pesquisa[/<código>] | documentos |
- *                notificacoes | companhia[/<chamada>] | campus | sobre
+ *   aouerj-dev://inicio | disciplina/<código> | progresso | plano | gerador |
+ *                mural | realizadas | curriculo | universais |
+ *                pesquisa[/<código>] | documentos | notificacoes |
+ *                companhia[/<chamada>] | campus | sobre
  */
 export const DEV_LINK_PREFIX = 'aouerj-dev://';
 
 const DEV_ROUTE_PATHS = {
   Início: 'inicio',
+  Disciplina: 'disciplina/:subjectId',
   Mapa: 'mapa/:location?',
   'Meu Progresso': 'progresso',
   'Plano até a formatura': 'plano',
@@ -44,6 +46,10 @@ function subjectParam(value: string) {
 export const devLinkingConfig: LinkingOptions<RootDrawerParamList>['config'] = {
   screens: {
     ...DEV_ROUTE_PATHS,
+    Disciplina: {
+      path: DEV_ROUTE_PATHS.Disciplina,
+      parse: { subjectId: subjectParam },
+    },
     'Pesquisa de Disciplinas': {
       path: DEV_ROUTE_PATHS['Pesquisa de Disciplinas'],
       parse: { subjectId: subjectParam },

@@ -9,13 +9,22 @@ import { bundledCampusMap } from '@root/adapters/outbound/campus-map';
 import { CampusMapPage } from '../CampusMapPage';
 import { measureMap } from './onScreen';
 
-type Params = { location?: string; subjectId?: string; place?: string };
+type Params = {
+  location?: string;
+  subjectId?: string;
+  place?: string;
+  sourceRoute?: string;
+};
 const mockService = new CampusMap(bundledCampusMap);
 const mockRead = jest.fn();
 let mockAccount: { scope: string } | null;
 let mockParams: Params | undefined;
 /** O que a página faz a cada volta à tela. */
 let mockFocus: () => void;
+const mockNavigate = jest.fn();
+/** A seta do cabeçalho e o voltar do Android. */
+let mockArrow: { onBack?: () => void; label: string };
+let mockBack: { onBack: () => void; active: boolean };
 
 jest.mock('@root/app/providers/AppServicesProvider', () => ({
   useAppServices: () => ({
@@ -28,13 +37,22 @@ jest.mock('@react-navigation/native', () => ({
   useFocusEffect: (effect: () => void) => {
     mockFocus = effect;
   },
-  useNavigation: () => ({ navigate: jest.fn() }),
+  useNavigation: () => ({ navigate: mockNavigate }),
   useRoute: () => ({ params: mockParams }),
 }));
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
 }));
-jest.mock('@root/hooks/useBackHandler', () => ({ useBackHandler: jest.fn() }));
+jest.mock('@root/hooks/useBackHandler', () => ({
+  useBackHandler: (onBack: () => void, active: boolean) => {
+    mockBack = { onBack, active };
+  },
+}));
+jest.mock('@templates/Header/headerStore', () => ({
+  useHeaderBack: (onBack: (() => void) | undefined, label: string) => {
+    mockArrow = { onBack, label };
+  },
+}));
 // os avisos do Agora no campus têm testes próprios
 jest.mock('@features/CampusNow/CampusContext', () => ({
   CampusContext: ({ children }: { children: React.ReactNode }) => children,
@@ -46,6 +64,7 @@ const FFP = 'FFP04-09760';
 beforeEach(() => {
   mockAccount = { scope: 's' };
   mockRead.mockReset();
+  mockNavigate.mockReset();
 });
 
 /** A tela de quem já tem o campus salvo. */
@@ -127,6 +146,33 @@ describe('a class or a place asked for', () => {
     expect(title('Sala 9023 D')).toBeVisible();
     expect(screen.getByText('9º andar · Bloco D')).toBeVisible();
     expect(screen.getByRole('button', { name: '9º andar' })).toBeSelected();
+  });
+});
+
+describe('the way back', () => {
+  it.each([
+    ['maracana', { location: '6019 B' }],
+    ['sao-goncalo', { location: 'Sala 178', subjectId: FFP }],
+  ])('goes back to the subject that opened it: %s', async (campus, params) => {
+    await open(campus, { ...params, sourceRoute: 'Disciplina' });
+    expect(mockArrow.label).toBe('Voltar para a disciplina');
+    expect(mockBack.active).toBe(true);
+    for (const back of [mockArrow.onBack!, mockBack.onBack]) {
+      mockNavigate.mockClear();
+      await act(async () => back());
+      expect(mockNavigate).toHaveBeenCalledWith('Disciplina', undefined, {
+        merge: true,
+      });
+    }
+  });
+
+  it('keeps the menu, and clears the choice first, when opened by itself', async () => {
+    await open('maracana', { location: '6019 B' });
+    expect(mockArrow.onBack).toBeUndefined();
+    await act(async () => mockBack.onBack());
+    expect(mockNavigate).not.toHaveBeenCalled();
+    expect(screen.queryByRole('header', { name: 'Sala 6019 B' })).toBeNull();
+    expect(mockBack.active).toBe(false);
   });
 });
 

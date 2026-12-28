@@ -1,5 +1,9 @@
 import React from 'react';
-import type { StyleProp, ViewStyle } from 'react-native';
+import {
+  useWindowDimensions,
+  type StyleProp,
+  type ViewStyle,
+} from 'react-native';
 import styled, { useTheme } from 'styled-components/native';
 
 import { formatGrade } from '@utils/formatGrade';
@@ -31,9 +35,10 @@ const Inline = styled.View<{ $wrap: boolean }>`
   gap: 6px;
 `;
 
-/** Centraliza o marcador na primeira linha do `caption` (16 de altura). */
-const FirstLine = styled.View`
-  height: 16px;
+/** Centraliza o marcador na primeira linha do `caption`, que cresce com a letra. */
+const FirstLine = styled.View<{ $fontScale: number }>`
+  height: ${({ theme, $fontScale }) =>
+    theme.typography.caption.lineHeight * $fontScale}px;
   justify-content: center;
 `;
 
@@ -65,6 +70,7 @@ export function StatusLabel({
   style,
 }: StatusLabelProps) {
   const theme = useTheme();
+  const { fontScale } = useWindowDimensions();
   const ink = toneColors(theme, tone).ink;
   const marker = icon ? (
     <StatusIcon>
@@ -76,7 +82,11 @@ export function StatusLabel({
   const wrap = lines > 1;
   return (
     <Inline $wrap={wrap} style={style}>
-      {wrap ? <FirstLine>{marker}</FirstLine> : marker}
+      {wrap ? (
+        <FirstLine $fontScale={fontScale || 1}>{marker}</FirstLine>
+      ) : (
+        marker
+      )}
       <Label
         $wrap={wrap}
         variant="caption"
@@ -213,8 +223,11 @@ export { formatGrade };
 export type GradeCellProps = {
   /** Nota de 0 a 10; `null`/`undefined` mostra "–". */
   value: number | null | undefined;
-  /** Tom explícito. Padrão: saúde da nota (≥7 bom, ≥5 atenção, abaixo crítico). */
-  tone?: 'good' | 'warn' | 'bad' | 'neutral';
+  /**
+   * Tom explícito. Padrão: saúde da nota (≥7 bom, ≥5 atenção, abaixo
+   * crítico). `info` é o da nota que falta e só ajuda.
+   */
+  tone?: 'good' | 'warn' | 'bad' | 'neutral' | 'info';
   /** `lg` para destaque (48×32, 15px). */
   size?: 'md' | 'lg';
   /**
@@ -273,9 +286,9 @@ export function GradeCell({
   const dashed = target && t !== null;
   let label = 'sem nota';
   if (health) {
-    label = dashed
-      ? `Nota necessária ${text}`
-      : `Nota ${text}, ${HEALTH_LABEL[health]}`;
+    if (dashed) label = `Nota necessária ${text}`;
+    else if (health === 'info') label = `Nota ${text}`;
+    else label = `Nota ${text}, ${HEALTH_LABEL[health]}`;
   }
   return (
     <GradeBox

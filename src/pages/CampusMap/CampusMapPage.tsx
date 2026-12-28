@@ -1,7 +1,9 @@
 import React, { useCallback, useState } from 'react';
 import {
   useFocusEffect,
+  useNavigation,
   useRoute,
+  type NavigationProp,
   type RouteProp,
 } from '@react-navigation/native';
 import {
@@ -10,6 +12,7 @@ import {
   OptionList,
   type SelectOption,
 } from '@components/ui';
+import { useHeaderBack } from '@templates/Header/headerStore';
 import { ScreenPanel } from '@templates/ScreenPanel';
 import { useIdentity } from '@root/app/providers/AppServicesProvider';
 import { campusOf } from '@root/modules/campus/domain/campus';
@@ -32,9 +35,11 @@ const OPTIONS: SelectOption<MappedCampus>[] = MAPPED_CAMPUSES.map(id => ({
 
 /**
  * O Mapa abre no campus da aula ou do lugar pedido; sem pedido, no do aluno,
- * se o app tem o mapa de lá. O chip com o nome do campus leva ao outro.
+ * se o app tem o mapa de lá. O chip com o nome do campus leva ao outro. Quem
+ * veio da tela da disciplina volta para ela.
  */
 export function CampusMapPage() {
+  const navigation = useNavigation<NavigationProp<RootDrawerParamList>>();
   const { params } = useRoute<RouteProp<RootDrawerParamList, 'Mapa'>>();
   const { account } = useIdentity();
   const { loading, campus: own } = useCampus();
@@ -58,6 +63,13 @@ export function CampusMapPage() {
   const campus = switched ?? asked ?? (hasMap(own) ? own : 'maracana');
   // o campus salvo chega logo: sem esperar, o mapa do Maracanã piscaria antes
   const waiting = !switched && !asked && Boolean(account) && loading;
+
+  const sourceRoute = params?.sourceRoute;
+  const goBack = sourceRoute
+    ? // `merge` mantém a disciplina da tela de onde ele veio
+      () => navigation.navigate(sourceRoute, undefined, { merge: true })
+    : undefined;
+  useHeaderBack(goBack, 'Voltar para a disciplina');
 
   const chip = (
     <FilterChip
@@ -83,6 +95,7 @@ export function CampusMapPage() {
             initialLocation={request?.location}
             initialPlace={request?.place}
             campusChip={chip}
+            onBack={goBack}
           />
         </CampusContext>
       ) : (
@@ -92,6 +105,7 @@ export function CampusMapPage() {
           location={request?.location}
           subjectId={request?.subjectId}
           campusChip={chip}
+          onBack={goBack}
         />
       )}
       <BottomSheet

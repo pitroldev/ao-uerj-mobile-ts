@@ -247,8 +247,11 @@ describe('subject details', () => {
       subjectId: undefined,
       sourceRoute: undefined,
     });
+    // `merge`: a tela da disciplina em curso volta na mesma disciplina
     expect(mockNavigation.navigate).toHaveBeenCalledWith(
       'Disciplinas do Currículo',
+      undefined,
+      { merge: true },
     );
   });
 

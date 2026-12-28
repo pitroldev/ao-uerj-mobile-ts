@@ -55,6 +55,13 @@ it('passes an optional, normalized subject code to the subject search', () => {
   expect(search.parse.subjectId('abc')).toBe('abc');
 });
 
+it('opens a subject of the period by its code', () => {
+  const subject = screens.Disciplina;
+  if (typeof subject === 'string') throw new Error('missing parser');
+  expect(subject.path).toBe('disciplina/:subjectId');
+  expect(subject.parse.subjectId('IME02-10871')).toBe('10871');
+});
+
 it('forwards route links to React Navigation and releases its listener', () => {
   const { linking, open } = setup();
   const listener = jest.fn();

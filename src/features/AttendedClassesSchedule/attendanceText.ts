@@ -29,12 +29,14 @@ export function usedText(summary: AttendanceSummary): string {
 /**
  * O que ainda cabe: "Ainda pode faltar 7 tempos (3 aulas)". `slotsPerClass`
  * é a maior aula da disciplina, para contar aulas inteiras por baixo;
- * `loading`, se a carga horária ainda está sendo buscada.
+ * `loading`, se a carga horária ainda está sendo buscada. `unit` falso tira o
+ * "tempos" de uma frase que já o disse.
  */
 export function remainingText(
   summary: AttendanceSummary,
   slotsPerClass: number,
   loading = false,
+  unit = true,
 ): string {
   const { remaining, used } = summary;
   if (used === 0) return 'Nenhuma falta marcada';
@@ -48,7 +50,24 @@ export function remainingText(
   }
   if (remaining === 0) return 'No limite: a próxima falta reprova';
   const classes = slotsPerClass > 0 ? Math.floor(remaining / slotsPerClass) : 0;
-  return `Ainda pode faltar ${count(remaining, 'tempo', 'tempos')}${
+  const slots = unit ? count(remaining, 'tempo', 'tempos') : remaining;
+  return `Ainda pode faltar ${slots}${
     classes ? ` (${count(classes, 'aula', 'aulas')})` : ''
   }`;
+}
+
+/**
+ * As faltas numa linha, embaixo do desenho delas: "0 de 15 tempos" e, com
+ * alguma, também o que ainda cabe ("2 de 15 tempos. Ainda pode faltar 13 (6
+ * aulas)").
+ */
+export function absencesText(
+  summary: AttendanceSummary,
+  slotsPerClass: number,
+  loading = false,
+): string {
+  const { used, limit } = summary;
+  const left = remainingText(summary, slotsPerClass, loading, false);
+  if (used === 0) return limit === null ? left : usedText(summary);
+  return `${usedText(summary)}. ${left}`;
 }

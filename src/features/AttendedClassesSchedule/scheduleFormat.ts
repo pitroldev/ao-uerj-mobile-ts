@@ -1,6 +1,6 @@
 /**
- * Formatação da grade em curso para a apresentação do Início (próxima aula,
- * semana e "Disciplinas em Curso"). Só apresentação: não altera os dados.
+ * Formatação da grade em curso para a apresentação do Início (próxima aula e
+ * semana) e da tela da disciplina. Só apresentação: não altera os dados.
  */
 import { TIME_VALUES } from '@utils/constants/time';
 import type { AttendedClassesSchedule } from '@root/modules/academics/domain/models';

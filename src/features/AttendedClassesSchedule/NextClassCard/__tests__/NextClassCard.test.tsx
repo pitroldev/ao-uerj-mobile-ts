@@ -79,10 +79,9 @@ const OTIM = meeting(
 );
 const schedule = [COMP, OTIM];
 
-const COMP_LABEL =
-  'Compiladores, 8:50 às 10:30, Sala 6113 D. Ver disciplinas em curso';
+const COMP_LABEL = 'Compiladores, 8:50 às 10:30, Sala 6113 D. Ver a disciplina';
 const AFTER_LABEL =
-  'Depois: Otimização Combinatória, 12:20 às 14:10, em 2h25, Sala 6019 B. Ver disciplinas em curso';
+  'Depois: Otimização Combinatória, 12:20 às 14:10, em 2h25, Sala 6019 B. Ver a disciplina';
 
 /** Terça, 13/10/2026. */
 const at = (h: number, m: number, day = 13) => new Date(2026, 9, day, h, m);
@@ -211,7 +210,7 @@ describe('the room of the class', () => {
     await showRooms(memory(), at(13, 0, 15));
     expect(
       button(
-        'Eletrônica I, 14:20 às 17:50, Sala não informada. Ver disciplinas em curso',
+        'Eletrônica I, 14:20 às 17:50, Sala não informada. Ver a disciplina',
       ),
     ).toBeOnTheScreen();
     expect(screen.queryByRole('button', { name: 'Ver no mapa' })).toBeNull();
@@ -226,13 +225,13 @@ describe('the room of the class', () => {
     const { unmount } = await showRooms(mine, at(14, 0, 15));
     expect(
       button(
-        'Eletrônica I, 14:20 às 17:50, Sala 5098 F, você anotou. Ver disciplinas em curso',
+        'Eletrônica I, 14:20 às 17:50, Sala 5098 F, você anotou. Ver a disciplina',
       ),
     ).toBeOnTheScreen();
     // o prédio é o mesmo: só o que muda aparece de novo
     expect(
       button(
-        'Depois, às 16:10, em 2h10: LEE 09, 5º andar · Bloco F. Ver disciplinas em curso',
+        'Depois, às 16:10, em 2h10: LEE 09, 5º andar · Bloco F. Ver a disciplina',
       ),
     ).toHaveTextContent(/16:10.*em 2h10.*Depois: LEE 09.*T5–T6 · 5º andar/);
     await fireEvent.press(button('Ver no mapa'));
@@ -247,7 +246,7 @@ describe('the room of the class', () => {
     await showRooms(mine, at(16, 30, 15));
     expect(
       button(
-        'Eletrônica I, 14:20 às 17:50, LEE 09, você anotou. Ver disciplinas em curso',
+        'Eletrônica I, 14:20 às 17:50, LEE 09, você anotou. Ver a disciplina',
       ),
     ).toBeOnTheScreen();
     expect(screen.queryByText(/Depois/)).toBeNull();
@@ -308,7 +307,7 @@ describe('the room of the class', () => {
     );
     expect(
       button(
-        'Eletrônica I, 14:20 às 17:50, Sala 5098 F ou LEE 09, você anotou. Ver disciplinas em curso',
+        'Eletrônica I, 14:20 às 17:50, Sala 5098 F ou LEE 09, você anotou. Ver a disciplina',
       ),
     ).toBeOnTheScreen();
     expect(screen.queryByText(/Depois/)).toBeNull();
@@ -323,9 +322,7 @@ describe('the room of the class', () => {
       },
     });
     expect(
-      button(
-        'Eletrônica I, 14:20 às 17:50, Sala 6029 F. Ver disciplinas em curso',
-      ),
+      button('Eletrônica I, 14:20 às 17:50, Sala 6029 F. Ver a disciplina'),
     ).toBeOnTheScreen();
     expect(
       screen.getByText(

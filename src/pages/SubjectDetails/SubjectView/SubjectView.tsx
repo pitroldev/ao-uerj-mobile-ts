@@ -108,7 +108,9 @@ export const SubjectView = ({
 
   const handleBack = useCallback(() => {
     navigation.setParams({ subjectId: undefined, sourceRoute: undefined });
-    if (sourceRoute) navigation.navigate(sourceRoute as never);
+    // `merge` mantém a disciplina da tela de onde ele veio
+    if (sourceRoute)
+      navigation.navigate(sourceRoute, undefined, { merge: true });
   }, [sourceRoute, navigation]);
   useBackHandler(handleBack);
   useHeaderBack(handleBack);

@@ -555,6 +555,23 @@ it('keeps Disciplinas lit on any of its tabs, and goes back to the last tab', as
   }
 });
 
+it('keeps Início lit on the screen of a subject, and goes back to it', async () => {
+  const navigation = { navigate: jest.fn(), closeDrawer: jest.fn() };
+  const routeNames = ['Início', 'Disciplina', 'Sobre'];
+  await renderWithProviders(
+    <DrawerNavigator
+      {...({ state: { routeNames, index: 1 }, navigation } as any)}
+    />,
+    { queryClient: createTestQueryClient() },
+  );
+  // a tela da disciplina não é um item do menu
+  expect(screen.queryByRole('menuitem', { name: 'Disciplina' })).toBeNull();
+  const home = screen.getByRole('menuitem', { name: 'Início' });
+  expect(home).toBeSelected();
+  await userEvent.setup().press(home);
+  expect(navigation.navigate).toHaveBeenCalledWith('Início');
+});
+
 it('registers the header back action only while the screen wants it', async () => {
   const onBack = jest.fn();
   const { rerender, unmount } = await renderHook(

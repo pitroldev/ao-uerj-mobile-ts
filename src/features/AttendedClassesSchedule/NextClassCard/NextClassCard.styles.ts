@@ -1,4 +1,4 @@
-import styled from 'styled-components/native';
+import styled, { css } from 'styled-components/native';
 
 import { ProgressBar, Tag, Text } from '@components/ui';
 
@@ -6,7 +6,7 @@ import { ProgressBar, Tag, Text } from '@components/ui';
  * ".next": padding 14 8 14 16, horário à esquerda e fio vertical. A aula de
  * depois usa as mesmas colunas, mais baixa e com um fio em cima.
  */
-export const Row = styled.Pressable<{ $after: boolean }>`
+const row = css<{ $after: boolean }>`
   flex-direction: row;
   align-items: stretch;
   padding: ${({ $after }) =>
@@ -14,6 +14,15 @@ export const Row = styled.Pressable<{ $after: boolean }>`
   border-top-width: ${({ theme, $after }) =>
     $after ? theme.borders.hairline : 0}px;
   border-top-color: ${({ theme }) => theme.colors.rule};
+`;
+
+export const Row = styled.Pressable<{ $after: boolean }>`
+  ${row}
+`;
+
+/** A mesma linha sem toque, na tela da própria disciplina. */
+export const StaticRow = styled.View<{ $after: boolean }>`
+  ${row}
 `;
 
 /**

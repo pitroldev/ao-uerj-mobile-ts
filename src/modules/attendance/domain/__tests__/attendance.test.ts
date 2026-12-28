@@ -7,6 +7,7 @@ import {
   pastMeetings,
   setAbsence,
   slotCount,
+  startedToday,
   toIsoDate,
   type ClassMeeting,
 } from '../attendance';
@@ -114,6 +115,37 @@ describe('subject key', () => {
     expect(subjectKey('IME02-00778')).toBe('778');
     expect(subjectKey(778)).toBe('778');
     expect(subjectKey(' sem código ')).toBe('sem código');
+  });
+});
+
+describe('classes of today', () => {
+  // terça, 13/10/2026
+  const at = (hours: number, minutes = 0) =>
+    new Date(2026, 9, 13, hours, minutes);
+  const weekly = (weekday: number, start: number, end: number) => ({
+    subjectId: '778',
+    weekday,
+    start,
+    end,
+  });
+  const classes = [
+    weekly(2, 860, 960),
+    weekly(2, 1080, 1190),
+    weekly(4, 860, 960),
+  ];
+
+  it('counts a class from its first minute, before it ends', () => {
+    expect(startedToday(classes, at(14, 19))).toEqual([]);
+    expect(startedToday(classes, at(14, 20))).toEqual([
+      meeting({ date: '2026-10-13' }),
+    ]);
+  });
+
+  it('keeps the ones that ended, and leaves other days out', () => {
+    expect(startedToday(classes, at(23)).map(({ start }) => start)).toEqual([
+      860, 1080,
+    ]);
+    expect(startedToday(classes, new Date(2026, 9, 14, 23))).toEqual([]);
   });
 });
 

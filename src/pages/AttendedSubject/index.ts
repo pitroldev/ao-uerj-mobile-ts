@@ -1,0 +1,1 @@
+export { AttendedSubjectPage } from './AttendedSubject';

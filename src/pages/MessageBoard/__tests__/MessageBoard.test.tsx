@@ -4,11 +4,24 @@ import { act, render, screen } from '@testing-library/react-native';
 import { headerStore } from '@templates/Header/headerStore';
 import { MessageBoard } from '../MessageBoard';
 
+const mockNavigation = { navigate: jest.fn(), setParams: jest.fn() };
+let mockParams: { subjectId?: string; sourceRoute?: string } | undefined;
+
+jest.mock('@root/modules/academics/presentation/queries', () => ({
+  useSchedule: () => ({
+    data: [
+      { class: { id: 'IME02-10892', name: 'Sistemas', class: '2' } },
+      { class: { id: 'IME02-10871', name: 'Compiladores', class: '1' } },
+    ],
+  }),
+}));
 jest.mock('@react-navigation/native', () => {
   const ReactModule = require('react');
   const FocusContext = ReactModule.createContext(false);
   return {
     FocusContext,
+    useNavigation: () => mockNavigation,
+    useRoute: () => ({ params: mockParams }),
     useFocusEffect: (effect: () => void | (() => void)) => {
       const focused = ReactModule.useContext(FocusContext);
       ReactModule.useEffect(
@@ -46,6 +59,7 @@ describe('message board hardware back', () => {
   );
   beforeEach(async () => {
     handlers.clear();
+    mockParams = undefined;
     subscription = jest
       .spyOn(BackHandler, 'addEventListener')
       .mockImplementation((_event, handler) => {
@@ -114,6 +128,40 @@ describe('message board hardware back', () => {
     const onBack = headerStore.getSnapshot().onBack;
     expect(onBack).toEqual(expect.any(Function));
     await act(() => onBack?.());
+    expect(mounted('SubjectList')).toHaveLength(1);
+    expect(headerStore.getSnapshot().onBack).toBeNull();
+  });
+
+  it('opens straight in the thread of a subject and goes back to it', async () => {
+    mockParams = { subjectId: '10871', sourceRoute: 'Disciplina' };
+    await screen.rerender(board(true));
+    expect(mounted('SubjectChat')[0].props).toMatchObject({
+      id: 'IME02-10871',
+      class: '1',
+    });
+    expect(headerStore.getSnapshot().backLabel).toBe(
+      'Voltar para a disciplina',
+    );
+    let consumed: boolean | undefined;
+    await act(() => {
+      consumed = pressBack();
+    });
+    expect(consumed).toBe(true);
+    expect(mockNavigation.setParams).toHaveBeenCalledWith({
+      subjectId: undefined,
+      sourceRoute: undefined,
+    });
+    // `merge`: a tela da disciplina continua na mesma disciplina
+    expect(mockNavigation.navigate).toHaveBeenCalledWith(
+      'Disciplina',
+      undefined,
+      { merge: true },
+    );
+  });
+
+  it('shows the list when the subject is not one of the student classes', async () => {
+    mockParams = { subjectId: '99999' };
+    await screen.rerender(board(true));
     expect(mounted('SubjectList')).toHaveLength(1);
     expect(headerStore.getSnapshot().onBack).toBeNull();
   });

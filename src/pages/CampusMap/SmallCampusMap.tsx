@@ -123,6 +123,8 @@ type Props = {
   subjectId?: string;
   /** Troca o campus do mapa. */
   campusChip: React.ReactNode;
+  /** O voltar do Android leva à tela de onde o mapa foi aberto. */
+  onBack?: () => void;
 };
 
 type View = {
@@ -141,6 +143,7 @@ export function SmallCampusMap({
   location,
   subjectId,
   campusChip,
+  onBack,
 }: Props) {
   const { campusMap } = useAppServices();
   const atlas = campusMap.small(campus);
@@ -192,9 +195,10 @@ export function SmallCampusMap({
   useBackHandler(
     () => {
       if (search.searching) search.close();
+      else if (onBack) onBack();
       else choose();
     },
-    search.searching || Boolean(choice),
+    search.searching || Boolean(choice) || Boolean(onBack),
   );
 
   const selected = choice?.place.id;

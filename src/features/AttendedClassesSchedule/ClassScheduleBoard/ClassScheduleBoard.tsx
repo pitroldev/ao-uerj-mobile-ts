@@ -82,7 +82,7 @@ type Props = {
   data: AttendedClassesSchedule[];
   /** Hora atual (linha de agora, "Hoje", aulas encerradas). */
   now: Date;
-  /** Toque numa aula: abre "Disciplinas em Curso". */
+  /** Toque numa aula: abre a tela da disciplina. */
   onSubjectPress: (item: AttendedClassesSchedule) => void;
   /** Aulas com falta marcada (`absenceKey`): o rótulo vira "Falta". */
   absences?: ReadonlySet<string>;

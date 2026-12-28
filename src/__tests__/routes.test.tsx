@@ -88,6 +88,9 @@ function MockPage({ route }: { route: { name: string } }) {
 
 jest.mock('@root/pages/Login', () => ({ LoginPage: MockPage }));
 jest.mock('@root/pages/Home', () => ({ HomePage: MockPage }));
+jest.mock('@root/pages/AttendedSubject', () => ({
+  AttendedSubjectPage: MockPage,
+}));
 jest.mock('@root/pages/MyProgress', () => ({ MyProgressPage: MockPage }));
 jest.mock('@root/pages/Documents', () => ({ DocumentsPage: MockPage }));
 jest.mock('@root/pages/ScheduleSimulator', () => ({
@@ -274,6 +277,24 @@ describe('MainRoutes authorization', () => {
     expect(navigation.getCurrentRoute()?.key).not.toBe(guestMapKey);
     expect(navigation.getCurrentRoute()?.params).toBeUndefined();
     expect(screen.getByText('Visitas: 0')).toBeOnTheScreen();
+  });
+
+  it('goes back to the subject that opened the map, and from there to Início', async () => {
+    const { navigation } = await setup(signedIn);
+    await act(() =>
+      navigation.navigate('Disciplina', { subjectId: 'IME02-10871' }),
+    );
+    await act(() => navigation.navigate('Mapa', { sourceRoute: 'Disciplina' }));
+    expect(screen.getByText('Tela: Mapa')).toBeOnTheScreen();
+    await act(() =>
+      navigation.navigate('Disciplina', undefined, { merge: true }),
+    );
+    expect(navigation.getCurrentRoute()).toMatchObject({
+      name: 'Disciplina',
+      params: { subjectId: 'IME02-10871' },
+    });
+    await act(() => navigation.goBack());
+    expect(navigation.getCurrentRoute()?.name).toBe('Início');
   });
 
   it('exposes only Loading while the saved account is not read yet', async () => {

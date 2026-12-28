@@ -1,9 +1,11 @@
-import type { UiTone } from '@components/ui/tones';
+import { HEALTH_LABEL, healthTone, type UiTone } from '@components/ui/tones';
+import type { Grade } from '@root/modules/academics/domain/models';
 import {
   isPassingGrade,
   type FinalExamOutlook,
 } from '@root/modules/academics/domain/rules/finalExam';
 import { formatGrade } from '@utils/formatGrade';
+import { numberToColor } from '@utils/numberToColor';
 
 /** "4,2" (uma casa, para cima já vem da regra). */
 export function formatTenth(value: number): string {
@@ -66,4 +68,40 @@ export function outlookText(outlook: FinalExamOutlook): OutlookText | null {
     default:
       return null;
   }
+}
+
+export function isGrade(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value);
+}
+
+/** Nota mais recente: média, PF, P2 ou P1 (nessa ordem). */
+function latestGrade(grades: Grade): { value: number; name: string } | null {
+  if (isGrade(grades.result)) return { value: grades.result, name: 'média' };
+  if (isGrade(grades.pf)) return { value: grades.pf, name: 'PF' };
+  if (isGrade(grades.p2)) return { value: grades.p2, name: 'P2' };
+  if (isGrade(grades.p1)) return { value: grades.p1, name: 'P1' };
+  return null;
+}
+
+/**
+ * A situação da disciplina em poucas palavras: o que falta para passar por
+ * nota ou, sem o que dizer, a saúde da última nota ("Bom na P1").
+ */
+export function gradeSummary(
+  grades: Grade,
+  outlook: FinalExamOutlook,
+): { label: string; tone: OutlookText['tone'] | 'neutral' } {
+  const said = outlookText(outlook);
+  if (said) return said;
+  const latest = latestGrade(grades);
+  if (!latest) return { label: 'Sem notas lançadas', tone: 'neutral' };
+  const tone = healthTone(numberToColor(latest.value));
+  return { label: `${HEALTH_LABEL[tone]} na ${latest.name}`, tone };
+}
+
+/** "P1: nota 8,5, Bom", com a coluna, para a célula lida sozinha. */
+export function gradeLabel(column: string, value: number | null): string {
+  if (value === null) return `${column} sem nota`;
+  const health = healthTone(numberToColor(value));
+  return `${column}: nota ${formatGrade(value)}, ${HEALTH_LABEL[health]}`;
 }

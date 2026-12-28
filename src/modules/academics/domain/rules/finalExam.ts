@@ -15,7 +15,7 @@ import { normalizeSubjectId } from './subjectId';
  * entre a semestral e a PF e aprova com 5,0 (caput). O regime seriado
  * (Deliberação nº 44/1979) tem outra conta e fica de fora.
  */
-const CREDIT_SYSTEM = {
+export const CREDIT_SYSTEM = {
   passingGrade: 5,
   finalExamMinimum: 4,
   exemption: 7,
