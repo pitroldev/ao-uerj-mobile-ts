@@ -35,7 +35,8 @@ tags:
     file: subflows/ir-pelo-menu.yaml
     env:
       TELA: Pesquisa de Disciplinas
-      MARCA: Buscar disciplina
+      # a dica do campo vazio ou o nome dele para o leitor de tela
+      MARCA: Nome ou código( da disciplina)?
 - runFlow:
     file: subflows/ir-pelo-menu.yaml
     env:

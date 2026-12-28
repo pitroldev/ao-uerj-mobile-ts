@@ -1,16 +1,14 @@
 import { TIME_DICTIONARY } from '@utils/constants/time';
-import { getVacancieHealth } from '@utils/health/vacancies';
-import { HEALTH_LABEL, healthTone } from '@components/ui/tones';
 import type {
   Horario,
+  SubjectClassesSchedule,
   SubjectsTaken,
 } from '@root/modules/academics/domain/models';
 import type { WeekDay } from '@root/types/dateStuff';
 
 /**
  * Formatação da tela de detalhe da disciplina (só apresentação): horários
- * agrupados, vagas com saúde e rótulo, requisitos já cumpridos e o link da
- * ementa.
+ * agrupados, quantas vagas sobram, requisitos já cumpridos e o link da ementa.
  */
 
 export function plural(n: number, one: string, many: string): string {
@@ -33,21 +31,17 @@ const WEEK_ORDER: WeekDay[] = [
   'Domingo',
 ];
 
-export type ScheduleGroup = {
-  days: WeekDay[];
-  /** "M3–M4" (ou "M3" quando é um tempo só). */
-  slots: string;
-  /** "8:50–10:30" (vazio se o tempo não for conhecido). */
-  times: string;
-  /** "Segunda e Quarta · M3–M4 · 8:50–10:30". */
+type ScheduleGroup = {
+  /** "Segunda e Quarta · 8:50–10:30". */
   text: string;
-  /** "Segunda e Quarta, M3 a M4, 8:50 às 10:30". */
+  /** "Segunda e Quarta, 8:50 às 10:30". */
   accessibilityLabel: string;
 };
 
 /**
  * Agrupa os horários da turma por intervalo de tempos, juntando os dias que
- * repetem o mesmo intervalo: "Segunda e Quarta · M3–M4 · 8:50–10:30".
+ * repetem o mesmo intervalo: "Segunda e Quarta · 8:50–10:30". O tempo que o
+ * app não conhece aparece como veio ("X9").
  */
 export function groupSchedule(schedule: Horario[] = []): ScheduleGroup[] {
   const groups: { key: string; days: WeekDay[]; start: string; end: string }[] =
@@ -72,95 +66,76 @@ export function groupSchedule(schedule: Horario[] = []): ScheduleGroup[] {
     );
     const from = TIME_DICTIONARY[start]?.[0];
     const to = TIME_DICTIONARY[end]?.[1];
-    const single = start === end;
-    const slots = single ? start : `${start}–${end}`;
-    const times = from && to ? `${from}–${to}` : '';
+    const known = Boolean(from && to);
+    const slots = start === end ? start : `${start}–${end}`;
     const dayText = joinPt(sorted);
     return {
-      days: sorted,
-      slots,
-      times,
-      text: [dayText, slots, times].filter(Boolean).join(' · '),
-      accessibilityLabel: [
-        dayText,
-        single ? start : `${start} a ${end}`,
-        from && to ? `${from} às ${to}` : '',
-      ]
-        .filter(Boolean)
-        .join(', '),
+      text: `${dayText} · ${known ? `${from}–${to}` : slots}`,
+      accessibilityLabel: `${dayText}, ${known ? `${from} às ${to}` : slots}`,
     };
   });
 }
 
-type VacancyTone = 'good' | 'warn' | 'bad' | 'neutral';
+/** Mais lugares que isso não cabem no desenho: fica só o número. */
+const MAX_SEATS_DRAWN = 160;
 
-export type VacancyInfo = {
-  /** "38/40" ou "–". */
-  text: string;
-  tone: VacancyTone;
-  /** "Bom", "Atenção", "Crítico", "Lotada", "Sem vagas" ou "Sem dado". */
-  label: string;
-  /** Preenchimento da barra, de 0 a 1. */
-  fill: number;
-  /** "Solicitadas: 38 de 40, Crítico". */
+export type SeatInfo = {
+  /** "28 vagas", "Lotada" ou, sem lugar oferecido, "Sem vagas". */
+  headline: string;
+  /** "de 40"; na lotada, "30 de 30"; `null` sem lugar oferecido. */
+  detail: string | null;
+  full: boolean;
+  /** Os lugares do desenho; `null` quando não há o que desenhar. */
+  seats: { taken: number; total: number } | null;
+  /** "28 vagas de 40", "Lotada, 30 de 30". */
   accessibilityLabel: string;
 };
 
-/**
- * Vagas de uma coluna (Solicitadas ou Ocupadas) com a saúde do app
- * (`getVacancieHealth`). Sem vaga sobrando vira "Lotada".
- */
-export function vacancyInfo(
-  name: string,
-  taken?: number,
-  available?: number,
-): VacancyInfo {
-  if (
-    typeof taken !== 'number' ||
-    typeof available !== 'number' ||
-    !Number.isFinite(taken) ||
-    !Number.isFinite(available)
-  ) {
+const isCount = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isFinite(value) && value >= 0;
+
+/** Quantas vagas sobram na turma; `null` quando o portal não diz. */
+export function seatInfo({
+  vacancies,
+}: Pick<SubjectClassesSchedule, 'vacancies'>): SeatInfo | null {
+  const { taken, available: total } = vacancies?.uerj ?? {};
+  if (!isCount(taken) || !isCount(total)) return null;
+  if (total === 0)
     return {
-      text: '–',
-      tone: 'neutral',
-      label: HEALTH_LABEL.neutral,
-      fill: 0,
-      accessibilityLabel: `${name}: sem dado`,
+      headline: 'Sem vagas',
+      detail: null,
+      full: true,
+      seats: null,
+      accessibilityLabel: 'Sem vagas',
     };
-  }
-  const text = `${taken}/${available}`;
-  const describe = (label: string) =>
-    `${name}: ${taken} de ${available}, ${label}`;
-  if (available <= 0) {
-    const label = 'Sem vagas';
+  const seats =
+    total > MAX_SEATS_DRAWN ? null : { taken: Math.min(taken, total), total };
+  if (taken >= total)
     return {
-      text,
-      tone: 'bad',
-      label,
-      fill: 1,
-      accessibilityLabel: describe(label),
+      headline: 'Lotada',
+      detail: `${taken} de ${total}`,
+      full: true,
+      seats,
+      accessibilityLabel: `Lotada, ${taken} de ${total}`,
     };
-  }
-  if (taken >= available) {
-    const label = 'Lotada';
-    return {
-      text,
-      tone: 'bad',
-      label,
-      fill: 1,
-      accessibilityLabel: describe(label),
-    };
-  }
-  const tone = healthTone(getVacancieHealth(taken, available).status);
-  const label = HEALTH_LABEL[tone];
+  const headline = plural(total - taken, 'vaga', 'vagas');
   return {
-    text,
-    tone,
-    label,
-    fill: Math.max(0, taken / available),
-    accessibilityLabel: describe(label),
+    headline,
+    detail: `de ${total}`,
+    full: false,
+    seats,
+    accessibilityLabel: `${headline} de ${total}`,
   };
+}
+
+/** "36 pediram na inscrição"; `null` quando o portal não diz. */
+export function requestsText({
+  vacancies,
+}: Pick<SubjectClassesSchedule, 'vacancies'>): string | null {
+  const requests = vacancies?.uerj?.requestedTaken;
+  if (!isCount(requests)) return null;
+  if (requests === 0) return 'Ninguém pediu na inscrição';
+  return `${requests} ${requests === 1 ? 'pediu' : 'pediram'} na inscrição`;
 }
 
 /** Requisito de trava de créditos (não é uma disciplina; não abre detalhe). */
@@ -191,17 +166,4 @@ export function syllabusUrl(code: string | number): string {
   return `https://www.ementario.uerj.br/ementa.php?cdg_disciplina=${String(code)
     .split('-')
     .pop()}`;
-}
-
-/** "4 créditos · 60 horas" (só o que for conhecido). */
-export function creditsAndHours(
-  credits?: number | null,
-  workload?: number | null,
-): string {
-  return [
-    credits != null ? plural(credits, 'crédito', 'créditos') : '',
-    workload != null ? `${workload} horas` : '',
-  ]
-    .filter(Boolean)
-    .join(' · ');
 }

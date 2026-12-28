@@ -99,10 +99,16 @@ export type TagProps = {
   icon?: IconName;
   /** Ponto antes do rótulo. */
   dot?: boolean;
+  /** Só o contorno tracejado, sem fundo nem tom: o que ainda falta. */
+  dashed?: boolean;
   style?: StyleProp<ViewStyle>;
 };
 
-const TagBox = styled.View<{ $bg: string; $line: string | null }>`
+const TagBox = styled.View<{
+  $bg: string;
+  $line: string | null;
+  $dashed: boolean;
+}>`
   flex-direction: row;
   align-items: center;
   align-self: flex-start;
@@ -112,6 +118,7 @@ const TagBox = styled.View<{ $bg: string; $line: string | null }>`
   border-radius: ${({ theme }) => theme.radii.sm}px;
   border-top-right-radius: 0px;
   background-color: ${({ $bg }) => $bg};
+  border-style: ${({ $dashed }) => ($dashed ? 'dashed' : 'solid')};
   ${({ theme, $line }) =>
     $line
       ? `border-width: ${theme.borders.hairline}px; border-color: ${$line};`
@@ -127,14 +134,19 @@ export function Tag({
   tone = 'neutral',
   icon,
   dot = false,
+  dashed = false,
   style,
 }: TagProps) {
   const theme = useTheme();
-  const t = toneColors(theme, tone);
+  const { fieldBorder, ink } = theme.colors;
+  const t = dashed
+    ? { ink, bg: 'transparent', line: fieldBorder }
+    : toneColors(theme, tone);
   return (
     <TagBox
       $bg={t.bg}
-      $line={theme.name === 'dark' ? t.line : null}
+      $line={dashed || theme.name === 'dark' ? t.line : null}
+      $dashed={dashed}
       style={style}
     >
       {icon ? (

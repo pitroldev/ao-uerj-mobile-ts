@@ -14,7 +14,6 @@ import {
   renderWithProviders,
 } from '@root/test-utils/render';
 import { headerStore } from '@templates/Header';
-import { snackbar } from '@components/ui';
 import { SubjectDetailPage } from '../SubjectDetails';
 
 const mockGetSubjectDetails = jest.fn();
@@ -117,9 +116,6 @@ const renderPage = () =>
 const findSubjectTitle = () =>
   screen.findByRole('header', { name: 'Sistemas Distribuídos' });
 
-const searchButton = () =>
-  screen.getByRole('button', { name: 'Buscar disciplina' });
-
 beforeEach(() => {
   client = createTestQueryClient();
   mockParams = undefined;
@@ -131,7 +127,7 @@ afterEach(() => {
 });
 
 describe('subject details', () => {
-  it('shows properties, requirements and the classes table', async () => {
+  it('shows the requirements and the seats left in each class', async () => {
     mockParams = { subjectId: '10892' };
     mockGetSubjectDetails.mockResolvedValue(SUBJECT);
     client.setQueryData(
@@ -142,16 +138,18 @@ describe('subject details', () => {
 
     expect(await findSubjectTitle()).toBeOnTheScreen();
     for (const text of [
-      'IME02-10892',
-      '60 horas',
-      'Semestral',
+      'IME02-10892 · 4 créditos · 60 horas',
       'Aprovado em 2025.2',
       '2 turmas',
-      '38/40',
+      '4 vagas',
+      'de 40',
       'Preferencial',
-      'Paulo César Antunes, Lívia Moraes Prado',
-      'Segunda e Quarta · M3–M4 · 8:50–10:30',
-      'Terça e Quinta · N1–N2 · 18:00–19:40',
+      'Segunda e Quarta · 8:50–10:30',
+      'Ricardo Moura Lemos · 38 pediram na inscrição',
+      'Lotada',
+      '40 de 40',
+      'Terça e Quinta · 18:00–19:40',
+      'Paulo César Antunes, Lívia Moraes Prado · 40 pediram na inscrição',
     ]) {
       expect(screen.getByText(text)).toBeOnTheScreen();
     }
@@ -163,17 +161,39 @@ describe('subject details', () => {
     ]) {
       expect(screen.getByRole('header', { name: title })).toBeOnTheScreen();
     }
-    // vagas solicitadas e ocupadas da turma 3
-    expect(screen.getAllByText('Lotada')).toHaveLength(2);
+    expect(screen.queryByText('Sem requisito')).not.toBeOnTheScreen();
     expect(
       screen.getByRole('button', { name: 'Acessar ementa' }),
     ).toBeOnTheScreen();
     expect(
       screen.getByLabelText(
-        'Turma 1. Solicitadas: 38 de 40, Crítico. Ocupadas: 36 de 40, Crítico. ' +
-          'Docente: Ricardo Moura Lemos. Preferencial. ' +
-          'Segunda e Quarta, M3 a M4, 8:50 às 10:30',
+        'Turma 1. Preferencial. 4 vagas de 40. ' +
+          'Segunda e Quarta, 8:50 às 10:30. ' +
+          'Ricardo Moura Lemos. 38 pediram na inscrição',
       ),
+    ).toBeOnTheScreen();
+  });
+
+  it('says when there is no requirement, no seat number or an unusual length', async () => {
+    mockParams = { subjectId: '10892' };
+    mockGetSubjectDetails.mockResolvedValue({
+      ...SUBJECT,
+      duration: 'Anual',
+      prerequisite: [],
+      classes: [{ classNumber: 5, vacancies: { uerj: {}, freshman: {} } }],
+    });
+    await renderPage();
+
+    expect(await findSubjectTitle()).toBeOnTheScreen();
+    expect(
+      screen.getByText('IME02-10892 · 4 créditos · 60 horas · Anual'),
+    ).toBeOnTheScreen();
+    expect(screen.getByText('Sem requisito')).toBeOnTheScreen();
+    expect(
+      screen.queryByRole('header', { name: 'Requisitos exigidos' }),
+    ).not.toBeOnTheScreen();
+    expect(
+      screen.getByLabelText('Turma 5. Vagas não informadas'),
     ).toBeOnTheScreen();
   });
 
@@ -282,53 +302,5 @@ describe('subject details', () => {
     expect(
       screen.getByRole('button', { name: 'Acessar ementa' }),
     ).toBeOnTheScreen();
-  });
-});
-
-describe('subject search', () => {
-  it('lists recent searches from the cache and opens them', async () => {
-    client.setQueryData(
-      [...academicKeys.resource('s', '2026.2', 'subject-details'), '10892'],
-      SUBJECT,
-    );
-    await renderPage();
-
-    expect(
-      screen.getByRole('header', { name: 'Pesquisas recentes' }),
-    ).toBeOnTheScreen();
-    expect(screen.getByText('Sistemas Distribuídos')).toBeOnTheScreen();
-    // além do botão de busca, só a linha da disciplina salva
-    const buttons = screen.getAllByRole('button');
-    expect(buttons).toHaveLength(2);
-    expect(buttons[0]).toHaveAccessibleName('Buscar disciplina');
-    expect(buttons[1]).toHaveAccessibleName(/^Sistemas Distribuídos /);
-
-    await userEvent.setup().press(buttons[1]);
-    expect(mockNavigation.navigate).toHaveBeenCalledWith(
-      'Pesquisa de Disciplinas',
-      { subjectId: '10892', sourceRoute: undefined },
-    );
-  });
-
-  it('shows the real empty text and rejects invalid codes', async () => {
-    const showError = jest.spyOn(snackbar, 'error');
-    await renderPage();
-
-    expect(
-      screen.getByText(
-        'Parece que você não pesquisou nenhuma disciplina ainda, use a caixa acima para realizar a suas buscas.',
-      ),
-    ).toBeOnTheScreen();
-    expect(searchButton()).toBeDisabled();
-
-    const user = userEvent.setup();
-    await user.type(screen.getByLabelText('Código da disciplina'), 'abc');
-    expect(searchButton()).toBeEnabled();
-    await user.press(searchButton());
-    expect(showError).toHaveBeenCalledWith(
-      'Parece que esse código não é válido :(',
-      'Certifique-se de que escreveu o código corretamente.',
-    );
-    expect(mockNavigation.navigate).not.toHaveBeenCalled();
   });
 });

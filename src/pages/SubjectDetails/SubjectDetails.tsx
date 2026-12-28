@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { RouteProp, useNavigation, useRoute } from '@react-navigation/native';
 import { RootDrawerParamList } from '@root/routes';
 import { normalizeSubjectId } from '@root/modules/academics/domain/rules/subjectId';
@@ -14,6 +14,7 @@ export const SubjectDetailPage = () => {
     useRoute<RouteProp<RootDrawerParamList, 'Pesquisa de Disciplinas'>>();
   const navigation = useNavigation();
   const subjectId = route.params?.subjectId;
+  const [search, setSearch] = useState('');
   const query = useSubjectDetails(subjectId);
   useSubjectOnScreen(subjectId);
   const searchSubject = (input: string | number) => {
@@ -25,7 +26,14 @@ export const SubjectDetailPage = () => {
         sourceRoute: route.params?.sourceRoute,
       });
   };
-  if (!subjectId) return <SubjectSearch searchSubject={searchSubject} />;
+  if (!subjectId)
+    return (
+      <SubjectSearch
+        search={search}
+        onSearch={setSearch}
+        openSubject={searchSubject}
+      />
+    );
   return (
     // a chave volta a rolagem ao topo ao abrir outra disciplina (requisito)
     <ScreenPanel key={subjectId}>

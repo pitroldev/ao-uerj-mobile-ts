@@ -9,6 +9,7 @@ Como cada funcionalidade se comporta, com as regras que o código segue. Serve p
 | Provas e trabalhos                             | [Abaixo](#provas-e-trabalhos)                                                                             |
 | Próxima aula e aula atual                      | [Abaixo](#próxima-aula-e-aula-atual)                                                                      |
 | Sala da aula: anotar e confirmar com a turma   | [Abaixo](#sala-da-aula)                                                                                   |
+| Pesquisa de Disciplinas: nome e vagas          | [Abaixo](#pesquisa-de-disciplinas)                                                                        |
 | Mural da turma: onde tem mensagem              | [Abaixo](#mural-da-turma)                                                                                 |
 | Início do seu jeito                            | [Abaixo](#início-do-seu-jeito)                                                                            |
 | Aulas no calendário do celular                 | [Abaixo](#aulas-no-calendário-do-celular)                                                                 |
@@ -124,6 +125,18 @@ O Aluno Online nem sempre informa a sala, e às vezes manda duas sem dizer de qu
 
 As regras do servidor estão em [server/README.md](../server/README.md#salas-da-turma).
 
+## Pesquisa de Disciplinas
+
+O código fica em `src/pages/SubjectDetails`, e as regras da busca, em `src/modules/academics/domain/rules/subjectSearch.ts`.
+
+- **Pelo nome ou pelo código:** a busca olha as listas que o app já tem do aluno (o currículo, as universais e o histórico), sem um pedido ao portal a cada letra.
+  - Acha todas as palavras escritas, em qualquer ordem, sem ligar para acento nem maiúscula. "calculo 3" acha "Cálculo Diferencial e Integral III".
+  - Cada resultado diz onde o aluno está com a disciplina: "Cursando", "Falta", "Eletiva" ou "Feita", com a nota.
+  - As universais são uma lista grande, e o app só as lê quando o aluno começa a escrever. Se uma das listas não chega, a tela diz qual, em vez de dizer que a disciplina não existe.
+  - As de outro curso não estão nas listas: só pelo código, em "Buscar o código …".
+  - Com o campo vazio, aparecem as disciplinas abertas há pouco, menos as que o aluno cursa (essas abrem pelo Início), e os avisos de vaga.
+- **As vagas de cada turma:** o destaque é quantas sobram ("28 vagas de 40") ou "Lotada", com uma cadeira para cada lugar, cheia nos ocupados. Embaixo, o horário, quem dá a aula e quantos pediram na inscrição. Acima de 160 lugares, fica só o número. Sem os números do portal, "Vagas não informadas".
+
 ## Mural da turma
 
 O código fica em `src/features/MessageBoard` e `src/modules/community`.
@@ -196,7 +209,7 @@ Em Meu Progresso, a seção "Atividades complementares" mostra as horas que cont
 
 ## Aviso de vaga
 
-Na página da disciplina, cada turma lotada tem a chave "Avisar se abrir vaga". Quando abre uma, chega "Abriu vaga em Cálculo III", com "Turma 2 · 39 de 40 ocupadas. Toque para conferir.", e o toque abre a disciplina lida de novo no portal. O código fica em `src/modules/seat-alerts`, `src/features/SeatAlerts` e `server/src/modules/seat-alerts`.
+Na Pesquisa de Disciplinas, cada turma lotada tem a chave "Avisar se abrir vaga". Quando abre uma, chega "Abriu vaga em Cálculo III", com "Turma 2 · 39 de 40 ocupadas. Toque para conferir.", e o toque abre a disciplina lida de novo no portal. O código fica em `src/modules/seat-alerts`, `src/features/SeatAlerts` e `server/src/modules/seat-alerts`.
 
 - **Quem lê as vagas:** os celulares, cada um com a própria conta. Eles mandam só os números ao servidor, que não tem a senha de ninguém nem entra no portal.
   - Quem abre uma disciplina no app ajuda quem espera por ela, sem tocar em nada. Só vão os números de uma disciplina que alguém espera.

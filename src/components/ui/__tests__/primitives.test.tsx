@@ -305,6 +305,27 @@ it('draws the grade still needed as a dashed cell, in both themes', async () => 
   }
 });
 
+it('draws what is still missing as a dashed tag, in both themes', async () => {
+  for (const theme of ['light', 'dark'] as const) {
+    const { unmount } = await renderWithProviders(
+      <>
+        <Tag label="Falta" dashed />
+        <Tag label="Eletiva" />
+      </>,
+      { theme },
+    );
+    expect(screen.getByText('Falta').parent).toHaveStyle({
+      borderStyle: 'dashed',
+      borderWidth: 1,
+      backgroundColor: 'transparent',
+    });
+    expect(screen.getByText('Eletiva').parent).toHaveStyle({
+      borderStyle: 'solid',
+    });
+    await unmount();
+  }
+});
+
 it('counts what is new, and shows nothing for zero', async () => {
   await renderWithProviders(
     <>

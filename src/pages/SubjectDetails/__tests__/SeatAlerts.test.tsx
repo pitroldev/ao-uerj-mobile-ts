@@ -30,6 +30,7 @@ import {
 import { SubjectDetailPage } from '../SubjectDetails';
 
 const mockGetSubjectDetails = jest.fn();
+const mockNothing = async () => [];
 const mockNavigation = { navigate: jest.fn(), setParams: jest.fn() };
 const mockNow = new Date(2026, 9, 16, 14, 0);
 let mockParams: { subjectId?: string } | undefined;
@@ -67,7 +68,13 @@ const mockIdentityState = {
 jest.mock('@root/app/providers/AppServicesProvider', () => ({
   useIdentity: () => mockIdentityState,
   useAppServices: () => ({
-    academicRecords: { getSubjectDetails: mockGetSubjectDetails },
+    academicRecords: {
+      getSubjectDetails: mockGetSubjectDetails,
+      // a busca lê as listas do curso; aqui só importam os avisos
+      getCurriculum: mockNothing,
+      getHistory: mockNothing,
+      getSchedule: mockNothing,
+    },
     identity: {
       settled: () => Promise.resolve(),
       getSnapshot: () => mockIdentityState,
@@ -358,7 +365,7 @@ describe('the list in the subject search', () => {
   it('does not appear without alerts', async () => {
     await open();
     expect(
-      await screen.findByLabelText('Código da disciplina'),
+      await screen.findByLabelText('Nome ou código da disciplina'),
     ).toBeOnTheScreen();
     expect(screen.queryByText('Avisos de vaga')).not.toBeOnTheScreen();
   });

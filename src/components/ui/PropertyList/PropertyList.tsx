@@ -16,7 +16,7 @@ export type PropertyListProps = {
   items: PropertyItem[];
   /**
    * `aligned`: rótulo numa coluna de 128 à esquerda e valor ao lado (".props",
-   * propriedades da disciplina). `spread`: rótulo à esquerda e valor em
+   * os dados de um aviso do campus). `spread`: rótulo à esquerda e valor em
    * negrito à direita (".sum", resumo do gerador).
    */
   layout?: 'aligned' | 'spread';

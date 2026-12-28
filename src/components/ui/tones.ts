@@ -38,9 +38,9 @@ export const HEALTH_LABEL = {
 } as const;
 
 /**
- * Converte a saúde calculada por `numberToColor` / `getVacancieHealth`
- * ('GOOD' | 'BAD' | 'CRITICAL'; qualquer outro valor, como 'CANCELED',
- * vira `neutral`) no tom do design system.
+ * Converte a saúde calculada por `numberToColor` ('GOOD' | 'BAD' |
+ * 'CRITICAL'; qualquer outro valor, como 'CANCELED', vira `neutral`) no tom do
+ * design system.
  */
 export function healthTone(
   health: string | null | undefined,

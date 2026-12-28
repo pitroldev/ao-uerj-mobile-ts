@@ -7,6 +7,7 @@ import { RootDrawerParamList } from '@root/routes';
 import { isPortalBlocked } from '@root/modules/academics/presentation/queries';
 import { Prereq, SubjectInfo } from '@root/modules/academics/domain/models';
 import { subjectKey } from '@root/modules/academics/domain/rules/subjectId';
+import { creditsAndHours } from '@root/modules/academics/presentation/subjectText';
 import { useBackHandler } from '@hooks/useBackHandler';
 import { useHeaderBack } from '@templates/Header';
 import {
@@ -20,7 +21,7 @@ import {
   Text,
 } from '@components/ui';
 
-import { ClassesTable } from '../ClassesTable';
+import { ClassList } from '../ClassList';
 import {
   isCreditLock,
   plural,
@@ -44,6 +45,8 @@ type Props = {
   error?: unknown;
   sourceRoute?: keyof RootDrawerParamList;
 };
+
+const USUAL_DURATION = 'Semestral';
 
 const ERROR_TEXT =
   'Ops, ocorreu um erro ao buscar as informações da disciplina. Toque aqui para tentar novamente.';
@@ -179,24 +182,23 @@ export const SubjectView = ({
       <Text variant="titleL" accessibilityRole="header">
         {name}
       </Text>
-      <Properties
-        items={[
-          { label: 'Código', value: id },
-          {
-            label: 'Créditos',
-            value: subject.credits != null ? String(subject.credits) : '–',
-          },
-          {
-            label: 'Carga horária',
-            value: subject.workload != null ? `${subject.workload} horas` : '–',
-          },
-          { label: 'Duração', value: subject.duration || '–' },
-        ]}
-      />
+      <Properties>
+        <Text tone="muted">
+          {[
+            id,
+            creditsAndHours(subject.credits, subject.workload),
+            // quase todas são semestrais: só a que foge disso se anuncia
+            subject.duration === USUAL_DURATION ? null : subject.duration,
+          ]
+            .filter(Boolean)
+            .join(' · ')}
+        </Text>
+        {prerequisite.length ? null : <Text tone="muted">Sem requisito</Text>}
+      </Properties>
 
-      <Section title="Requisitos exigidos">
-        {prerequisite.length ? (
-          prerequisite.map((group, index) => (
+      {prerequisite.length ? (
+        <Section title="Requisitos exigidos">
+          {prerequisite.map((group, index) => (
             <React.Fragment key={index}>
               <GroupLabel label={`Grupo ${index + 1}`} />
               <GroupList>
@@ -210,13 +212,9 @@ export const SubjectView = ({
                 ))}
               </GroupList>
             </React.Fragment>
-          ))
-        ) : (
-          <Text variant="meta" tone="muted">
-            Nenhum requisito exigido
-          </Text>
-        )}
-      </Section>
+          ))}
+        </Section>
+      ) : null}
 
       <Section
         title="Turmas"
@@ -225,7 +223,7 @@ export const SubjectView = ({
         }
       >
         {classes.length ? (
-          <ClassesTable
+          <ClassList
             classes={classes}
             subjectId={subjectKey(code)}
             subjectName={name}

@@ -66,15 +66,11 @@ const Wrapper = styled.View``;
  * Linha de cabeçalho (".gt"/".tt" thead) com o fio embaixo, sem faixa de fundo
  * em nenhum dos temas para manter o ritmo limpo de fios.
  */
-export const tableHeaderCss = css`
+const Header = styled.View`
   flex-direction: row;
   padding-bottom: ${({ theme }) => theme.spacing.sm}px;
   border-bottom-width: ${({ theme }) => theme.borders.hairline}px;
   border-bottom-color: ${({ theme }) => theme.colors.rule};
-`;
-
-const Header = styled.View`
-  ${tableHeaderCss}
 `;
 
 type RowStyle = { $top: boolean; $padding: number; $divider: boolean };

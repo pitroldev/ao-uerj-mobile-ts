@@ -1,10 +1,10 @@
 import styled from 'styled-components/native';
 
-import { Divider, List, PropertyList } from '@components/ui';
+import { Divider, List } from '@components/ui';
 
-/** Propriedades logo abaixo do nome (".props" margin-top 14). */
-export const Properties = styled(PropertyList)`
-  margin-top: 14px;
+/** Código, créditos e horas, logo abaixo do nome. */
+export const Properties = styled.View`
+  margin-top: ${({ theme }) => theme.spacing.xs}px;
 `;
 
 /** "Grupo 1 ————" (".req-gl"). */
