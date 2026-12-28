@@ -3,6 +3,7 @@ import { StyleSheet } from 'react-native';
 import { screen, userEvent, within } from '@testing-library/react-native';
 
 import type { ClassGrade } from '@root/modules/academics/domain/models';
+import type { Evaluation } from '@root/modules/evaluations/domain/evaluations';
 import { renderWithProviders } from '@root/test-utils/render';
 
 import { GradeBoard } from '../GradeBoard';
@@ -95,6 +96,106 @@ it('moves the grades under the name when the columns would squeeze it', async ()
   );
 });
 
+describe('data anotada na célula', () => {
+  const evaluation = (patch: Partial<Evaluation> = {}): Evaluation => ({
+    id: 'e1',
+    subjectId: '1',
+    subjectName: 'Sistemas Distribuídos',
+    type: 'P2',
+    date: '2026-12-22',
+    time: 20 * 60,
+    note: '',
+    reminders: ['eve', 'day'],
+    earlyTime: 20 * 60,
+    dayTime: 7 * 60,
+    done: false,
+    ...patch,
+  });
+  const renderWith = (...evaluations: Evaluation[]) =>
+    renderWithProviders(<GradeBoard data={grades} evaluations={evaluations} />);
+  // na Inter semibold, com algarismos da mesma largura, "22/12" ocupa 2,967em
+  // da legenda (12sp); a célula tem 4dp de respiro e 1,5dp de borda por lado
+  const dateCell = (fontScale: number) =>
+    2.967 * 12 * fontScale + 2 * (4 + 1.5);
+
+  it.each([1, 1.15, 1.3])(
+    'has room for the whole date with the font at %s',
+    async fontScale => {
+      mockWindow = { ...mockWindow, width: 412, fontScale };
+      await renderWith(evaluation());
+      expect(screen.getByText('22/12')).toBeOnTheScreen();
+      expect(widthOf('P2')).toBeGreaterThan(dateCell(fontScale));
+    },
+  );
+
+  it('has room for it under the name too', async () => {
+    mockWindow = { ...mockWindow, width: 412, fontScale: 2 };
+    await renderWith(evaluation());
+    expect(screen.queryByText('Disciplina')).not.toBeOnTheScreen();
+    for (const label of screen.getAllByText('P2')) {
+      const { width } = StyleSheet.flatten(label.parent!.props.style);
+      expect(width).toBeGreaterThan(dateCell(2));
+    }
+  });
+
+  it('takes the room from the empty final exam column, to spare the name', async () => {
+    mockWindow = { ...mockWindow, width: 412, fontScale: 1 };
+    // a P1 já saiu (8,5): a data dela não aparece mais
+    await renderWith(evaluation(), evaluation({ id: 'e2', type: 'P1' }));
+    expect(screen.getAllByText('22/12')).toHaveLength(1);
+    expect(widthOf('P1')).toBe(45);
+    expect(widthOf('P2')).toBeGreaterThan(45);
+    expect(widthOf('PF')).toBeLessThan(45);
+    const total = COLUMNS.slice(1).reduce(
+      (sum, label) => sum + widthOf(label),
+      0,
+    );
+    expect(total).toBe(4 * 45);
+  });
+
+  it('leaves the final exam column alone when it has something to show', async () => {
+    mockWindow = { ...mockWindow, width: 412, fontScale: 1 };
+    await renderWithProviders(
+      <GradeBoard
+        data={
+          [
+            ...grades,
+            {
+              id: 3,
+              name: 'Cálculo II',
+              grades: { p1: 5.5, p2: 6.1, pf: null, result: null },
+            },
+          ] as unknown as ClassGrade[]
+        }
+        evaluations={[evaluation()]}
+      />,
+    );
+    expect(screen.getByLabelText('PF necessária 4,2')).toBeOnTheScreen();
+    expect(widthOf('PF')).toBe(45);
+    expect(widthOf('P2')).toBeGreaterThan(45);
+  });
+
+  it('lets the grade and the date grow together with the system font', async () => {
+    mockWindow = { ...mockWindow, width: 412, fontScale: 2 };
+    await renderWith(evaluation());
+    // altura mínima, não fixa: com a letra grande o número não sai cortado
+    const cells = ['8,5', '22/12'].map(text => {
+      const label = screen.getByText(text);
+      const { height, minHeight } = StyleSheet.flatten(
+        label.parent!.props.style,
+      );
+      const { lineHeight } = StyleSheet.flatten(label.props.style);
+      return { height, minHeight, lineHeight };
+    });
+    expect(cells[0]).toEqual({
+      height: undefined,
+      minHeight: 28,
+      lineHeight: 20,
+    });
+    expect(cells[1]).toEqual(cells[0]);
+  });
+});
+
 describe('quanto preciso na PF', () => {
   const period = [
     {
@@ -184,5 +285,26 @@ describe('quanto preciso na PF', () => {
       screen.queryByRole('button', { name: 'Simular PF e CR' }),
     ).not.toBeOnTheScreen();
     expect(screen.queryByText('Necessária na PF')).not.toBeOnTheScreen();
+  });
+
+  it('gives the longest hint the lines it needs beside the grades', async () => {
+    await renderWithProviders(
+      <GradeBoard
+        data={
+          [
+            {
+              id: 'IME02-00777',
+              name: 'Cálculo II',
+              grades: { p1: 3.5, p2: null, pf: null, result: null },
+            },
+          ] as unknown as ClassGrade[]
+        }
+      />,
+    );
+    // num nome de ~100dp ela ocupa três linhas; com duas, perdia o "PF"
+    expect(screen.getByText('Precisa de 4,5 na P2 para ter PF')).toHaveProp(
+      'numberOfLines',
+      3,
+    );
   });
 });

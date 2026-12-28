@@ -248,7 +248,7 @@ const GradeBox = styled.View<{
   $dash: string | null;
 }>`
   min-width: ${({ $w }) => $w}px;
-  height: ${({ $h }) => $h}px;
+  min-height: ${({ $h }) => $h}px;
   padding: 0px 6px;
   align-items: center;
   justify-content: center;

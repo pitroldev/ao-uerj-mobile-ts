@@ -1,12 +1,11 @@
 import React from 'react';
-import type { DimensionValue } from 'react-native';
+import { useWindowDimensions, type DimensionValue } from 'react-native';
 import Svg, { Line } from 'react-native-svg';
 import styled, { useTheme } from 'styled-components/native';
 
 import { healthTone, Text, toneColors, type UiTone } from '@components/ui';
 import { numberToColor } from '@utils/numberToColor';
 
-const HEIGHT = 28;
 const TRACK = 2;
 const DOT = 12;
 const RING = 14;
@@ -23,8 +22,8 @@ const Root = styled.View`
 `;
 
 /** De 0 a 10, com meia bolinha de folga em cada ponta. */
-const Scale = styled.View`
-  height: ${HEIGHT}px;
+const Scale = styled.View<{ $height: number }>`
+  height: ${({ $height }) => $height}px;
   margin: 0px ${DOT / 2}px;
 `;
 
@@ -32,8 +31,9 @@ const Track = styled.View`
   position: absolute;
   left: 0px;
   right: 0px;
-  top: ${(HEIGHT - TRACK) / 2}px;
+  top: 50%;
   height: ${TRACK}px;
+  margin-top: -${TRACK / 2}px;
   background-color: ${({ theme }) => theme.colors.surfaceStrong};
 `;
 
@@ -53,9 +53,10 @@ const Goal = styled.View`
 
 const Mark = styled.View<{ $size: number }>`
   position: absolute;
-  top: ${({ $size }) => (HEIGHT - $size) / 2}px;
+  top: 50%;
   width: ${({ $size }) => $size}px;
   height: ${({ $size }) => $size}px;
+  margin-top: -${({ $size }) => $size / 2}px;
   margin-left: -${({ $size }) => $size / 2}px;
   border-radius: ${({ $size }) => $size / 2}px;
 `;
@@ -77,10 +78,16 @@ export function GradeRuler({
   tone: UiTone;
 }) {
   const theme = useTheme();
+  const { fontScale } = useWindowDimensions();
+  // a altura das células de nota ao lado, que crescem com a letra do sistema
+  const height = Math.max(
+    theme.sizes.gradeCell.height,
+    theme.typography.callout.lineHeight * (fontScale || 1),
+  );
   const touching = Math.abs(have - need) < TOUCHING;
   return (
     <Root>
-      <Scale>
+      <Scale $height={height}>
         <Track />
         <Link
           style={{
@@ -89,12 +96,12 @@ export function GradeRuler({
           }}
         />
         <Goal style={{ left: at(goal) }}>
-          <Svg width={1} height={HEIGHT}>
+          <Svg width={1} height={height}>
             <Line
               x1={0.5}
               x2={0.5}
               y1={0}
-              y2={HEIGHT}
+              y2={height}
               stroke={theme.colors.fieldBorder}
               strokeDasharray="3 3"
             />

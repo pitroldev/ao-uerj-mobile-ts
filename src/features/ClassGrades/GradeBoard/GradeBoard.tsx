@@ -33,7 +33,7 @@ import {
 } from '@root/modules/evaluations/presentation/evaluationText';
 
 import { FinalExamSheet } from '../FinalExamSheet';
-import { AnnotateCell, DateCell, DateSwatch } from './DateCell';
+import { AnnotateCell, DateCell, dateCellWidth, DateSwatch } from './DateCell';
 import {
   formatTenth,
   gradeLabel,
@@ -76,6 +76,8 @@ const GRADE_KEYS = [
 ] as const;
 
 const EXAM_OF = { p1: 'P1', p2: 'P2', pf: 'PF' } as const;
+const EXAM_KEYS = ['p1', 'p2', 'pf'] as const;
+type ExamKey = (typeof EXAM_KEYS)[number];
 
 /** Sem PF pela frente: a data anotada dela não vale mais. */
 const NO_FINAL_EXAM = new Set<FinalExamOutlook['kind']>([
@@ -89,6 +91,8 @@ const NO_EVALUATIONS: readonly Evaluation[] = [];
 
 /** Largura das colunas de nota no tamanho de fonte padrão (".gt", 45px). */
 const BASE_GRADE_COLUMN = 45;
+/** Vão entre duas datas vizinhas (P1 e P2 da mesma disciplina). */
+const DATE_GAP = 4;
 /** Respiro entre o nome e a primeira nota (padding da 1ª célula da `Table`). */
 const NAME_GAP = 8;
 /** Colunas da linha empilhada: uma só, com o nome e as notas embaixo. */
@@ -103,6 +107,31 @@ function gradeColumnWidth(theme: DefaultTheme, fontScale: number): number {
   const cell = 2.25 * theme.typography.callout.fontSize * fontScale + 12;
   const header = 3 * theme.typography.caption.fontSize * fontScale;
   return Math.max(BASE_GRADE_COLUMN, Math.ceil(Math.max(cell, header)));
+}
+
+/**
+ * Largura de cada coluna de nota. A data anotada é mais larga que a nota, e só
+ * a coluna que tem uma cresce. Enquanto a PF está vazia, o espaço sai dela, e
+ * o nome da disciplina não encolhe.
+ */
+function columnWidths(
+  theme: DefaultTheme,
+  fontScale: number,
+  dated: ReadonlySet<ExamKey>,
+  emptyFinalExam: boolean,
+): Record<(typeof GRADE_KEYS)[number][0], number> {
+  const grade = gradeColumnWidth(theme, fontScale);
+  const date = dateCellWidth(theme, fontScale) + DATE_GAP;
+  const extra = (key: ExamKey) =>
+    dated.has(key) ? Math.max(0, date - grade) : 0;
+  return {
+    p1: grade + extra('p1'),
+    p2: grade + extra('p2'),
+    pf: emptyFinalExam
+      ? grade - extra('p1') - extra('p2')
+      : grade + extra('pf'),
+    result: grade,
+  };
 }
 
 /**
@@ -160,7 +189,7 @@ export const GradeBoard = React.memo(function GradeBoard({
   const dateOf = (
     item: ClassGrade,
     outlook: FinalExamOutlook,
-    key: keyof typeof EXAM_OF,
+    key: ExamKey,
   ): Evaluation | null => {
     if (isGrade(item.grades[key])) return null;
     if (key === 'pf' && NO_FINAL_EXAM.has(outlook.kind)) return null;
@@ -173,33 +202,35 @@ export const GradeBoard = React.memo(function GradeBoard({
       ) ?? null
     );
   };
-  const hasDates = rows.some((item, index) =>
-    (['p1', 'p2', 'pf'] as const).some(key =>
-      dateOf(item, outlooks[index], key),
+  const dated = new Set(
+    EXAM_KEYS.filter(key =>
+      rows.some((item, index) => dateOf(item, outlooks[index], key)),
     ),
   );
+  const hasDates = dated.size > 0;
+  const emptyFinalExam =
+    !hasTarget &&
+    !dated.has('pf') &&
+    !rows.some(item => isGrade(item.grades.pf));
 
   const scale = fontScale || 1;
-  const columnWidth = gradeColumnWidth(theme, scale);
+  const widths = columnWidths(theme, scale, dated, emptyFinalExam);
   const tableWidth = measuredWidth ?? windowWidth - 2 * theme.layout.gutter;
-  const nameWidth = tableWidth - GRADE_KEYS.length * columnWidth - NAME_GAP;
+  const nameWidth =
+    tableWidth - (widths.p1 + widths.p2 + widths.pf + widths.result) - NAME_GAP;
   const stacked = nameWidth < minNameWidth(theme, scale);
 
-  const columns = useMemo<TableColumn[]>(
-    () =>
-      stacked
-        ? STACKED_COLUMNS
-        : [
-            { key: 'name', label: 'Disciplina' },
-            ...GRADE_KEYS.map(([key, label]) => ({
-              key,
-              label,
-              width: columnWidth,
-              align: 'center' as const,
-            })),
-          ],
-    [stacked, columnWidth],
-  );
+  const columns: TableColumn[] = stacked
+    ? STACKED_COLUMNS
+    : [
+        { key: 'name', label: 'Disciplina' },
+        ...GRADE_KEYS.map(([key, label]) => ({
+          key,
+          label,
+          width: widths[key],
+          align: 'center' as const,
+        })),
+      ];
 
   const onLayout = useCallback((event: LayoutChangeEvent) => {
     const { width } = event.nativeEvent.layout;
@@ -241,7 +272,7 @@ export const GradeBoard = React.memo(function GradeBoard({
                 }
               >
                 <Text weight="medium">{name}</Text>
-                <StatusLabel tone={tone} label={summary} lines={2} />
+                <StatusLabel tone={tone} label={summary} lines={3} />
               </NameCell>
             );
             const cellFor = (
@@ -318,7 +349,7 @@ export const GradeBoard = React.memo(function GradeBoard({
             const cells = GRADE_KEYS.map(([key, label]) => {
               const cell = cellFor(key, label);
               return stacked ? (
-                <GradeSlot key={key} $width={columnWidth}>
+                <GradeSlot key={key} $width={widths[key]}>
                   <Text variant="caption" tone="muted" numberOfLines={1}>
                     {label}
                   </Text>
