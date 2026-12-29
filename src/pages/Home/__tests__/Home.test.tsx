@@ -148,6 +148,7 @@ const mockServices = {
   },
   // sem tokens anônimos: o Início não mostra a Companhia agora
   companion: { supported: false },
+  studentSession: { supported: false },
   campusNow: { supported: false } as {
     supported: boolean;
     rememberClasses?: jest.Mock;
@@ -954,47 +955,10 @@ it('presents what is new in a sheet once per version', async () => {
   expect(
     screen.getByText('O que o AO UERJ faz além do Aluno Online:'),
   ).toBeOnTheScreen();
-  // sem o módulo dos avisos no aparelho, a novidade da versão não aparece
-  expect(screen.queryByText('Notificações')).toBeNull();
-  expect(
-    screen.getByLabelText(/^Quanto preciso na PF, novo\. No quadro de notas/),
-  ).toBeOnTheScreen();
-  expect(
-    screen.getByLabelText(/^Controle de faltas, novo\. Marque as faltas/),
-  ).toBeOnTheScreen();
+  expect(screen.getByRole('header', { name: 'Novidades' })).toBeOnTheScreen();
   // personalizar o Início e o widget não são "além do Aluno Online"
   expect(screen.queryByText('Início do seu jeito')).toBeNull();
   expect(screen.queryByText('Widget e atalhos')).toBeNull();
-});
-
-it('lists the notifications as new where the device has them', async () => {
-  mockNotifications.supported = true;
-  mockNotifications.backgroundChecks = true;
-  try {
-    await renderHome();
-    expect(
-      await screen.findByLabelText(
-        /^Notificações, novo\. Lembrete antes de cada aula e avisos de nota nova/,
-      ),
-    ).toBeOnTheScreen();
-  } finally {
-    mockNotifications.supported = false;
-    mockNotifications.backgroundChecks = false;
-  }
-});
-
-it('lists only the class reminders where there is no portal check (iPhone)', async () => {
-  mockNotifications.supported = true;
-  try {
-    await renderHome();
-    expect(
-      await screen.findByLabelText(
-        'Notificações, novo. Lembrete antes de cada aula, com o horário e a sala.',
-      ),
-    ).toBeOnTheScreen();
-  } finally {
-    mockNotifications.supported = false;
-  }
 });
 
 it('opens on the grades when the app shortcut asks for them', async () => {

@@ -242,7 +242,7 @@ O público são calouros e alunos jovens de graduação. Cada texto deve soar co
 - **Pelo que a pessoa faz** use “Topo ir junto”, “Trocar horário” e “Desfazer pedido”.
 - **Na Companhia agora** use “pedido” durante a espera e “grupo” quando houver pelo menos duas pessoas. Evite “chamada”, que na faculdade significa lista de presença.
 - **A língua da UERJ fica como é:** tempos M1–M6, T1–T6 e N1–N5; períodos como 2025.1; P1, P2, PF e Média; RID parcial; Obrigatória, Eletiva Restrita, Eletiva Definida e Universal; códigos como IME02-01388.
-- **"Funcionalidades exclusivas":** a folha (`src/features/AppInfoModal/info.ts`) só lista o que o app faz além do Aluno Online.
+- **"Funcionalidades exclusivas":** a folha (`src/features/AppInfoModal/info.ts`) só lista o que o app faz além do Aluno Online, com uma frase curta por função. Uma função nova leva em `since` a versão do próximo bump, que a põe em "Novidades", e pode ter uma miniatura em `FeatureArt.tsx`.
 
 ## Privacidade
 

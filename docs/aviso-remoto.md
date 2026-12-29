@@ -22,7 +22,7 @@ Até 10 avisos no topo do Início, cada um com `id`, `level` (`info`, `warning` 
 
 ### `disabledFeatures`
 
-Marca telas do menu como indisponíveis, com um aviso no lugar do conteúdo: `notifications`, `documents`, `progress`, `graduation-plan`, `schedule-generator`, `message-board`, `subjects-taken`, `curriculum-subjects`, `universal-subjects`, `subject-search`, `teacher-search`, `companion` e `campus`.
+Marca telas do menu como indisponíveis, com um aviso no lugar do conteúdo: `notifications`, `documents`, `progress`, `graduation-plan`, `schedule-generator`, `message-board`, `subjects-taken`, `curriculum-subjects`, `universal-subjects`, `subject-search`, `teacher-search`, `companion` e `campus`. A folha "Funcionalidades exclusivas" também deixa de oferecer o que estiver desligado.
 
 Alguns param mais que a tela:
 

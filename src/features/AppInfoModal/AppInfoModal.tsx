@@ -4,19 +4,10 @@ import {
   useIdentity,
 } from '@root/app/providers/AppServicesProvider';
 import { version } from '@/package.json';
-import { useCampus } from '@root/modules/campus/presentation/useCampus';
-import { useNotificationSettings } from '@root/modules/notifications/presentation/useNotificationSettings';
-import {
-  BottomSheet,
-  Button,
-  IconTile,
-  List,
-  ListRow,
-  Tag,
-  snackbar,
-} from '@components/ui';
+import { BottomSheet, Button, snackbar } from '@components/ui';
 
-import { APP_INFO, APP_INFO_VERSION_KEY } from './info';
+import { AppInfoList } from './AppInfoList';
+import { APP_INFO_VERSION_KEY } from './info';
 import { Description } from './AppInfoModal.styles';
 
 type Props = {
@@ -32,27 +23,12 @@ type Props = {
  * o que o AO UERJ faz além do Aluno Online.
  */
 export const AppInfoModal = ({ hold = false, onOpen, onClosed }: Props) => {
-  const { preferences, companion } = useAppServices();
+  const { preferences } = useAppServices();
   const { account } = useIdentity();
-  const { campus } = useCampus();
-  // sem os avisos no aparelho (sem o módulo nativo) ou com eles desligados
-  // pelo aviso remoto
-  const { supported, remoteDisabled, backgroundChecks } =
-    useNotificationSettings().snapshot;
-  const items = APP_INFO.filter(
-    info =>
-      (!info.needsNotifications || (supported && !remoteDisabled)) &&
-      (!info.needsCompanion || companion.supported) &&
-      (!campus || !info.campuses || info.campuses.includes(campus)),
-  ).map(info => ({
-    ...info,
-    description:
-      (!backgroundChecks && info.remindersOnly) ||
-      (campus === 'sao-goncalo' && info.saoGoncalo) ||
-      info.description,
-  }));
   // Conta para a qual a folha foi aberta: trocar de conta já a esconde.
   const [shownFor, setShownFor] = useState<typeof account>(null);
+  // continua a mesma enquanto a folha desce, para a lista não mudar na saída
+  const [seen, setSeen] = useState<string | null>(null);
   const visible = account != null && shownFor === account && !hold;
   const opened = useEffectEvent(() => onOpen?.());
   useEffect(() => {
@@ -64,7 +40,9 @@ export const AppInfoModal = ({ hold = false, onOpen, onClosed }: Props) => {
       void preferences
         .read<string>(account.scope, APP_INFO_VERSION_KEY)
         .then(seenVersion => {
-          if (active) setShownFor(seenVersion !== version ? account : null);
+          if (!active) return;
+          setSeen(seenVersion);
+          setShownFor(seenVersion !== version ? account : null);
         })
         .catch(() => undefined);
     return () => {
@@ -91,21 +69,7 @@ export const AppInfoModal = ({ hold = false, onOpen, onClosed }: Props) => {
       <Description tone="muted">
         O que o AO UERJ faz além do Aluno Online:
       </Description>
-      <List>
-        {items.map(info => (
-          <ListRow
-            key={info.title}
-            leading={<IconTile icon={info.icon ?? 'star'} />}
-            title={info.title}
-            meta={info.description}
-            accessibilityLabel={`${info.title}${info.isNew ? ', novo' : ''}. ${
-              info.description
-            }`}
-          >
-            {info.isNew ? <Tag tone="accent" label="Novo" /> : null}
-          </ListRow>
-        ))}
-      </List>
+      <AppInfoList seen={seen} />
     </BottomSheet>
   );
 };

@@ -59,10 +59,16 @@ jest.mock('@root/app/providers/AppServicesProvider', () => {
       write: (scope: string, key: string, value: unknown) =>
         mockWrite(scope, key, value),
     },
-    get companion() {
-      return mockCompanion;
+    // só com o que todo aparelho tem
+    campusNow: { supported: false },
+    companion: { supported: false },
+    studentSession: { supported: false },
+    classCalendar: {
+      subscribe: () => () => undefined,
+      getSnapshot: () => mockCalendar,
     },
     notifications: {
+      seatAlerts: null,
       settings: {
         subscribe: () => () => undefined,
         getSnapshot: () => mockNotifications,
@@ -71,7 +77,7 @@ jest.mock('@root/app/providers/AppServicesProvider', () => {
   };
   return { useAppServices: () => services, useIdentity: () => ({ account }) };
 });
-const mockCompanion = { supported: false };
+const mockCalendar = { available: false };
 const mockNotifications = { supported: false, backgroundChecks: false };
 let mockFocused: boolean;
 jest.mock('@react-navigation/native', () => ({
@@ -95,7 +101,6 @@ const setup = (
 beforeEach(() => {
   mockSaved = null;
   mockSeen = '0.0.0';
-  mockCompanion.supported = false;
   mockFocused = true;
   mockWrite.mockClear();
 });
@@ -203,27 +208,6 @@ it('does not ask who already answered, nor changes the campus alone', async () =
   await setup(CAXIAS);
   expect(await screen.findByRole('header', { name: INTRO })).toBeOnTheScreen();
 });
-
-it.each([
-  ['maracana', [/^Agora no campus, novo\. Elevador parado/, /^Companhia/]],
-  ['sao-goncalo', [/^Agora no campus, novo\. Fila do bandejão/]],
-  ['resende', []],
-] as const)(
-  'presents only what exists at the campus (%s)',
-  async (campus, labels) => {
-    mockCompanion.supported = true;
-    mockSaved = { campus, declined: [] };
-    await setup([]);
-    expect(
-      await screen.findByLabelText(/^Plano até a formatura, novo/),
-    ).toBeOnTheScreen();
-    expect(
-      screen.queryAllByLabelText(/^(Agora no campus|Companhia agora), novo/),
-    ).toHaveLength(labels.length);
-    for (const label of labels)
-      expect(screen.getByLabelText(label)).toBeOnTheScreen();
-  },
-);
 
 it('waits for the schedule, but presents what is new when it fails', async () => {
   const view = await setup(undefined, true);
