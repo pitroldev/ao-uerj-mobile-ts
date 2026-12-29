@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.22.1 (2026-12-28)
+
+### Novidades
+
+- Funcionalidades exclusivas: a folha abre com o que chegou na 2.22.0, com um desenho para cada novidade, e mostra só o que existe no seu campus e no seu celular.
+
 ## 2.22.0 (2026-12-28)
 
 ### Novidades
