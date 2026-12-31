@@ -4,6 +4,7 @@ import {
   useAppServices,
   useIdentity,
 } from '@root/app/providers/AppServicesProvider';
+import { attempt } from '@root/shared/attempt';
 import { ATTENDANCE_KEY } from '../application/AttendanceRecords';
 import {
   absenceKey,
@@ -45,14 +46,15 @@ export function useAttendance() {
       if (!scope || identity.getSnapshot().account?.scope !== scope) {
         return false;
       }
-      try {
-        const next = await attendance.mark(scope, period, meeting, absent);
-        if (identity.getSnapshot().account?.scope !== scope) return false;
-        queryClient.setQueryData(queryKey, next);
-        return true;
-      } catch {
-        return false;
-      }
+      return attempt(
+        async () => {
+          const next = await attendance.mark(scope, period, meeting, absent);
+          if (identity.getSnapshot().account?.scope !== scope) return false;
+          queryClient.setQueryData(queryKey, next);
+          return true;
+        },
+        () => false,
+      );
     },
     [attendance, identity, period, queryClient, queryKey, scope],
   );

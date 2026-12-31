@@ -98,7 +98,7 @@ O estado do iOS, o workflow manual e o que existe só no Android estão em [iOS]
 | `pnpm knip`                                    | Dependências, arquivos e exports sem uso                                                                                                                                                                          |
 | `pnpm test`                                    | Jest, em dois projetos: `unit` (`*.test.ts`, ambiente Node) e `native` (`*.test.tsx`, preset do React Native)                                                                                                     |
 | `pnpm test:ci`                                 | O mesmo Jest em série (`--runInBand --ci`), como no CI. Inclui o teste de contrato com o servidor                                                                                                                 |
-| `pnpm test:tooling`                            | `node --test` dos scripts (`scripts/__tests__`): Gradle, ferramentas de dev, projeto iOS, endereço da política de privacidade, release, OTA, arquitetura, ícones e mapa                                           |
+| `pnpm test:tooling`                            | `node --test` dos scripts (`scripts/__tests__`): Gradle, ferramentas de dev, projeto iOS, endereço da política de privacidade, release, OTA, arquitetura, ícones, mapa e o que o React Compiler deixa de compilar |
 | `pnpm test:server`                             | Os testes do servidor, com um mongod próprio; ver [server/README.md](../server/README.md#arquitetura)                                                                                                             |
 | `pnpm test:deploy`                             | Os scripts de implantação (`deploy/server`), só no Linux                                                                                                                                                          |
 | `node scripts/generate-campus-map.cjs --check` | Os atlas dos mapas offline estão em dia com as fontes; ver [scripts/campus-map/README.md](../scripts/campus-map/README.md)                                                                                        |
@@ -109,6 +109,10 @@ O CI também roda o `shellcheck deploy/server/*.sh`.
 
 > [!TIP]
 > Com pouca memória livre, o `pnpm knip` pode falhar com `RangeError: Array buffer allocation failed`. Rode com `KNIP_DISABLE_RAW_TRANSFER=1`, uma opção do próprio Knip. Isso não é falha do código.
+
+### React Compiler
+
+O compilador memoiza componentes e hooks, mas desiste do componente inteiro, sem avisar, quando acha algo que não suporta. O caso mais comum é um `try/finally`, ou uma condição dentro de um `try`, mesmo numa função de toque. Use o [`attempt`](../src/shared/attempt.ts) e o `.finally()` da promessa. O `pnpm test:tooling` falha e diz o arquivo e a linha; as exceções ficam em [`react-compiler.test.cjs`](../scripts/__tests__/react-compiler.test.cjs).
 
 ### Hooks do Git
 

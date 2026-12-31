@@ -5,6 +5,7 @@ import {
   useAppServices,
   useIdentity,
 } from '@root/app/providers/AppServicesProvider';
+import { attempt } from '@root/shared/attempt';
 import { failedAcademicReads } from '@root/modules/academics/presentation/queries';
 import { errorMessage } from '@root/shared/errors/AppError';
 import { BottomSheet, Button, snackbar } from '@components/ui';
@@ -81,20 +82,24 @@ function ReportForm({ visible, setVisibility }: Props) {
     const request = {};
     pending.current = request;
     dispatch({ type: 'submit' });
-    try {
-      await support.execute(
-        reportDraft(state, generator, portalErrors, sendPages),
-      );
-      if (!active.current || pending.current !== request) return;
-      dispatch({ type: 'sent' });
-      setVisibility(false);
-      snackbar.success('Relato enviado. Obrigado!');
-    } catch (error) {
-      if (!active.current || pending.current !== request) return;
-      dispatch({ type: 'failed' });
-      snackbar.error(errorMessage(error));
-    }
-    pending.current = null;
+    await attempt(
+      async () => {
+        await support.execute(
+          reportDraft(state, generator, portalErrors, sendPages),
+        );
+        if (!active.current || pending.current !== request) return;
+        dispatch({ type: 'sent' });
+        setVisibility(false);
+        snackbar.success('Relato enviado. Obrigado!');
+        pending.current = null;
+      },
+      error => {
+        if (!active.current || pending.current !== request) return;
+        dispatch({ type: 'failed' });
+        snackbar.error(errorMessage(error));
+        pending.current = null;
+      },
+    );
   };
   const close = () => {
     if (!pending.current) setVisibility(false);

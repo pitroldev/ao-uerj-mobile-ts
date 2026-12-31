@@ -55,10 +55,13 @@ export function CampusMapPage() {
   const [chosen, setChosen] = useState<{ campus: MappedCampus; in: number }>();
   const [choosing, setChoosing] = useState(false);
 
+  // lidos à parte: o React Compiler 1.0 não compila `?.` na condição abaixo
+  const location = params?.location;
+  const place = params?.place;
   const asked =
-    mapCampusOf(params?.location, params?.subjectId) ??
+    mapCampusOf(location, params?.subjectId) ??
     // os lugares dos avisos e da Companhia são todos do Maracanã
-    (params?.location || params?.place ? 'maracana' : null);
+    (location || place ? 'maracana' : null);
   const switched = chosen?.in === visit ? chosen.campus : null;
   const campus = switched ?? asked ?? (hasMap(own) ? own : 'maracana');
   // o campus salvo chega logo: sem esperar, o mapa do Maracanã piscaria antes

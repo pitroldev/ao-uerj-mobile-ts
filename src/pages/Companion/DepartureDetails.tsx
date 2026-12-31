@@ -6,6 +6,7 @@ import {
   DepartureFailure,
   DeparturePicker,
 } from '@features/Companion/DepartureOffer';
+import { attempt } from '@root/shared/attempt';
 import { useAppServices } from '@root/app/providers/AppServicesProvider';
 import {
   closesAt,
@@ -146,27 +147,27 @@ export function DepartureDetails({ departure, controller, slots }: Props) {
 
   async function toggle() {
     setAsking(true);
-    try {
-      const result = await watch.toggle();
-      if (result === 'failed')
-        snackbar.error('Não deu para mudar o aviso. Confira seu pedido.');
-      if (result === 'denied')
-        snackbar.info(
-          'Avisos desligados',
-          'Você pode acompanhar a formação do grupo aqui.',
-        );
-      if (result === 'requested')
-        snackbar.success(
-          'Aviso ativado',
-          'Você também pode conferir o grupo aqui.',
-        );
-      if (result === 'cancelled') snackbar.info('Aviso cancelado');
-    } catch {
-      snackbar.error('Não deu para mudar o aviso. Tente de novo.');
-    } finally {
-      setAsking(false);
-      await query.refetch();
-    }
+    await attempt(
+      async () => {
+        const result = await watch.toggle();
+        if (result === 'failed')
+          snackbar.error('Não deu para mudar o aviso. Confira seu pedido.');
+        if (result === 'denied')
+          snackbar.info(
+            'Avisos desligados',
+            'Você pode acompanhar a formação do grupo aqui.',
+          );
+        if (result === 'requested')
+          snackbar.success(
+            'Aviso ativado',
+            'Você também pode conferir o grupo aqui.',
+          );
+        if (result === 'cancelled') snackbar.info('Aviso cancelado');
+      },
+      () => snackbar.error('Não deu para mudar o aviso. Tente de novo.'),
+    );
+    setAsking(false);
+    await query.refetch();
   }
 
   function change() {

@@ -9,6 +9,7 @@ import {
   useAppServices,
   useIdentity,
 } from '@root/app/providers/AppServicesProvider';
+import { attempt } from '@root/shared/attempt';
 import { normalizeSubjectId } from '@root/modules/academics/domain/rules/subjectId';
 import {
   useCurriculum,
@@ -69,15 +70,16 @@ function usePlanPreferences() {
     async (update: (current: PlanPreferences) => PlanPreferences) => {
       if (!scope || identity.getSnapshot().account?.scope !== scope)
         return false;
-      try {
-        const next = await graduation.preferences.change(scope, update);
-        if (identity.getSnapshot().account?.scope === scope) {
-          queryClient.setQueryData(queryKey, next);
-        }
-        return true;
-      } catch {
-        return false;
-      }
+      return attempt(
+        async () => {
+          const next = await graduation.preferences.change(scope, update);
+          if (identity.getSnapshot().account?.scope === scope) {
+            queryClient.setQueryData(queryKey, next);
+          }
+          return true;
+        },
+        () => false,
+      );
     },
     [graduation, identity, queryClient, queryKey, scope],
   );
@@ -130,7 +132,7 @@ function usePrerequisiteCatalog(
     staleTime: Infinity,
     retry: false,
   });
-  const [attempt, setAttempt] = useState(0);
+  const [round, setRound] = useState(0);
   // "ler de novo" passa por cima do cache das páginas da Pesquisa
   const fresh = useRef(false);
   const [state, setState] = useState<CatalogState>({
@@ -216,7 +218,7 @@ function usePrerequisiteCatalog(
     };
   }, [
     academicRecords,
-    attempt,
+    round,
     curriculum,
     graduation,
     load,
@@ -236,13 +238,13 @@ function usePrerequisiteCatalog(
       const key = keyOf(id);
       return key === null || key in entries;
     });
-  const retry = useCallback(() => setAttempt(value => value + 1), []);
+  const retry = useCallback(() => setRound(value => value + 1), []);
   const reload = useCallback(async () => {
     if (scope) await graduation.prerequisites.forget(scope).catch(() => null);
     fresh.current = true;
     queryClient.setQueryData(storedKey, NO_ENTRIES);
     setState(current => ({ ...current, loading: true }));
-    setAttempt(value => value + 1);
+    setRound(value => value + 1);
   }, [graduation, queryClient, scope, storedKey]);
   return {
     ...state,

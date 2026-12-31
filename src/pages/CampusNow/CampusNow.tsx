@@ -35,6 +35,7 @@ import { useBackHandler } from '@hooks/useBackHandler';
 import { useNow } from '@features/AttendedClassesSchedule/useNow';
 import { RestaurantCard, ElevatorCard } from '@features/CampusNow/QuickReport';
 import { WatchUpdate } from '@features/CampusNow/WatchButton';
+import { attempt } from '@root/shared/attempt';
 import { pendingInterest } from '@root/modules/campus-now/domain/live';
 import { useOnlineStatus } from '@root/modules/academics/presentation/useOnlineStatus';
 import { StillThereCard } from '@features/CampusNow/StillThereCard';
@@ -272,6 +273,9 @@ export function CampusNowPage() {
   );
 }
 
+const showError = (error: unknown) =>
+  snackbar.error(campusNowErrorMessage(error));
+
 function LiveView({
   campus,
   filter,
@@ -405,7 +409,7 @@ function LiveView({
 
   const answer = async (notice: CampusNotice, value: NoticeAnswer) => {
     setBusy({ id: notice.id, kind: value });
-    try {
+    await attempt(async () => {
       const result = await actions.answer(notice.id, value);
       const points = result.you.earned
         ? ` · ${pointsText(result.you.earned)}`
@@ -431,26 +435,18 @@ function LiveView({
           `Anotado${points}`,
           `${result.notice.ends} de ${ENDS_TO_CLOSE} disseram que acabou.${up}`,
         );
-    } catch (error) {
-      snackbar.error(campusNowErrorMessage(error));
-    } finally {
-      setBusy(null);
-    }
+    }, showError).finally(() => setBusy(null));
   };
 
   const thank = async (notice: CampusNotice) => {
     setBusy({ id: notice.id, kind: 'thanks' });
-    try {
+    await attempt(async () => {
       await actions.thank(notice.id);
       snackbar.success(
         'Valeu enviado',
         'Quem avisou recebe, sem saber que foi você.',
       );
-    } catch (error) {
-      snackbar.error(campusNowErrorMessage(error));
-    } finally {
-      setBusy(null);
-    }
+    }, showError).finally(() => setBusy(null));
   };
 
   const skip = async (notice: CampusNotice) => {

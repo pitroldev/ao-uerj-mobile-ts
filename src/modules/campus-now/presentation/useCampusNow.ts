@@ -333,16 +333,18 @@ export function useCampusActions() {
   const watch = useCallback(
     async (source: string, enabled: boolean) => {
       const key = campusKeys.list(scope, 'maracana');
-      try {
+      const change = async () => {
         const live = await campusNow.watch(source, enabled);
         await queryClient.cancelQueries({ queryKey: key });
         queryClient.setQueryData<NoticeList>(key, current =>
           current ? { ...current, live } : current,
         );
         return live;
-      } finally {
+      };
+      // `.finally` da promessa: o React Compiler 1.0 não compila try/finally.
+      return change().finally(() => {
         void queryClient.invalidateQueries({ queryKey: key });
-      }
+      });
     },
     [campusNow, queryClient, scope],
   );

@@ -17,6 +17,7 @@ import {
 } from '@components/ui';
 import { ScreenPanel } from '@templates/ScreenPanel';
 import { WatchButton, WatchUpdate } from '@features/CampusNow/WatchButton';
+import { attempt } from '@root/shared/attempt';
 import { QueryNotice } from '@root/modules/academics/presentation/QueryNotice';
 import { useOnlineStatus } from '@root/modules/academics/presentation/useOnlineStatus';
 import {
@@ -76,15 +77,14 @@ export function AlertsView({
   const active = live?.watches.filter(w => pendingInterest(w, now)) ?? [];
   const cancelAll = async () => {
     setClearing(true);
-    try {
-      // Serializar mantém o último retrato da conta, mesmo quando as respostas demoram.
-      for (const item of active) await watch(item.source, false);
-      snackbar.info('Acompanhamento encerrado');
-    } catch (error) {
-      snackbar.error(campusNowErrorMessage(error));
-    } finally {
-      setClearing(false);
-    }
+    await attempt(
+      async () => {
+        // Serializar mantém o último retrato da conta, mesmo quando as respostas demoram.
+        for (const item of active) await watch(item.source, false);
+        snackbar.info('Acompanhamento encerrado');
+      },
+      error => snackbar.error(campusNowErrorMessage(error)),
+    ).finally(() => setClearing(false));
   };
   const results =
     live?.watches

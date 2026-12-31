@@ -39,6 +39,7 @@ import {
   suggestedPlace,
   type ClassSpot,
 } from '@root/modules/campus-now/domain/nearby';
+import { attempt } from '@root/shared/attempt';
 import { statusesFor } from '@root/modules/campus-now/domain/live';
 import { pointsToNext } from '@root/modules/campus-now/domain/progress';
 import {
@@ -283,14 +284,13 @@ export function ReportSheet({
       return;
     }
     setSending(status);
-    try {
-      const result = await onReport({ campus, kind, status, place });
-      setStep({ name: 'done', result, before: result.before });
-    } catch (error) {
-      snackbar.error(campusNowErrorMessage(error));
-    } finally {
-      setSending(null);
-    }
+    await attempt(
+      async () => {
+        const result = await onReport({ campus, kind, status, place });
+        setStep({ name: 'done', result, before: result.before });
+      },
+      error => snackbar.error(campusNowErrorMessage(error)),
+    ).finally(() => setSending(null));
   };
 
   const back = () => {

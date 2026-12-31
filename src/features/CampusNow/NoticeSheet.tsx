@@ -12,6 +12,7 @@ import {
   Text,
   snackbar,
 } from '@components/ui';
+import { attempt } from '@root/shared/attempt';
 import { useCampusActions } from '@root/modules/campus-now/presentation/useCampusNow';
 import { WatchButton } from './WatchButton';
 import type {
@@ -57,6 +58,9 @@ const Notes = styled.View`
   margin-top: ${({ theme }) => theme.spacing.lg}px;
   gap: ${({ theme }) => theme.spacing.sm}px;
 `;
+
+const showError = (error: unknown) =>
+  snackbar.error(campusNowErrorMessage(error));
 
 /**
  * O aviso por dentro: onde, desde quando, até quando, quantos responderam, e
@@ -104,7 +108,7 @@ export function NoticeSheet({
   const onAnswer = async (target: CampusNotice, value: NoticeAnswer) => {
     if (busy || disabled) return;
     setAnswering(true);
-    try {
+    await attempt(async () => {
       const { notice: updated } = await actions.answer(target.id, value);
       onClose();
       if (value === 'confirm')
@@ -118,26 +122,18 @@ export function NoticeSheet({
           'Aguardando a confirmação dos colegas.',
         );
       else snackbar.success('Aviso encerrado', 'O fechamento saiu do mapa.');
-    } catch (error) {
-      snackbar.error(campusNowErrorMessage(error));
-    } finally {
-      setAnswering(false);
-    }
+    }, showError).finally(() => setAnswering(false));
   };
   const flag = async (target: CampusNotice) => {
     setFlagging(true);
-    try {
+    await attempt(async () => {
       await actions.flag(target.id);
       snackbar.success(
         'Obrigado',
         'Com três "Não é verdade", o aviso sai do ar e quem avisou perde pontos.',
       );
       onClose();
-    } catch (error) {
-      snackbar.error(campusNowErrorMessage(error));
-    } finally {
-      setFlagging(false);
-    }
+    }, showError).finally(() => setFlagging(false));
   };
 
   return (

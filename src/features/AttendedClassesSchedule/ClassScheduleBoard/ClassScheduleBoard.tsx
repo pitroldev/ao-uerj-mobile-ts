@@ -23,6 +23,7 @@ import {
   type TimelineEvent,
   type WeekDayItem,
 } from '@components/ui';
+import { attempt } from '@root/shared/attempt';
 import { nextWeekdayIndex } from '@root/modules/academics/domain/rules/schedule';
 import { subjectKey } from '@root/modules/academics/domain/rules/subjectId';
 import { AttendedClassesSchedule } from '@root/modules/academics/domain/models';
@@ -350,19 +351,20 @@ export const ClassScheduleBoard = React.memo(function ClassScheduleBoard({
     setTeachers(found);
     await nextPaint();
     setPreparing(false);
-    try {
-      await share(
-        toSvgDataUri(
-          buildWeekImage(safeData, { period, teachers: found, store }),
+    await attempt(
+      () =>
+        share(
+          toSvgDataUri(
+            buildWeekImage(safeData, { period, teachers: found, store }),
+          ),
+          store ? scheduleCaption(period) : undefined,
         ),
-        store ? scheduleCaption(period) : undefined,
-      );
-    } catch {
-      snackbar.error(
-        'Não foi possível compartilhar a grade.',
-        'Tente novamente.',
-      );
-    }
+      () =>
+        snackbar.error(
+          'Não foi possível compartilhar a grade.',
+          'Tente novamente.',
+        ),
+    );
   };
 
   return (

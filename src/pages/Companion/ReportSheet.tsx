@@ -8,6 +8,7 @@ import {
   Text,
   snackbar,
 } from '@components/ui';
+import { attempt } from '@root/shared/attempt';
 import { useAppServices } from '@root/app/providers/AppServicesProvider';
 import {
   REPORT_REASONS,
@@ -57,15 +58,14 @@ export function ReportSheet({
   async function send() {
     if (!reason) return;
     setSending(true);
-    try {
-      await companion.report(callId, reason);
-      snackbar.success('Denúncia enviada', reportedText(reason, host));
-      onReported();
-    } catch (error) {
-      snackbar.error(companionErrorMessage(error));
-    } finally {
-      setSending(false);
-    }
+    await attempt(
+      async () => {
+        await companion.report(callId, reason);
+        snackbar.success('Denúncia enviada', reportedText(reason, host));
+        onReported();
+      },
+      error => snackbar.error(companionErrorMessage(error)),
+    ).finally(() => setSending(false));
   }
 
   return (

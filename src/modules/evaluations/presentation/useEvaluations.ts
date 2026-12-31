@@ -4,6 +4,7 @@ import {
   useAppServices,
   useIdentity,
 } from '@root/app/providers/AppServicesProvider';
+import { attempt } from '@root/shared/attempt';
 import type { Evaluation } from '../domain/evaluations';
 import { evaluationsQueryKey } from './queryKeys';
 
@@ -41,15 +42,16 @@ export function useEvaluations() {
       if (!scope || identity.getSnapshot().account?.scope !== scope) {
         return false;
       }
-      try {
-        const next = await change(scope);
-        if (identity.getSnapshot().account?.scope !== scope) return false;
-        queryClient.setQueryData(queryKey, next);
-        void notifications.settings.evaluationsChanged();
-        return true;
-      } catch {
-        return false;
-      }
+      return attempt(
+        async () => {
+          const next = await change(scope);
+          if (identity.getSnapshot().account?.scope !== scope) return false;
+          queryClient.setQueryData(queryKey, next);
+          void notifications.settings.evaluationsChanged();
+          return true;
+        },
+        () => false,
+      );
     },
     [identity, notifications, queryClient, queryKey, scope],
   );

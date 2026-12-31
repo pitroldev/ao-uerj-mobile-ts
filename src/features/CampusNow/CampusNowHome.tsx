@@ -12,6 +12,7 @@ import {
   Text,
   snackbar,
 } from '@components/ui';
+import { attempt } from '@root/shared/attempt';
 import type { RootDrawerParamList } from '@root/routes';
 import { useAppServices } from '@root/app/providers/AppServicesProvider';
 import type { AttendedClassesSchedule } from '@root/modules/academics/domain/models';
@@ -195,24 +196,23 @@ function CampusSlot({ schedule, now, campus = 'maracana' }: Props) {
 
   const answer = async (notice: CampusNotice, value: NoticeAnswer) => {
     setBusy(value);
-    try {
-      const result = await actions.answer(notice.id, value);
-      const points = result.you.earned
-        ? ` · ${pointsText(result.you.earned)}`
-        : '';
-      snackbar.success(
-        value === 'confirm' ? `Confirmado${points}` : `Anotado${points}`,
-        value === 'confirm'
-          ? 'Quem vai passar por lá agradece.'
-          : result.notice.state === 'active'
-            ? 'Quando mais colegas disserem que acabou, o aviso sai do mapa.'
-            : 'O aviso saiu do mapa.',
-      );
-    } catch (error) {
-      snackbar.error(campusNowErrorMessage(error));
-    } finally {
-      setBusy(null);
-    }
+    await attempt(
+      async () => {
+        const result = await actions.answer(notice.id, value);
+        const points = result.you.earned
+          ? ` · ${pointsText(result.you.earned)}`
+          : '';
+        snackbar.success(
+          value === 'confirm' ? `Confirmado${points}` : `Anotado${points}`,
+          value === 'confirm'
+            ? 'Quem vai passar por lá agradece.'
+            : result.notice.state === 'active'
+              ? 'Quando mais colegas disserem que acabou, o aviso sai do mapa.'
+              : 'O aviso saiu do mapa.',
+        );
+      },
+      error => snackbar.error(campusNowErrorMessage(error)),
+    ).finally(() => setBusy(null));
   };
 
   const action = (

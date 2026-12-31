@@ -49,6 +49,7 @@ import {
   useMemberCall,
   useMemberships,
 } from '@root/modules/companion/presentation/useCompanion';
+import { attempt } from '@root/shared/attempt';
 import { useNotificationSettings } from '@root/modules/notifications/presentation/useNotificationSettings';
 import { MeetingMap } from './MeetingMap';
 import { mapPlaceOf, meetingPins } from './meetingPoints';
@@ -242,13 +243,9 @@ export function CallScreen({
 
   async function run(label: string, action: () => Promise<void>) {
     setBusy(label);
-    try {
-      await action();
-    } catch (error) {
-      snackbar.error(companionErrorMessage(error, 'home'));
-    } finally {
-      setBusy(null);
-    }
+    await attempt(action, error =>
+      snackbar.error(companionErrorMessage(error, 'home')),
+    ).finally(() => setBusy(null));
   }
 
   const say = (phrase: PhraseId) => {

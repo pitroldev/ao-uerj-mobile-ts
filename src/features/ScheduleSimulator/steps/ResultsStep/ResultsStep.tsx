@@ -17,6 +17,7 @@ import {
   Text,
   snackbar,
 } from '@components/ui';
+import { attempt } from '@root/shared/attempt';
 import type { CurriculumSubject } from '@root/modules/academics/domain/models';
 import { toSvgDataUri } from '@root/modules/academics/presentation/scheduleSvg';
 import { useScheduleSharing } from '@root/modules/academics/presentation/useScheduleSharing';
@@ -408,17 +409,15 @@ export const ResultsStep = () => {
     setPlanSvg(svg);
     await nextPaint();
     setPreparing(false);
-    try {
-      await share(
-        toSvgDataUri(svg),
-        store ? plannedScheduleCaption() : undefined,
-      );
-    } catch {
-      snackbar.error(
-        'Não foi possível compartilhar a grade.',
-        'Tente novamente.',
-      );
-    }
+    await attempt(
+      () =>
+        share(toSvgDataUri(svg), store ? plannedScheduleCaption() : undefined),
+      () =>
+        snackbar.error(
+          'Não foi possível compartilhar a grade.',
+          'Tente novamente.',
+        ),
+    );
   };
 
   return (

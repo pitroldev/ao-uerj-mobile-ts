@@ -70,11 +70,12 @@ export function MeetingQuestion({ departure, controller }: Props) {
 
   async function answer(reply: DepartureReply) {
     setSending(reply);
-    try {
-      await send({ action: 'answer', request: departure.request, reply });
-    } finally {
-      setSending(null);
-    }
+    // `.finally` da promessa: o React Compiler 1.0 não compila try/finally.
+    await send({
+      action: 'answer',
+      request: departure.request,
+      reply,
+    }).finally(() => setSending(null));
   }
 
   return (

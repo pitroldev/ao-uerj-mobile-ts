@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import styled, { useTheme } from 'styled-components/native';
 import { Button, Icon, Text, snackbar } from '@components/ui';
+import { attempt } from '@root/shared/attempt';
 import { useAppServices } from '@root/app/providers/AppServicesProvider';
 import {
   isLive,
@@ -66,6 +67,9 @@ function resultText(delivery: CampusDelivery, until: string) {
   }
 }
 
+const showError = (error: unknown) =>
+  snackbar.error(campusNowErrorMessage(error));
+
 function useWatchAction() {
   const { watch } = useCampusActions();
   const { notifications } = useAppServices();
@@ -73,7 +77,7 @@ function useWatchAction() {
   const change = async (source: string, enable: boolean, quiet = false) => {
     if (busy) return;
     setBusy(true);
-    try {
+    await attempt(async () => {
       const live = await watch(source, enable);
       const entry = live.watches.find(item => item.source === source);
       if (!quiet) {
@@ -89,11 +93,7 @@ function useWatchAction() {
           );
         } else snackbar.info(request ? 'Pedido cancelado' : 'Alerta cancelado');
       }
-    } catch (error) {
-      snackbar.error(campusNowErrorMessage(error));
-    } finally {
-      setBusy(false);
-    }
+    }, showError).finally(() => setBusy(false));
   };
   return { busy, change };
 }
@@ -262,17 +262,13 @@ export function WatchUpdate({
     : (item.message ?? 'O prazo terminou sem uma confirmação.');
   const acknowledge = async (id: string) => {
     setThanking(true);
-    try {
+    await attempt(async () => {
       await thank(id);
       snackbar.success(
         'Valeu enviado',
         'Quem avisou recebe seu agradecimento.',
       );
-    } catch (error) {
-      snackbar.error(campusNowErrorMessage(error));
-    } finally {
-      setThanking(false);
-    }
+    }, showError).finally(() => setThanking(false));
   };
   return (
     <Update>

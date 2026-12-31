@@ -28,6 +28,7 @@ import {
   optionText,
   sinceText,
 } from '@root/modules/campus-now/presentation/campusNowText';
+import { attempt } from '@root/shared/attempt';
 import { useCampusActions } from '@root/modules/campus-now/presentation/useCampusNow';
 import { campusNotifies } from '@root/modules/notifications/application/NotificationSettings';
 import { useNotificationSettings } from '@root/modules/notifications/presentation/useNotificationSettings';
@@ -104,6 +105,9 @@ function statusLabel(kind: QuickKind, status: NoticeStatus) {
   return optionText(kind, status);
 }
 
+const showError = (error: unknown) =>
+  snackbar.error(campusNowErrorMessage(error));
+
 function Choices({
   kind,
   notices,
@@ -121,7 +125,7 @@ function Choices({
   async function report(status: NoticeStatus) {
     if (busy) return;
     setBusy(status);
-    try {
+    await attempt(async () => {
       const result = await actions.report({
         campus,
         kind,
@@ -133,22 +137,14 @@ function Choices({
           result.merged ? 'Obrigado por confirmar' : 'Aviso enviado',
           'A situação já aparece para os colegas.',
         );
-    } catch (error) {
-      snackbar.error(campusNowErrorMessage(error));
-    } finally {
-      setBusy(null);
-    }
+    }, showError).finally(() => setBusy(null));
   }
   async function undo(id: string) {
     setBusy('undo');
-    try {
+    await attempt(async () => {
       await actions.answer(id, 'end');
       snackbar.info('Aviso retirado');
-    } catch (error) {
-      snackbar.error(campusNowErrorMessage(error));
-    } finally {
-      setBusy(null);
-    }
+    }, showError).finally(() => setBusy(null));
   }
   if (mine && !mine.confirmed) {
     return (

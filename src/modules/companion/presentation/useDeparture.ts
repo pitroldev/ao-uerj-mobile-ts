@@ -6,6 +6,7 @@ import {
   useAppServices,
   useIdentity,
 } from '@root/app/providers/AppServicesProvider';
+import { attempt } from '@root/shared/attempt';
 import { AppError } from '@root/shared/errors/AppError';
 import { CompanionError } from '../domain/companion';
 import {
@@ -109,53 +110,59 @@ export function useDeparture(now: Date, enabled = true) {
     lock.current = true;
     setBusy(true);
     setFailure(null);
-    try {
-      await client.cancelQueries({ queryKey: key });
-      const value = await departures.act(action);
-      if (identity.getSnapshot().account?.scope !== scope) return false;
-      await client.cancelQueries({ queryKey: key });
-      client.setQueryData(key, value);
-      return true;
-    } catch (error) {
-      if (identity.getSnapshot().account?.scope !== scope) return false;
-      const conflict = error instanceof CompanionError;
-      // Uma queda de conexão pode ocorrer depois de o servidor confirmar a saída.
-      if (conflict || (error instanceof AppError && error.code === 'NETWORK')) {
-        const latest = await refetch();
+    return attempt(
+      async () => {
+        await client.cancelQueries({ queryKey: key });
+        const value = await departures.act(action);
         if (identity.getSnapshot().account?.scope !== scope) return false;
-        const current = latest.data?.departure;
+        await client.cancelQueries({ queryKey: key });
+        client.setQueryData(key, value);
+        return true;
+      },
+      async error => {
+        if (identity.getSnapshot().account?.scope !== scope) return false;
+        const conflict = error instanceof CompanionError;
+        // Uma queda de conexão pode ocorrer depois de o servidor confirmar a saída.
         if (
-          latest.isSuccess &&
-          action.action === 'answer' &&
-          current?.request === action.request &&
-          current.reply
-        )
-          return current.reply === action.reply;
-        if (
-          latest.isSuccess &&
-          action.action === 'accept' &&
-          current &&
-          (current.phase === 'waiting' || current.phase === 'formed') &&
-          current.route === action.route &&
-          current.at === action.at &&
-          current.name === action.name
-        )
-          return true;
-      }
-      if (action.action === 'accept') departures.record('failed');
-      setFailure({
-        scope,
-        request: departure?.request,
-        phase: departure?.phase,
-        action,
-        message: reason(error, action),
-        retry: !conflict,
-      });
-      return false;
-    } finally {
+          conflict ||
+          (error instanceof AppError && error.code === 'NETWORK')
+        ) {
+          const latest = await refetch();
+          if (identity.getSnapshot().account?.scope !== scope) return false;
+          const current = latest.data?.departure;
+          if (
+            latest.isSuccess &&
+            action.action === 'answer' &&
+            current?.request === action.request &&
+            current.reply
+          )
+            return current.reply === action.reply;
+          if (
+            latest.isSuccess &&
+            action.action === 'accept' &&
+            current &&
+            (current.phase === 'waiting' || current.phase === 'formed') &&
+            current.route === action.route &&
+            current.at === action.at &&
+            current.name === action.name
+          )
+            return true;
+        }
+        if (action.action === 'accept') departures.record('failed');
+        setFailure({
+          scope,
+          request: departure?.request,
+          phase: departure?.phase,
+          action,
+          message: reason(error, action),
+          retry: !conflict,
+        });
+        return false;
+      },
+    ).finally(() => {
       lock.current = false;
       setBusy(false);
-    }
+    });
   }
   return {
     query,
