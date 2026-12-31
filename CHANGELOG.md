@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.22.2](https://github.com/pitroldev/ao-uerj-mobile-ts/compare/v2.22.1...v2.22.2) (2026-12-31)
+
+
+### Desempenho
+
+* the React Compiler compiles every screen again ([70ea215](https://github.com/pitroldev/ao-uerj-mobile-ts/commit/70ea215aa196d26b266883b0329e30d757f07a24))
+
 ## 2.22.1 (2026-12-28)
 
 ### Novidades
